@@ -58,6 +58,8 @@ while (true)
                 "Start season",
                 "Complete current race",
                 "Advance to next season event",
+                "Apply recurring costs",
+                "Process sponsor payments",
                 "Run demo race",
                 "Save team",
                 "Exit"));
@@ -69,6 +71,40 @@ while (true)
 
     if (choice == "Refresh dashboard")
     {
+        continue;
+    }
+
+    if (choice == "Apply recurring costs")
+    {
+        CommandResult result = session.Execute(
+            new ApplyRecurringCostsCommand());
+        if (result.Succeeded)
+        {
+            AnsiConsole.MarkupLine("[green]Recurring costs applied.[/] ");
+        }
+        else
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]{Markup.Escape(result.Error ?? "Unable to apply costs.")}[/]");
+        }
+        AnsiConsole.Confirm("Press Enter to continue");
+        continue;
+    }
+
+    if (choice == "Process sponsor payments")
+    {
+        CommandResult result = session.Execute(
+            new ProcessSponsorPaymentsCommand());
+        if (result.Succeeded)
+        {
+            AnsiConsole.MarkupLine("[green]Sponsor payments processed.[/] ");
+        }
+        else
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]{Markup.Escape(result.Error ?? "Unable to process sponsors.")}[/]");
+        }
+        AnsiConsole.Confirm("Press Enter to continue");
         continue;
     }
 

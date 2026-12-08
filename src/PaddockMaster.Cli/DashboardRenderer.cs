@@ -88,6 +88,14 @@ public sealed class DashboardRenderer
         {
             RenderSeason(snapshot.Season);
         }
+
+        if (snapshot.Team.Finances is not null)
+        {
+            RenderFinances(
+                snapshot.Team.Finances,
+                snapshot.Team.Sponsors,
+                snapshot.Team.Objectives);
+        }
     }
 
     private static string Escape(string value)
@@ -106,6 +114,82 @@ public sealed class DashboardRenderer
             "\n",
             breakdown.Select(modifier =>
                 $"  {Escape(modifier.Source)}: {(modifier.Value >= 0 ? "+" : "")}{modifier.Value}"));
+    }
+
+    private static void RenderFinances(
+        FinanceSnapshot finances,
+        IReadOnlyList<SponsorSnapshot>? sponsors,
+        IReadOnlyList<ObjectiveSnapshot>? objectives)
+    {
+        var financeTable = new Table()
+            .AddColumn("Category")
+            .AddColumn("Kind")
+            .AddColumn("Amount")
+            .AddColumn("Description");
+        foreach (FinancialTransactionSnapshot transaction in finances.Transactions)
+        {
+            financeTable.AddRow(
+                Escape(transaction.Category),
+                transaction.Kind,
+                transaction.Amount.ToString("C0"),
+                Escape(transaction.Description));
+        }
+
+        AnsiConsole.Write(
+            new Panel(financeTable)
+                .Header(finances.Bankrupt
+                    ? "Finance - BANKRUPT"
+                    : $"Finance - {finances.Balance:C0}")
+                .Border(BoxBorder.Rounded));
+
+        if (sponsors is not null)
+        {
+            var sponsorTable = new Table()
+                .AddColumn("Sponsor")
+                .AddColumn("Payment")
+                .AddColumn("Objective")
+                .AddColumn("Status");
+            foreach (SponsorSnapshot sponsor in sponsors)
+            {
+                string status = sponsor.Paid
+                    ? "Paid"
+                    : sponsor.ObjectiveMet
+                        ? "Payment ready"
+                        : "Waiting";
+                sponsorTable.AddRow(
+                    Escape(sponsor.Name),
+                    sponsor.PaymentAmount.ToString("C0"),
+                    Escape(sponsor.ObjectiveDescription),
+                    status);
+            }
+            AnsiConsole.Write(
+                new Panel(sponsorTable)
+                    .Header("Sponsors")
+                    .Border(BoxBorder.Rounded));
+        }
+
+        if (objectives is not null)
+        {
+            var objectiveTable = new Table()
+                .AddColumn("Objective")
+                .AddColumn("Current")
+                .AddColumn("Target")
+                .AddColumn("Status");
+            foreach (ObjectiveSnapshot objective in objectives)
+            {
+                objectiveTable.AddRow(
+                    Escape(objective.Name),
+                    objective.CurrentPosition.ToString(),
+                    objective.TargetPosition.ToString(),
+                    objective.Completed
+                        ? objective.Evaluated ? "Completed" : "On track"
+                        : "Not met");
+            }
+            AnsiConsole.Write(
+                new Panel(objectiveTable)
+                    .Header("Objectives")
+                    .Border(BoxBorder.Rounded));
+        }
     }
 
     private static void RenderSeason(SeasonSnapshot season)

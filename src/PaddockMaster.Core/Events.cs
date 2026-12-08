@@ -42,3 +42,31 @@ public sealed record SeasonEvaluatedEvent(
     Guid SeasonId,
     SeasonOutcome Outcome,
     string Reason) : GameEvent(OccurredAt);
+
+public sealed record FinancialTransactionEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid TransactionId,
+    TransactionKind Kind,
+    int Amount,
+    string Category,
+    string Description) : GameEvent(OccurredAt);
+
+public sealed record SponsorPaidEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid SponsorId,
+    int Amount) : GameEvent(OccurredAt);
+
+public sealed record SponsorWithheldEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid SponsorId,
+    string Reason) : GameEvent(OccurredAt);
+
+public sealed record ObjectiveUpdatedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid ObjectiveId,
+    int CurrentPosition,
+    bool Completed) : GameEvent(OccurredAt);

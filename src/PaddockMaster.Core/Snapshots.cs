@@ -26,13 +26,43 @@ public sealed record FacilitySnapshot(
     string Name,
     int Level);
 
+public sealed record FinancialTransactionSnapshot(
+    string Kind,
+    int Amount,
+    string Category,
+    string Description);
+
+public sealed record FinanceSnapshot(
+    int Balance,
+    bool Bankrupt,
+    IReadOnlyList<FinancialTransactionSnapshot> Transactions);
+
+public sealed record SponsorSnapshot(
+    string Name,
+    int PaymentAmount,
+    string ObjectiveDescription,
+    int MinimumPosition,
+    bool Paid,
+    bool ObjectiveMet);
+
+public sealed record ObjectiveSnapshot(
+    string Name,
+    string Type,
+    int TargetPosition,
+    int CurrentPosition,
+    bool Completed,
+    bool Evaluated);
+
 public sealed record TeamSnapshot(
     string Name,
     int Budget,
     IReadOnlyList<DriverSnapshot> Drivers,
     IReadOnlyList<StaffSnapshot> Staff,
     CarSnapshot Car,
-    IReadOnlyList<FacilitySnapshot> Facilities);
+    IReadOnlyList<FacilitySnapshot> Facilities,
+    FinanceSnapshot? Finances = null,
+    IReadOnlyList<SponsorSnapshot>? Sponsors = null,
+    IReadOnlyList<ObjectiveSnapshot>? Objectives = null);
 
 public sealed record GameSnapshot(
     int Seed,

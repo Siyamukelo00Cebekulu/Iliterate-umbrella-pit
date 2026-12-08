@@ -20,6 +20,10 @@ public sealed record CompleteCurrentSeasonRaceCommand(
 
 public sealed record AdvanceToNextSeasonEventCommand : GameCommand;
 
+public sealed record ApplyRecurringCostsCommand : GameCommand;
+
+public sealed record ProcessSponsorPaymentsCommand : GameCommand;
+
 public sealed record CommandResult(
     bool Succeeded,
     string? Error,

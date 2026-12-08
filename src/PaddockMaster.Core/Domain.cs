@@ -33,6 +33,47 @@ public sealed record Facility(
     string Name,
     int Level);
 
+public enum TransactionKind
+{
+    Income,
+    Expense
+}
+
+public sealed record FinancialTransaction(
+    Guid Id,
+    TransactionKind Kind,
+    int Amount,
+    string Category,
+    string Description);
+
+public sealed record FinancialState(
+    int Balance,
+    IReadOnlyList<FinancialTransaction> Transactions);
+
+public sealed record SponsorAgreement(
+    Guid Id,
+    string Name,
+    int PaymentAmount,
+    string ObjectiveDescription,
+    int MinimumPosition,
+    bool Paid,
+    bool ObjectiveMet);
+
+public enum ObjectiveType
+{
+    ConstructorsPosition,
+    DriverPosition
+}
+
+public sealed record MeasurableObjective(
+    Guid Id,
+    string Name,
+    ObjectiveType Type,
+    int TargetPosition,
+    int CurrentPosition,
+    bool Completed,
+    bool Evaluated);
+
 public sealed record Team(
     Guid Id,
     string Name,
@@ -41,7 +82,10 @@ public sealed record Team(
     IReadOnlyList<Staff> Staff,
     Car Car,
     IReadOnlyList<Facility> Facilities,
-    RdAllocation? RdAllocation = null);
+    RdAllocation? RdAllocation = null,
+    FinancialState? Finances = null,
+    IReadOnlyList<SponsorAgreement>? Sponsors = null,
+    IReadOnlyList<MeasurableObjective>? Objectives = null);
 
 public sealed record LeagueTeam(
     Guid Id,

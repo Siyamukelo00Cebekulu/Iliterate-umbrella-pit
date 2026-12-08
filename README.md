@@ -36,6 +36,13 @@ tie-breaking, race result contribution exactly once, between-race progression, s
 and final win/loss evaluation. The CLI exposes start, complete-race, advance, and standings
 navigation.
 
+## Milestone 6a finance and sponsors
+
+Teams track a balance and transaction history. Recurring staff and race-operation costs
+are applied by commands, with sponsor agreements and measurable objectives visible in
+the dashboard snapshot. Sponsor payments are awarded only when their position objective
+is met.
+
 ## Milestone 2 dashboard
 
 The CLI starts with the team-creation flow, saves the game, and opens a Spectre.Console

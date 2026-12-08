@@ -68,6 +68,38 @@ public sealed class GameSession
                     .Select(facility => new FacilitySnapshot(
                         facility.Name,
                         facility.Level))
+                    .ToArray(),
+                State.PlayerTeam.Finances is null
+                    ? null
+                    : new FinanceSnapshot(
+                        State.PlayerTeam.Finances.Balance,
+                        FinanceRules.IsBankrupt(State.PlayerTeam.Finances),
+                        State.PlayerTeam.Finances.Transactions
+                            .OrderByDescending(transaction => transaction.Id)
+                            .Take(10)
+                            .Select(transaction => new FinancialTransactionSnapshot(
+                                transaction.Kind.ToString(),
+                                transaction.Amount,
+                                transaction.Category,
+                                transaction.Description))
+                            .ToArray()),
+                State.PlayerTeam.Sponsors?
+                    .Select(sponsor => new SponsorSnapshot(
+                        sponsor.Name,
+                        sponsor.PaymentAmount,
+                        sponsor.ObjectiveDescription,
+                        sponsor.MinimumPosition,
+                        sponsor.Paid,
+                        sponsor.ObjectiveMet))
+                    .ToArray(),
+                State.PlayerTeam.Objectives?
+                    .Select(objective => new ObjectiveSnapshot(
+                        objective.Name,
+                        objective.Type.ToString(),
+                        objective.TargetPosition,
+                        objective.CurrentPosition,
+                        objective.Completed,
+                        objective.Evaluated))
                     .ToArray());
         }
 
@@ -134,6 +166,8 @@ public sealed class GameSession
             CreateTeamCommand createTeam => ExecuteCreateTeam(createTeam),
             AdvancePhaseCommand advancePhase => ExecuteAdvancePhase(advancePhase),
             AllocateRdCommand allocateRd => ExecuteAllocateRd(allocateRd),
+            ApplyRecurringCostsCommand recurring => ExecuteRecurringCosts(recurring),
+            ProcessSponsorPaymentsCommand sponsors => ExecuteSponsorPayments(sponsors),
             StartSeasonCommand startSeason => ExecuteStartSeason(startSeason),
             CompleteCurrentSeasonRaceCommand completeRace => ExecuteCompleteCurrentRace(completeRace),
             AdvanceToNextSeasonEventCommand advanceEvent => ExecuteAdvanceSeasonEvent(),
@@ -198,6 +232,40 @@ public sealed class GameSession
             {
                 new("Factory", 1),
                 new("Wind Tunnel", 1)
+            },
+            null,
+            new FinancialState(
+                10_000_000,
+                new[]
+                {
+                    new FinancialTransaction(
+                        _random.NextGuid(),
+                        TransactionKind.Income,
+                        10_000_000,
+                        "Starting budget",
+                        "Initial team funding")
+                }),
+            new[]
+            {
+                new SponsorAgreement(
+                    _random.NextGuid(),
+                    "Apex Industries",
+                    750_000,
+                    "Finish in the top 8",
+                    8,
+                    false,
+                    false)
+            },
+            new[]
+            {
+                new MeasurableObjective(
+                    _random.NextGuid(),
+                    "Championship objective",
+                    ObjectiveType.ConstructorsPosition,
+                    8,
+                    12,
+                    false,
+                    false)
             });
 
         State = State with
@@ -259,7 +327,9 @@ public sealed class GameSession
         }
 
         const int cost = 500_000;
-        if (State.PlayerTeam.Budget < cost)
+        FinancialState finances = State.PlayerTeam.Finances ??
+            new FinancialState(State.PlayerTeam.Budget, Array.Empty<FinancialTransaction>());
+        if (finances.Balance < cost)
         {
             return new CommandResult(false, "The team does not have enough budget for R&D.", Array.Empty<GameEvent>());
         }
@@ -270,8 +340,18 @@ public sealed class GameSession
             command.Reliability);
         var updatedTeam = State.PlayerTeam with
         {
-            Budget = State.PlayerTeam.Budget - cost,
-            RdAllocation = allocation
+            RdAllocation = allocation,
+            Finances = FinanceRules.ApplyTransaction(
+                finances,
+                TransactionKind.Expense,
+                cost,
+                "R&D",
+                "Power/aero/reliability development allocation",
+                _random.NextGuid())
+        };
+        updatedTeam = updatedTeam with
+        {
+            Budget = updatedTeam.Finances!.Balance
         };
         State = State with { PlayerTeam = updatedTeam };
 
@@ -284,6 +364,151 @@ public sealed class GameSession
             cost);
         _events.Add(allocatedEvent);
         return new CommandResult(true, null, new[] { allocatedEvent });
+    }
+
+    private CommandResult ExecuteRecurringCosts(ApplyRecurringCostsCommand command)
+    {
+        return ExecuteRecurringCosts(command, $"General recurring costs");
+    }
+
+    private CommandResult ExecuteRecurringCosts(
+        ApplyRecurringCostsCommand command,
+        string periodKey)
+    {
+        _ = command;
+        if (State.PlayerTeam is null)
+        {
+            return new CommandResult(false, "Create a team before applying costs.", Array.Empty<GameEvent>());
+        }
+
+        FinancialState finances = State.PlayerTeam.Finances ??
+            new FinancialState(State.PlayerTeam.Budget, Array.Empty<FinancialTransaction>());
+
+        string staffDescription = $"Staff costs - {periodKey}";
+        string raceDescription = $"Race operations - {periodKey}";
+        if (finances.Transactions.Any(transaction =>
+                transaction.Description == staffDescription ||
+                transaction.Description == raceDescription))
+        {
+            return new CommandResult(false, "Recurring costs for this period were already applied.", Array.Empty<GameEvent>());
+        }
+
+        finances = FinanceRules.ApplyTransaction(
+            finances,
+            TransactionKind.Expense,
+            FinanceRules.StaffCost,
+            "Staff",
+            staffDescription,
+            _random.NextGuid());
+        var events = new List<GameEvent>();
+        events.Add(new FinancialTransactionEvent(
+            DateTimeOffset.UtcNow,
+            State.PlayerTeam.Id,
+            finances.Transactions[^1].Id,
+            TransactionKind.Expense,
+            FinanceRules.StaffCost,
+            "Staff",
+            staffDescription));
+
+        finances = FinanceRules.ApplyTransaction(
+            finances,
+            TransactionKind.Expense,
+            FinanceRules.RaceCost,
+            "Race operations",
+            raceDescription,
+            _random.NextGuid());
+        events.Add(new FinancialTransactionEvent(
+            DateTimeOffset.UtcNow,
+            State.PlayerTeam.Id,
+            finances.Transactions[^1].Id,
+            TransactionKind.Expense,
+            FinanceRules.RaceCost,
+            "Race operations",
+            raceDescription));
+
+        var updatedTeam = State.PlayerTeam with
+        {
+            Budget = finances.Balance,
+            Finances = finances
+        };
+        State = State with { PlayerTeam = updatedTeam };
+        foreach (GameEvent gameEvent in events)
+        {
+            _events.Add(gameEvent);
+        }
+
+        return new CommandResult(true, null, events);
+    }
+
+    private CommandResult ExecuteSponsorPayments(ProcessSponsorPaymentsCommand command)
+    {
+        _ = command;
+        if (State.PlayerTeam is null)
+        {
+            return new CommandResult(false, "Create a team before processing sponsors.", Array.Empty<GameEvent>());
+        }
+
+        FinancialState finances = State.PlayerTeam.Finances ??
+            new FinancialState(State.PlayerTeam.Budget, Array.Empty<FinancialTransaction>());
+        var sponsors = State.PlayerTeam.Sponsors?.ToList()
+            ?? new List<SponsorAgreement>();
+        var events = new List<GameEvent>();
+
+        for (int index = 0; index < sponsors.Count; index++)
+        {
+            SponsorAgreement sponsor = sponsors[index];
+            if (sponsor.Paid)
+            {
+                continue;
+            }
+
+            if (!sponsor.ObjectiveMet)
+            {
+                events.Add(new SponsorWithheldEvent(
+                    DateTimeOffset.UtcNow,
+                    State.PlayerTeam.Id,
+                    sponsor.Id,
+                    "Sponsor objective is not currently met."));
+                continue;
+            }
+
+            Guid transactionId = _random.NextGuid();
+            finances = FinanceRules.ApplyTransaction(
+                finances,
+                TransactionKind.Income,
+                sponsor.PaymentAmount,
+                "Sponsor",
+                $"{sponsor.Name} objective payment",
+                transactionId);
+            sponsors[index] = sponsor with { Paid = true };
+            events.Add(new FinancialTransactionEvent(
+                DateTimeOffset.UtcNow,
+                State.PlayerTeam.Id,
+                transactionId,
+                TransactionKind.Income,
+                sponsor.PaymentAmount,
+                "Sponsor",
+                $"{sponsor.Name} objective payment"));
+            events.Add(new SponsorPaidEvent(
+                DateTimeOffset.UtcNow,
+                State.PlayerTeam.Id,
+                sponsor.Id,
+                sponsor.PaymentAmount));
+        }
+
+        var updatedTeam = State.PlayerTeam with
+        {
+            Budget = finances.Balance,
+            Finances = finances,
+            Sponsors = sponsors
+        };
+        State = State with { PlayerTeam = updatedTeam };
+        foreach (GameEvent gameEvent in events)
+        {
+            _events.Add(gameEvent);
+        }
+
+        return new CommandResult(true, null, events);
     }
 
     private CommandResult ExecuteStartSeason(StartSeasonCommand command)
@@ -390,6 +615,63 @@ public sealed class GameSession
                 season.DriverStandings,
                 season.ConstructorStandings,
                 results);
+
+        int constructorPosition = 1 +
+            constructors.TakeWhile(standing =>
+                standing.TeamName != State.PlayerTeam.Name).Count();
+        bool finalEvent =
+            season.CurrentEventIndex == season.Calendar.Count - 1;
+
+        var objectives = State.PlayerTeam.Objectives?
+            .Select(objective =>
+            {
+                int currentPosition = objective.Type == ObjectiveType.ConstructorsPosition
+                    ? constructorPosition
+                    : 1;
+                bool completed = currentPosition > 0 &&
+                    currentPosition <= objective.TargetPosition;
+                return objective with
+                {
+                    CurrentPosition = currentPosition,
+                    Completed = completed,
+                    Evaluated = finalEvent || objective.Evaluated
+                };
+            })
+            .ToArray();
+        var sponsors = State.PlayerTeam.Sponsors?
+            .Select(sponsor => sponsor with
+            {
+                ObjectiveMet = constructorPosition > 0 &&
+                    constructorPosition <= sponsor.MinimumPosition
+            })
+            .ToArray();
+        var objectivesTeam = State.PlayerTeam with
+        {
+            Objectives = objectives,
+            Sponsors = sponsors
+        };
+        State = State with { PlayerTeam = objectivesTeam };
+
+        if (objectives is not null)
+        {
+            foreach (MeasurableObjective objective in objectives)
+            {
+                var objectiveEvent = new ObjectiveUpdatedEvent(
+                    DateTimeOffset.UtcNow,
+                    objectivesTeam.Id,
+                    objective.Id,
+                    objective.CurrentPosition,
+                    objective.Completed);
+                _events.Add(objectiveEvent);
+            }
+        }
+
+        CommandResult sponsorResult = ExecuteSponsorPayments(
+            new ProcessSponsorPaymentsCommand());
+        if (!sponsorResult.Succeeded)
+        {
+            return sponsorResult;
+        }
 
         var updatedEvent = seasonEvent with
         {
@@ -511,6 +793,15 @@ public sealed class GameSession
 
         int previousIndex = season.CurrentEventIndex;
         int newIndex = previousIndex + 1;
+        string raceKey = $"Race weekend {previousIndex + 1}";
+        CommandResult recurring = ExecuteRecurringCosts(
+            new ApplyRecurringCostsCommand(),
+            raceKey);
+        if (!recurring.Succeeded)
+        {
+            return recurring;
+        }
+
         State = State with
         {
             Season = season with { CurrentEventIndex = newIndex },
