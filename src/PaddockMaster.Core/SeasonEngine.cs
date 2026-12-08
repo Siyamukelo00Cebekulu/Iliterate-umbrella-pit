@@ -2,6 +2,8 @@ namespace PaddockMaster.Core;
 
 public static class SeasonEngine
 {
+    public const int EventCount = 10;
+
     private static readonly int[] Points =
         { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 };
 
@@ -78,22 +80,29 @@ public static class SeasonEngine
     public static IReadOnlyList<RaceEntry> BuildGrid(
         Team playerTeam,
         League league,
-        SeededRandom random)
+        SeededRandom random,
+        PracticeResult? practice = null)
     {
         var entries = new List<RaceEntry>();
-        entries.Add(PlayerRaceEntryBuilder.Build(playerTeam) with
+        RaceEntry firstPlayerEntry = PlayerRaceEntryBuilder.Build(playerTeam) with
         {
             DriverName = playerTeam.Drivers.Count > 0
                 ? playerTeam.Drivers[0].Name
                 : $"{playerTeam.Name} Reserve Driver"
-        });
+        };
+        entries.Add(practice is null
+            ? firstPlayerEntry
+            : PracticeEngine.ApplyTo(firstPlayerEntry, practice));
 
         if (playerTeam.Drivers.Count > 1)
         {
-            entries.Add(PlayerRaceEntryBuilder.Build(playerTeam) with
+            RaceEntry secondPlayerEntry = PlayerRaceEntryBuilder.Build(playerTeam) with
             {
                 DriverName = playerTeam.Drivers[1].Name
-            });
+            };
+            entries.Add(practice is null
+                ? secondPlayerEntry
+                : PracticeEngine.ApplyTo(secondPlayerEntry, practice));
         }
 
         foreach (LeagueTeam team in league.Teams.Where(team => team.Name != playerTeam.Name))

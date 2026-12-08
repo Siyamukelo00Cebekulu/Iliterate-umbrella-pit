@@ -8,6 +8,11 @@ public sealed record Driver(
     int Pace,
     PotentialRange Potential);
 
+public sealed record DriverContract(
+    Guid DriverId,
+    int SalaryPerRace,
+    int RacesRemaining);
+
 public sealed record Staff(
     Guid Id,
     string Name,
@@ -105,7 +110,8 @@ public sealed record Team(
     IReadOnlyList<SponsorAgreement>? Sponsors = null,
     IReadOnlyList<MeasurableObjective>? Objectives = null,
     DevelopmentProject? DevelopmentProject = null,
-    IReadOnlyList<ComponentUpgrade>? ComponentUpgrades = null);
+    IReadOnlyList<ComponentUpgrade>? ComponentUpgrades = null,
+    IReadOnlyList<DriverContract>? DriverContracts = null);
 
 public sealed record LeagueTeam(
     Guid Id,
@@ -129,4 +135,5 @@ public sealed record GameState(
     GamePhase Phase,
     Team? PlayerTeam,
     League? League,
-    Season? Season = null);
+    Season? Season = null,
+    IReadOnlyList<Driver>? AvailableDrivers = null);

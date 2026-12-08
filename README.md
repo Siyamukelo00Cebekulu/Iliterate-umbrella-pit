@@ -48,15 +48,27 @@ is met.
 Chief Engineer attributes contribute to car power; Factory and Wind Tunnel levels
 improve their related ratings and R&D progress. Facility upgrades and component
 development are paid, command-driven operations, and completed component upgrades
-appear with source attribution in the rating breakdown. Practice remains deferred.
+appear with source attribution in the rating breakdown. Race-weekend practice now
+allows one deterministic focus session per event; its skill- and facility-based bonus
+is saved with the event and applied to the player's race entries.
+
+## Milestone 6c driver contracts and market
+
+The driver market is generated deterministically from the content name pool. During
+Management, release a driver to open a seat, then sign an available driver by setting
+their salary per race and contract length. Contracts are limited to the remaining
+events in the current season (or ten events before a season starts); wages are charged
+when each race completes. Releasing a driver costs 50% of their remaining contracted
+wages. The game prevents season/race entry without two active driver contracts, and
+expired drivers return to the market.
 
 ## Milestone 2 dashboard
 
 The CLI starts with the team-creation flow, saves the game, and opens a Spectre.Console
-dashboard. Use the arrow keys to select a dedicated dashboard section (team overview,
-drivers, staff, car, facilities, development, finances, sponsors, objectives, or
-championship) or a game action. Section headings, tables, and status values use color
-to make key information easier to scan.
+dashboard. Choose **View** to open the arrow-key section selector (team overview,
+drivers, driver market, staff, car, facilities, development, finances, sponsors,
+objectives, or championship). Game actions remain in the main menu. Section headings,
+tables, and status values use color to make key information easier to scan.
 
 - TUI evaluation: [docs/milestone-2-tui-evaluation.md](docs/milestone-2-tui-evaluation.md)
 - Engine spike: [docs/milestone-2-engine-spike.md](docs/milestone-2-engine-spike.md)

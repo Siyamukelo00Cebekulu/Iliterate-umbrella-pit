@@ -7,6 +7,7 @@ public enum DashboardSection
 {
     Overview,
     Drivers,
+    DriverMarket,
     Staff,
     Car,
     Facilities,
@@ -41,6 +42,9 @@ public sealed class DashboardRenderer
                 break;
             case DashboardSection.Drivers:
                 RenderDrivers(snapshot.Team);
+                break;
+            case DashboardSection.DriverMarket:
+                RenderDriverMarket(snapshot.DriverMarket, snapshot.MaximumContractRaces);
                 break;
             case DashboardSection.Staff:
                 RenderStaff(snapshot.Team);
@@ -77,6 +81,7 @@ public sealed class DashboardRenderer
         {
             DashboardSection.Overview => "Team Overview",
             DashboardSection.Drivers => "Drivers",
+            DashboardSection.DriverMarket => "Driver Market",
             DashboardSection.Staff => "Staff",
             DashboardSection.Car => "Car Ratings",
             DashboardSection.Facilities => "Facilities",
@@ -98,6 +103,12 @@ public sealed class DashboardRenderer
                 ? $"{snapshot.Season.CurrentEventIndex + 1}/{snapshot.Season.Calendar.Count} - " +
                   Escape(snapshot.Season.Calendar[snapshot.Season.CurrentEventIndex].Name)
                 : snapshot.Season.Outcome.ToString();
+        string practiceStatus = snapshot.Season is not null &&
+            snapshot.Season.CurrentEventIndex < snapshot.Season.Calendar.Count
+                ? snapshot.Season.Calendar[snapshot.Season.CurrentEventIndex].Practice is PracticeResultSnapshot practice
+                    ? $"{practice.Focus} (+{practice.RatingBonus})"
+                    : "Not completed"
+                : "Unavailable";
 
         var overview = new Panel(
             new Markup(
@@ -105,6 +116,7 @@ public sealed class DashboardRenderer
                 $"Phase: [bold cyan]{snapshot.Phase}[/]\n" +
                 $"Available budget: [bold green]{team.Budget:C0}[/]\n" +
                 $"Season: [bold yellow]{seasonProgress}[/]\n" +
+                $"Race weekend practice: [bold cyan]{practiceStatus}[/]\n" +
                 $"Drivers: [bold]{team.Drivers.Count}[/]   " +
                 $"Staff: [bold]{team.Staff.Count}[/]   " +
                 $"Facilities: [bold]{team.Facilities.Count}[/]"))
@@ -131,16 +143,46 @@ public sealed class DashboardRenderer
 
     private static void RenderDrivers(TeamSnapshot team)
     {
-        var table = CreateTable("Driver", "Pace", "Potential range");
+        var table = CreateTable(
+            "Driver", "Pace", "Potential range", "Salary / race", "Races left", "Release fee");
         foreach (DriverSnapshot driver in team.Drivers)
+        {
+            DriverContractSnapshot? contract = team.DriverContracts?
+                .FirstOrDefault(item => item.DriverId == driver.Id);
+            table.AddRow(
+                Escape(driver.Name),
+                $"[bold green]{driver.Pace}[/]",
+                $"[yellow]{driver.Potential.Minimum}-{driver.Potential.Maximum}[/]",
+                contract is null ? "[grey]Unavailable[/]" : $"[green]{contract.SalaryPerRace:C0}[/]",
+                contract?.RacesRemaining.ToString() ?? "[grey]-[/]",
+                contract is null ? "[grey]-[/]" : $"[yellow]{contract.ReleaseFee:C0}[/]");
+        }
+
+        WriteTable(table, "Driver lineup and contracts");
+    }
+
+    private static void RenderDriverMarket(
+        IReadOnlyList<DriverMarketSnapshot>? market,
+        int maximumContractRaces)
+    {
+        if (market is null || market.Count == 0)
+        {
+            AnsiConsole.MarkupLine("[grey]No drivers are currently available in the market.[/]");
+            return;
+        }
+
+        var table = CreateTable(
+            "Driver", "Pace", "Potential range", "Suggested salary / race");
+        foreach (DriverMarketSnapshot driver in market)
         {
             table.AddRow(
                 Escape(driver.Name),
                 $"[bold green]{driver.Pace}[/]",
-                $"[yellow]{driver.Potential.Minimum}-{driver.Potential.Maximum}[/]");
+                $"[yellow]{driver.Potential.Minimum}-{driver.Potential.Maximum}[/]",
+                $"[green]{driver.SuggestedSalaryPerRace:C0}[/]");
         }
 
-        WriteTable(table, "Driver lineup");
+        WriteTable(table, $"Available drivers | Maximum contract: {maximumContractRaces} races");
     }
 
     private static void RenderStaff(TeamSnapshot team)

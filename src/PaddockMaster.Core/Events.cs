@@ -37,6 +37,34 @@ public sealed record SeasonAdvancedEvent(
     int PreviousEventIndex,
     int NewEventIndex) : GameEvent(OccurredAt);
 
+public sealed record PracticeCompletedEvent(
+    DateTimeOffset OccurredAt,
+    Guid SeasonId,
+    Guid EventId,
+    PracticeFocus Focus,
+    int RatingBonus) : GameEvent(OccurredAt);
+
+public sealed record DriverSignedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid DriverId,
+    string DriverName,
+    int SalaryPerRace,
+    int ContractRaces) : GameEvent(OccurredAt);
+
+public sealed record DriverReleasedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid DriverId,
+    string DriverName,
+    int ReleaseFee) : GameEvent(OccurredAt);
+
+public sealed record DriverContractExpiredEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid DriverId,
+    string DriverName) : GameEvent(OccurredAt);
+
 public sealed record SeasonEvaluatedEvent(
     DateTimeOffset OccurredAt,
     Guid SeasonId,

@@ -20,6 +20,15 @@ public sealed record CompleteCurrentSeasonRaceCommand(
 
 public sealed record AdvanceToNextSeasonEventCommand : GameCommand;
 
+public sealed record RunPracticeCommand(PracticeFocus Focus) : GameCommand;
+
+public sealed record SignDriverCommand(
+    Guid DriverId,
+    int SalaryPerRace,
+    int ContractRaces) : GameCommand;
+
+public sealed record ReleaseDriverCommand(Guid DriverId) : GameCommand;
+
 public sealed record ApplyRecurringCostsCommand : GameCommand;
 
 public sealed record ProcessSponsorPaymentsCommand : GameCommand;

@@ -3,7 +3,22 @@ namespace PaddockMaster.Core;
 public sealed record DriverSnapshot(
     string Name,
     int Pace,
-    PotentialRange Potential);
+    PotentialRange Potential,
+    Guid Id = default);
+
+public sealed record DriverContractSnapshot(
+    Guid DriverId,
+    string DriverName,
+    int SalaryPerRace,
+    int RacesRemaining,
+    int ReleaseFee);
+
+public sealed record DriverMarketSnapshot(
+    Guid Id,
+    string Name,
+    int Pace,
+    PotentialRange Potential,
+    int SuggestedSalaryPerRace);
 
 public sealed record StaffSnapshot(
     string Name,
@@ -71,10 +86,13 @@ public sealed record TeamSnapshot(
     FinanceSnapshot? Finances = null,
     IReadOnlyList<SponsorSnapshot>? Sponsors = null,
     IReadOnlyList<ObjectiveSnapshot>? Objectives = null,
-    DevelopmentProjectSnapshot? DevelopmentProject = null);
+    DevelopmentProjectSnapshot? DevelopmentProject = null,
+    IReadOnlyList<DriverContractSnapshot>? DriverContracts = null);
 
 public sealed record GameSnapshot(
     int Seed,
     GamePhase Phase,
     TeamSnapshot? Team,
-    SeasonSnapshot? Season = null);
+    SeasonSnapshot? Season = null,
+    IReadOnlyList<DriverMarketSnapshot>? DriverMarket = null,
+    int MaximumContractRaces = 10);

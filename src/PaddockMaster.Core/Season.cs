@@ -7,7 +7,21 @@ public sealed record SeasonEvent(
     int Seed,
     bool RaceCompleted,
     IReadOnlyList<RaceResult>? Results,
-    IReadOnlyList<RaceCommandRecord>? CommandHistory);
+    IReadOnlyList<RaceCommandRecord>? CommandHistory,
+    PracticeResult? Practice = null);
+
+public enum PracticeFocus
+{
+    Power,
+    Aerodynamics,
+    Reliability,
+    DriverPreparation,
+    RaceStrategy
+}
+
+public sealed record PracticeResult(
+    PracticeFocus Focus,
+    int RatingBonus);
 
 public sealed record RaceCommandRecord(
     string Kind,
@@ -65,7 +79,12 @@ public sealed record SeasonSnapshot(
 public sealed record SeasonEventSnapshot(
     string Name,
     int LapCount,
-    bool RaceCompleted);
+    bool RaceCompleted,
+    PracticeResultSnapshot? Practice = null);
+
+public sealed record PracticeResultSnapshot(
+    PracticeFocus Focus,
+    int RatingBonus);
 
 public sealed record ChampionshipStandingSnapshot(
     string Name,
