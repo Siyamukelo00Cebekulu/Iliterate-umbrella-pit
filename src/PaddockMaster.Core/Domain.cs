@@ -55,7 +55,8 @@ public enum GamePhase
 {
     TeamCreation,
     Management,
-    RaceWeekend
+    RaceWeekend,
+    BetweenRaces
 }
 
 public sealed record GameState(
@@ -63,4 +64,5 @@ public sealed record GameState(
     ulong RandomState,
     GamePhase Phase,
     Team? PlayerTeam,
-    League? League);
+    League? League,
+    Season? Season = null);

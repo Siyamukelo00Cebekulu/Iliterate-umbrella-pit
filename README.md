@@ -29,6 +29,13 @@ Car ratings are resolved from a modifier stack sourced by the base car, chief en
 facilities, and R&D allocation. The management CLI can allocate R&D percentages; the
 resolved values are explained in the dashboard and used to build the player RaceEntry.
 
+## Milestone 5 season and championship
+
+The Core supports a ten-event season, driver and constructors standings, points and
+tie-breaking, race result contribution exactly once, between-race progression, save/load,
+and final win/loss evaluation. The CLI exposes start, complete-race, advance, and standings
+navigation.
+
 ## Milestone 2 dashboard
 
 The CLI starts with the team-creation flow, saves the game, and opens a Spectre.Console

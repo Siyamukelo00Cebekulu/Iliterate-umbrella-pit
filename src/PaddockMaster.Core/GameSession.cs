@@ -71,7 +71,36 @@ public sealed class GameSession
                     .ToArray());
         }
 
-        return new GameSnapshot(State.Seed, State.Phase, team);
+        SeasonSnapshot? seasonSnapshot = State.Season is null
+            ? null
+            : new SeasonSnapshot(
+                State.Season.Calendar
+                    .Select(seasonEvent => new SeasonEventSnapshot(
+                        seasonEvent.Name,
+                        seasonEvent.LapCount,
+                        seasonEvent.RaceCompleted))
+                    .ToArray(),
+                State.Season.CurrentEventIndex,
+                State.Season.DriverStandings
+                    .Select(standing => new ChampionshipStandingSnapshot(
+                        standing.Name,
+                        standing.TeamName,
+                        standing.Points,
+                        standing.Wins))
+                    .ToArray(),
+                State.Season.ConstructorStandings
+                    .Select(standing => new ChampionshipStandingSnapshot(
+                        standing.Name,
+                        standing.TeamName,
+                        standing.Points,
+                        standing.Wins))
+                    .ToArray(),
+                State.Season.Objective,
+                State.Season.ConstructorsTargetPosition,
+                State.Season.Outcome,
+                State.Season.OutcomeExplanation);
+
+        return new GameSnapshot(State.Seed, State.Phase, team, seasonSnapshot);
     }
 
     private GameSession(GameState state, NamePools namePools)
@@ -105,6 +134,9 @@ public sealed class GameSession
             CreateTeamCommand createTeam => ExecuteCreateTeam(createTeam),
             AdvancePhaseCommand advancePhase => ExecuteAdvancePhase(advancePhase),
             AllocateRdCommand allocateRd => ExecuteAllocateRd(allocateRd),
+            StartSeasonCommand startSeason => ExecuteStartSeason(startSeason),
+            CompleteCurrentSeasonRaceCommand completeRace => ExecuteCompleteCurrentRace(completeRace),
+            AdvanceToNextSeasonEventCommand advanceEvent => ExecuteAdvanceSeasonEvent(),
             _ => new CommandResult(false, $"Unsupported command: {command.GetType().Name}", Array.Empty<GameEvent>())
         };
     }
@@ -252,5 +284,245 @@ public sealed class GameSession
             cost);
         _events.Add(allocatedEvent);
         return new CommandResult(true, null, new[] { allocatedEvent });
+    }
+
+    private CommandResult ExecuteStartSeason(StartSeasonCommand command)
+    {
+        if (State.PlayerTeam is null)
+        {
+            return new CommandResult(false, "Create a team before starting a season.", Array.Empty<GameEvent>());
+        }
+
+        if (State.Season is not null)
+        {
+            return new CommandResult(false, "A season has already started.", Array.Empty<GameEvent>());
+        }
+
+        if (State.Phase != GamePhase.Management)
+        {
+            return new CommandResult(false, "A season can only start during management.", Array.Empty<GameEvent>());
+        }
+
+        if (State.League is null)
+        {
+            return new CommandResult(false, "A league is required before starting a season.", Array.Empty<GameEvent>());
+        }
+
+        if (command.ConstructorsTargetPosition < 1 ||
+            command.MaximumFinalDriverPosition < 1)
+        {
+            return new CommandResult(false, "Season targets must be positive positions.", Array.Empty<GameEvent>());
+        }
+
+        Season season = SeasonEngine.Create(
+            State.League,
+            State.Seed,
+            $"{State.PlayerTeam.Name} driver objective",
+            command.MaximumFinalDriverPosition,
+            command.ConstructorsTargetPosition,
+            State.PlayerTeam.Name);
+        State = State with
+        {
+            Season = season,
+            Phase = GamePhase.RaceWeekend
+        };
+
+        var startedEvent = new SeasonStartedEvent(
+            DateTimeOffset.UtcNow,
+            season.Id,
+            season.Calendar.Count);
+        _events.Add(startedEvent);
+        return new CommandResult(true, null, new[] { startedEvent });
+    }
+
+    private CommandResult ExecuteCompleteCurrentRace(
+        CompleteCurrentSeasonRaceCommand command)
+    {
+        if (State.Season is null)
+        {
+            return new CommandResult(false, "Start a season before completing a race.", Array.Empty<GameEvent>());
+        }
+
+        if (State.PlayerTeam is null || State.League is null)
+        {
+            return new CommandResult(false, "The team and league are required.", Array.Empty<GameEvent>());
+        }
+
+        Season season = State.Season;
+        if (season.Outcome != SeasonOutcome.InProgress)
+        {
+            return new CommandResult(false, "The season is already complete.", Array.Empty<GameEvent>());
+        }
+
+        if (season.CurrentEventIndex >= season.Calendar.Count)
+        {
+            return new CommandResult(false, "There are no remaining season events.", Array.Empty<GameEvent>());
+        }
+
+        SeasonEvent seasonEvent = season.Calendar[season.CurrentEventIndex];
+        if (seasonEvent.RaceCompleted)
+        {
+            return new CommandResult(false, "This race has already contributed to the championship.", Array.Empty<GameEvent>());
+        }
+
+        if (State.Phase != GamePhase.RaceWeekend)
+        {
+            return new CommandResult(false, "A season race can only be completed during RaceWeekend.", Array.Empty<GameEvent>());
+        }
+
+        IReadOnlyList<RaceEntry> grid = SeasonEngine.BuildGrid(
+            State.PlayerTeam,
+            State.League,
+            new SeededRandom(seasonEvent.Seed));
+        var race = new RaceSimulation(
+            grid,
+            seasonEvent.LapCount,
+            seasonEvent.Seed);
+        race.RunQualifying();
+        race.Start();
+
+        IReadOnlyList<RaceCommand> commands = command.Commands ?? Array.Empty<RaceCommand>();
+        IReadOnlyList<RaceResult> results = race.Replay(commands);
+
+        (IReadOnlyList<ChampionshipStanding> drivers,
+            IReadOnlyList<ChampionshipStanding> constructors) =
+            SeasonEngine.ApplyRace(
+                season.DriverStandings,
+                season.ConstructorStandings,
+                results);
+
+        var updatedEvent = seasonEvent with
+        {
+            RaceCompleted = true,
+            Results = results,
+            CommandHistory = SeasonEngine.ToRecords(commands)
+        };
+        var calendar = season.Calendar.ToList();
+        calendar[season.CurrentEventIndex] = updatedEvent;
+
+        SeasonOutcome outcome = SeasonOutcome.InProgress;
+        string? explanation = null;
+        if (season.CurrentEventIndex == season.Calendar.Count - 1)
+        {
+            SeasonEvaluation evaluation = SeasonEngine.Evaluate(
+                season,
+                drivers,
+                constructors,
+                State.PlayerTeam.Budget <= 0);
+            outcome = evaluation.Outcome;
+            explanation = evaluation.Reason;
+        }
+
+        var updatedSeason = season with
+        {
+            Calendar = calendar,
+            DriverStandings = drivers,
+            ConstructorStandings = constructors,
+            Outcome = outcome,
+            OutcomeExplanation = explanation,
+            Objective = outcome == SeasonOutcome.InProgress
+                ? season.Objective
+                : season.Objective with
+                {
+                    Completed = SeasonEngine.Evaluate(
+                        season,
+                        drivers,
+                        constructors,
+                        State.PlayerTeam.Budget <= 0).ObjectivesMet
+                }
+        };
+        State = State with
+        {
+            Season = updatedSeason,
+            Phase = outcome == SeasonOutcome.InProgress
+                ? GamePhase.BetweenRaces
+                : GamePhase.BetweenRaces
+        };
+
+        var raceCompletedEvent = new SeasonRaceCompletedEvent(
+            DateTimeOffset.UtcNow,
+            updatedSeason.Id,
+            updatedEvent.Id,
+            results);
+        _events.Add(raceCompletedEvent);
+
+        if (outcome != SeasonOutcome.InProgress)
+        {
+            SeasonEvaluation evaluation = SeasonEngine.Evaluate(
+                season,
+                drivers,
+                constructors,
+                State.PlayerTeam.Budget <= 0);
+            _events.Add(new SeasonEvaluatedEvent(
+                DateTimeOffset.UtcNow,
+                updatedSeason.Id,
+                outcome,
+                evaluation.Reason));
+        }
+
+        return new CommandResult(
+            true,
+            null,
+            outcome == SeasonOutcome.InProgress
+                ? new GameEvent[] { raceCompletedEvent }
+                : new GameEvent[]
+                {
+                    raceCompletedEvent,
+                    new SeasonEvaluatedEvent(
+                        DateTimeOffset.UtcNow,
+                        updatedSeason.Id,
+                        outcome,
+                        explanation ?? "Season complete")
+                });
+    }
+
+    private CommandResult ExecuteAdvanceSeasonEvent()
+    {
+        if (State.Season is null)
+        {
+            return new CommandResult(false, "Start a season first.", Array.Empty<GameEvent>());
+        }
+
+        Season season = State.Season;
+        if (season.Outcome != SeasonOutcome.InProgress)
+        {
+            return new CommandResult(false, "The season is already complete.", Array.Empty<GameEvent>());
+        }
+
+        if (season.CurrentEventIndex >= season.Calendar.Count)
+        {
+            return new CommandResult(false, "There are no remaining season events.", Array.Empty<GameEvent>());
+        }
+
+        if (!season.Calendar[season.CurrentEventIndex].RaceCompleted)
+        {
+            return new CommandResult(false, "Complete the current race before advancing.", Array.Empty<GameEvent>());
+        }
+
+        if (season.CurrentEventIndex == season.Calendar.Count - 1)
+        {
+            return new CommandResult(false, "The final event cannot be advanced beyond.", Array.Empty<GameEvent>());
+        }
+
+        if (State.Phase != GamePhase.BetweenRaces)
+        {
+            return new CommandResult(false, "The game must be in BetweenRaces.", Array.Empty<GameEvent>());
+        }
+
+        int previousIndex = season.CurrentEventIndex;
+        int newIndex = previousIndex + 1;
+        State = State with
+        {
+            Season = season with { CurrentEventIndex = newIndex },
+            Phase = GamePhase.RaceWeekend
+        };
+
+        var advancedEvent = new SeasonAdvancedEvent(
+            DateTimeOffset.UtcNow,
+            season.Id,
+            previousIndex,
+            newIndex);
+        _events.Add(advancedEvent);
+        return new CommandResult(true, null, new[] { advancedEvent });
     }
 }

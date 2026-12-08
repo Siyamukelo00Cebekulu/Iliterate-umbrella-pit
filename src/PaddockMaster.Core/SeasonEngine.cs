@@ -1,0 +1,340 @@
+namespace PaddockMaster.Core;
+
+public static class SeasonEngine
+{
+    private static readonly int[] Points =
+        { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 };
+
+    public static Season Create(
+        League league,
+        int seed,
+        string objectiveName,
+        int maximumFinalDriverPosition,
+        int constructorsTargetPosition,
+        string playerTeamName)
+    {
+        string[] names =
+        {
+            "Silverstone", "Monza", "Spa", "Suzuka", "Austin",
+            "Interlagos", "Barcelona", "Montreal", "Melbourne", "Bahrain"
+        };
+
+        var random = new SeededRandom(seed);
+        var calendar = names.Select((name, index) => new SeasonEvent(
+            random.NextGuid(),
+            name,
+            20,
+            seed + index + 1,
+            false,
+            null,
+            null)).ToList();
+
+        var driverStandings = league.Teams
+            .SelectMany((team, teamIndex) =>
+                Enumerable.Range(1, teamIndex == 0 ? 2 : 2)
+                    .Select(driverIndex => new ChampionshipStanding(
+                        $"{team.Name} Driver {driverIndex}",
+                        team.Name,
+                        0,
+                        0)))
+            .ToArray();
+
+        var constructorStandings = league.Teams
+            .Select(team => new ChampionshipStanding(team.Name, team.Name, 0, 0))
+            .ToArray();
+
+        return new Season(
+            random.NextGuid(),
+            playerTeamName,
+            calendar,
+            0,
+            driverStandings,
+            constructorStandings,
+            new Objective(objectiveName, maximumFinalDriverPosition, false),
+            constructorsTargetPosition,
+            SeasonOutcome.InProgress,
+            null);
+    }
+
+    public static IReadOnlyList<RaceEntry> BuildGrid(
+        Team playerTeam,
+        League league,
+        SeededRandom random)
+    {
+        var entries = new List<RaceEntry>();
+        entries.Add(PlayerRaceEntryBuilder.Build(playerTeam) with
+        {
+            DriverName = playerTeam.Drivers.Count > 0
+                ? playerTeam.Drivers[0].Name
+                : $"{playerTeam.Name} Driver 1"
+        });
+
+        if (playerTeam.Drivers.Count > 1)
+        {
+            entries.Add(PlayerRaceEntryBuilder.Build(playerTeam) with
+            {
+                DriverName = playerTeam.Drivers[1].Name
+            });
+        }
+
+        foreach (LeagueTeam team in league.Teams.Where(team => team.Name != playerTeam.Name))
+        {
+            int rating = team.Strength;
+            entries.Add(new RaceEntry(
+                team.Name,
+                rating,
+                rating,
+                random.NextInt(65, 96),
+                random.NextInt(55, 82),
+                TyreCompound.Medium,
+                $"{team.Name} Driver 1"));
+
+            if (entries.Count < 20)
+            {
+                entries.Add(new RaceEntry(
+                    team.Name,
+                    rating,
+                    rating,
+                    random.NextInt(65, 96),
+                    random.NextInt(55, 82),
+                    TyreCompound.Medium,
+                    $"{team.Name} Driver 2"));
+            }
+
+            if (entries.Count >= 20)
+            {
+                break;
+            }
+        }
+
+        while (entries.Count < 20)
+        {
+            int index = entries.Count + 1;
+            entries.Add(new RaceEntry(
+                $"Reserve Team {index}",
+                55,
+                55,
+                70,
+                55,
+                TyreCompound.Medium,
+                $"Reserve Driver {index}"));
+        }
+
+        return entries.Take(20).ToArray();
+    }
+
+    public static (IReadOnlyList<ChampionshipStanding> Drivers,
+        IReadOnlyList<ChampionshipStanding> Constructors) ApplyRace(
+        IReadOnlyList<ChampionshipStanding> currentDrivers,
+        IReadOnlyList<ChampionshipStanding> currentConstructors,
+        IReadOnlyList<RaceResult> results)
+    {
+        var drivers = currentDrivers
+            .Select(standing => standing with { })
+            .ToDictionary(
+                standing => standing.Name,
+                StringComparer.Ordinal);
+        var constructors = currentConstructors
+            .Select(standing => standing with { })
+            .ToDictionary(
+                standing => standing.Name,
+                StringComparer.Ordinal);
+
+        foreach (RaceResult result in results)
+        {
+            int points = GetPoints(result.Position);
+            if (points == 0)
+            {
+                continue;
+            }
+
+            string? driverName = result.DriverName ?? result.TeamName;
+            if (drivers.TryGetValue(driverName, out ChampionshipStanding? driver))
+            {
+                drivers[driverName] = driver with
+                {
+                    Points = driver.Points + points,
+                    Wins = driver.Wins + (result.Position == 1 ? 1 : 0)
+                };
+            }
+            else
+            {
+                ChampionshipStanding? teamDriver = drivers.Values
+                    .FirstOrDefault(standing => standing.TeamName == result.TeamName);
+                if (teamDriver is not null)
+                {
+                    drivers[teamDriver.Name] = teamDriver with
+                    {
+                        Points = teamDriver.Points + points,
+                        Wins = teamDriver.Wins + (result.Position == 1 ? 1 : 0)
+                    };
+                }
+            }
+
+            if (constructors.TryGetValue(result.TeamName, out ChampionshipStanding? constructor))
+            {
+                constructors[result.TeamName] = constructor with
+                {
+                    Points = constructor.Points + points,
+                    Wins = constructor.Wins + (result.Position == 1 ? 1 : 0)
+                };
+            }
+        }
+
+        var orderedDrivers = drivers.Values
+            .OrderByDescending(standing => standing.Points)
+            .ThenByDescending(standing => standing.Wins)
+            .ThenBy(standing => standing.TeamName, StringComparer.Ordinal)
+            .ThenBy(standing => standing.Name, StringComparer.Ordinal)
+            .ToArray();
+
+        var orderedConstructors = constructors.Values
+            .OrderByDescending(standing => standing.Points)
+            .ThenByDescending(standing => standing.Wins)
+            .ThenBy(standing => standing.TeamName, StringComparer.Ordinal)
+            .ToArray();
+
+        return (orderedDrivers, orderedConstructors);
+    }
+
+    public static SeasonEvaluation Evaluate(
+        Season season,
+        IReadOnlyList<ChampionshipStanding> drivers,
+        IReadOnlyList<ChampionshipStanding> constructors,
+        bool bankrupt)
+    {
+        var orderedDrivers = drivers
+            .OrderByDescending(standing => standing.Points)
+            .ThenByDescending(standing => standing.Wins)
+            .ThenBy(standing => standing.TeamName, StringComparer.Ordinal)
+            .ThenBy(standing => standing.Name, StringComparer.Ordinal)
+            .ToArray();
+        var orderedConstructors = constructors
+            .OrderByDescending(standing => standing.Points)
+            .ThenByDescending(standing => standing.Wins)
+            .ThenBy(standing => standing.TeamName, StringComparer.Ordinal)
+            .ToArray();
+
+        int driverPosition = FindPlayerPosition(orderedDrivers, season.PlayerTeamName);
+        int constructorsPosition = FindConstructorPosition(
+            orderedConstructors,
+            season.PlayerTeamName);
+
+        bool objectivesMet = driverPosition > 0 &&
+            driverPosition <= season.Objective.MaximumFinalPosition;
+        bool constructorsTargetMet = constructorsPosition > 0 &&
+            constructorsPosition <= season.ConstructorsTargetPosition;
+
+        if (bankrupt)
+        {
+            return new SeasonEvaluation(
+                SeasonOutcome.Lost,
+                "The team went bankrupt.",
+                objectivesMet,
+                constructorsTargetMet,
+                true);
+        }
+
+        if (!objectivesMet || !constructorsTargetMet)
+        {
+            return new SeasonEvaluation(
+                SeasonOutcome.Lost,
+                "The team missed its driver objective and/or constructors target.",
+                objectivesMet,
+                constructorsTargetMet,
+                false);
+        }
+
+        return new SeasonEvaluation(
+            SeasonOutcome.Won,
+            "The team met both its driver objective and constructors target.",
+            true,
+            true,
+            false);
+    }
+
+    private static int FindPlayerPosition(
+        IReadOnlyList<ChampionshipStanding> drivers,
+        string playerTeamName)
+    {
+        for (int index = 0; index < drivers.Count; index++)
+        {
+            if (drivers[index].TeamName == playerTeamName)
+            {
+                return index + 1;
+            }
+        }
+
+        return -1;
+    }
+
+    private static int FindConstructorPosition(
+        IReadOnlyList<ChampionshipStanding> constructors,
+        string playerTeamName)
+    {
+        for (int index = 0; index < constructors.Count; index++)
+        {
+            if (constructors[index].TeamName == playerTeamName)
+            {
+                return index + 1;
+            }
+        }
+
+        return -1;
+    }
+
+    public static int GetPoints(int position)
+    {
+        return position is >= 1 and <= 10
+            ? Points[position - 1]
+            : 0;
+    }
+
+    public static RaceCommandRecord[] ToRecords(IReadOnlyList<RaceCommand>? commands)
+    {
+        if (commands is null)
+        {
+            return Array.Empty<RaceCommandRecord>();
+        }
+
+        return commands.Select(command => command switch
+        {
+            SetPaceModeCommand pace => new RaceCommandRecord(
+                "SetPaceMode",
+                pace.TeamName,
+                pace.PaceMode,
+                null),
+            PitCommand pit => new RaceCommandRecord(
+                "Pit",
+                pit.TeamName,
+                null,
+                pit.Tyre),
+            _ => new RaceCommandRecord(command.GetType().Name, null, null, null)
+        }).ToArray();
+    }
+
+    public static RaceCommand[] FromRecords(IReadOnlyList<RaceCommandRecord>? records)
+    {
+        if (records is null)
+        {
+            return Array.Empty<RaceCommand>();
+        }
+
+        return records.Select(record =>
+        {
+            if (record.Kind == "SetPaceMode" && record.PaceMode.HasValue)
+            {
+                return (RaceCommand)new SetPaceModeCommand(
+                    record.PaceMode.Value,
+                    record.TeamName);
+            }
+
+            if (record.Kind == "Pit" && record.Tyre.HasValue)
+            {
+                return new PitCommand(record.Tyre.Value, record.TeamName);
+            }
+
+            throw new InvalidDataException($"Unsupported race command record: {record.Kind}");
+        }).ToArray();
+    }
+}

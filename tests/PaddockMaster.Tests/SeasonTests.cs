@@ -1,0 +1,244 @@
+using PaddockMaster.Core;
+
+namespace PaddockMaster.Tests;
+
+public sealed class SeasonTests
+{
+    [Fact]
+    public void RacePointsUseFormulaOneScale()
+    {
+        Assert.Equal(25, SeasonEngine.GetPoints(1));
+        Assert.Equal(18, SeasonEngine.GetPoints(2));
+        Assert.Equal(10, SeasonEngine.GetPoints(5));
+        Assert.Equal(1, SeasonEngine.GetPoints(10));
+        Assert.Equal(0, SeasonEngine.GetPoints(11));
+    }
+
+    [Fact]
+    public void ApplyingRaceUpdatesDriverAndConstructorStandings()
+    {
+        var drivers = new[]
+        {
+            new ChampionshipStanding("Northstar Driver 1", "Northstar", 0, 0),
+            new ChampionshipStanding("Apex Driver 1", "Apex", 0, 0)
+        };
+        var constructors = new[]
+        {
+            new ChampionshipStanding("Northstar", "Northstar", 0, 0),
+            new ChampionshipStanding("Apex", "Apex", 0, 0)
+        };
+        var results = new[]
+        {
+            new RaceResult(1, "Northstar", 20, 100, "Finished", "Northstar Driver 1"),
+            new RaceResult(2, "Apex", 20, 101, "Finished", "Apex Driver 1")
+        };
+
+        (IReadOnlyList<ChampionshipStanding> driverStandings,
+            IReadOnlyList<ChampionshipStanding> constructorStandings) =
+            SeasonEngine.ApplyRace(drivers, constructors, results);
+
+        Assert.Equal(25, driverStandings[0].Points);
+        Assert.Equal(18, constructorStandings[1].Points);
+        Assert.Equal(1, driverStandings[0].Wins);
+    }
+
+    [Fact]
+    public void TiesUseWinsThenTeamNameThenDriverName()
+    {
+        var drivers = new[]
+        {
+            new ChampionshipStanding("Zed Driver", "Zed", 18, 0),
+            new ChampionshipStanding("Alpha Driver", "Alpha", 18, 1)
+        };
+        var constructors = new[]
+        {
+            new ChampionshipStanding("Zed", "Zed", 18, 0),
+            new ChampionshipStanding("Alpha", "Alpha", 18, 1)
+        };
+
+        (IReadOnlyList<ChampionshipStanding> orderedDrivers,
+            IReadOnlyList<ChampionshipStanding> orderedConstructors) =
+            SeasonEngine.ApplyRace(drivers, constructors, Array.Empty<RaceResult>());
+
+        Assert.Equal("Alpha Driver", orderedDrivers[0].Name);
+        Assert.Equal("Alpha", orderedConstructors[0].Name);
+    }
+
+    [Fact]
+    public void CompleteSeasonCanProgressToFinalEvent()
+    {
+        GameSession session = CreateSeasonSession();
+
+        for (int eventIndex = 0; eventIndex < 10; eventIndex++)
+        {
+            Assert.True(session.Execute(
+                new CompleteCurrentSeasonRaceCommand()).Succeeded);
+
+            if (eventIndex < 9)
+            {
+                Assert.True(session.Execute(
+                    new AdvanceToNextSeasonEventCommand()).Succeeded);
+            }
+        }
+
+        Assert.NotEqual(SeasonOutcome.InProgress, session.State.Season!.Outcome);
+        Assert.True(session.State.Season.Calendar.All(seasonEvent => seasonEvent.RaceCompleted));
+        Assert.Equal(GamePhase.BetweenRaces, session.State.Phase);
+    }
+
+    [Fact]
+    public void RaceCannotBeCountedTwice()
+    {
+        GameSession session = CreateSeasonSession();
+
+        Assert.True(session.Execute(
+            new CompleteCurrentSeasonRaceCommand()).Succeeded);
+        CommandResult second = session.Execute(
+            new CompleteCurrentSeasonRaceCommand());
+
+        Assert.False(second.Succeeded);
+        Assert.Contains(
+            session.Events,
+            gameEvent => gameEvent is SeasonRaceCompletedEvent);
+    }
+
+    [Fact]
+    public void CannotAdvancePastFinalEvent()
+    {
+        GameSession session = CreateSeasonSession();
+
+        for (int eventIndex = 0; eventIndex < 10; eventIndex++)
+        {
+            Assert.True(session.Execute(
+                new CompleteCurrentSeasonRaceCommand()).Succeeded);
+
+            if (eventIndex < 9)
+            {
+                Assert.True(session.Execute(
+                    new AdvanceToNextSeasonEventCommand()).Succeeded);
+            }
+        }
+
+        CommandResult advanced = session.Execute(
+            new AdvanceToNextSeasonEventCommand());
+        Assert.False(advanced.Succeeded);
+    }
+
+    [Fact]
+    public void IncompleteSeasonSaveAndLoadPreservesProgress()
+    {
+        GameSession session = CreateSeasonSession();
+        Assert.True(session.Execute(
+            new CompleteCurrentSeasonRaceCommand()).Succeeded);
+        string path = Path.Combine(
+            Path.GetTempPath(),
+            $"paddock-season-{Guid.NewGuid():N}.json");
+
+        try
+        {
+            GameStore.Save(path, session.State);
+            NamePools pools = new(
+                Enumerable.Range(1, 12).Select(index => $"Team {index}").ToArray(),
+                Enumerable.Range(1, 20).Select(index => $"Driver {index}").ToArray(),
+                Enumerable.Range(1, 4).Select(index => $"Staff {index}").ToArray());
+            GameSession restored = GameStore.Restore(path, pools);
+
+            Assert.NotNull(restored.State.Season);
+            Assert.True(restored.State.Season.Calendar[0].RaceCompleted);
+            Assert.Equal(0, restored.State.Season.CurrentEventIndex);
+            Assert.Equal(GamePhase.BetweenRaces, restored.State.Phase);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void WinningTargetsAreExplicitAndBankruptcyLoses()
+    {
+        Season season = new(
+            Guid.NewGuid(),
+            "Northstar",
+            Array.Empty<SeasonEvent>(),
+            0,
+            new[]
+            {
+                new ChampionshipStanding("Northstar Driver", "Northstar", 100, 1),
+                new ChampionshipStanding("Apex Driver", "Apex", 90, 0)
+            },
+            new[]
+            {
+                new ChampionshipStanding("Northstar", "Northstar", 100, 1),
+                new ChampionshipStanding("Apex", "Apex", 90, 0)
+            },
+            new Objective("Driver objective", 1, false),
+            1,
+            SeasonOutcome.InProgress,
+            null);
+
+        SeasonEvaluation won = SeasonEngine.Evaluate(
+            season,
+            season.DriverStandings,
+            season.ConstructorStandings,
+            false);
+        SeasonEvaluation bankrupt = SeasonEngine.Evaluate(
+            season,
+            season.DriverStandings,
+            season.ConstructorStandings,
+            true);
+
+        Assert.Equal(SeasonOutcome.Won, won.Outcome);
+        Assert.Equal(SeasonOutcome.Lost, bankrupt.Outcome);
+        Assert.True(bankrupt.Bankrupt);
+    }
+
+    [Fact]
+    public void MissingObjectivesLosesIndependently()
+    {
+        Season season = new(
+            Guid.NewGuid(),
+            "Northstar",
+            Array.Empty<SeasonEvent>(),
+            0,
+            new[]
+            {
+                new ChampionshipStanding("Northstar Driver", "Northstar", 50, 0),
+                new ChampionshipStanding("Apex Driver", "Apex", 100, 2)
+            },
+            new[]
+            {
+                new ChampionshipStanding("Northstar", "Northstar", 50, 0),
+                new ChampionshipStanding("Apex", "Apex", 100, 2)
+            },
+            new Objective("Driver objective", 1, false),
+            1,
+            SeasonOutcome.InProgress,
+            null);
+
+        SeasonEvaluation evaluation = SeasonEngine.Evaluate(
+            season,
+            season.DriverStandings,
+            season.ConstructorStandings,
+            false);
+
+        Assert.Equal(SeasonOutcome.Lost, evaluation.Outcome);
+        Assert.False(evaluation.ObjectivesMet);
+        Assert.False(evaluation.ConstructorsTargetMet);
+    }
+
+    private static GameSession CreateSeasonSession()
+    {
+        var pools = new NamePools(
+            Enumerable.Range(1, 12).Select(index => $"Team {index}").ToArray(),
+            Enumerable.Range(1, 20).Select(index => $"Driver {index}").ToArray(),
+            Enumerable.Range(1, 4).Select(index => $"Staff {index}").ToArray());
+        GameSession session = GameSession.Create(2026, pools);
+        Assert.True(session.Execute(new CreateTeamCommand("Northstar")).Succeeded);
+        Assert.True(session.Execute(
+            new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
+        Assert.True(session.Execute(
+            new StartSeasonCommand(12, 20)).Succeeded);
+        return session;
+    }
+}

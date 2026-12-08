@@ -83,6 +83,11 @@ public sealed class DashboardRenderer
                 new Panel(staffTable).Header("Staff").Border(BoxBorder.Rounded),
                 new Panel(facilityTable).Header("Facilities").Border(BoxBorder.Rounded))
                 .Collapse());
+
+        if (snapshot.Season is not null)
+        {
+            RenderSeason(snapshot.Season);
+        }
     }
 
     private static string Escape(string value)
@@ -101,5 +106,55 @@ public sealed class DashboardRenderer
             "\n",
             breakdown.Select(modifier =>
                 $"  {Escape(modifier.Source)}: {(modifier.Value >= 0 ? "+" : "")}{modifier.Value}"));
+    }
+
+    private static void RenderSeason(SeasonSnapshot season)
+    {
+        SeasonEventSnapshot current = season.Calendar[season.CurrentEventIndex];
+        var table = new Table()
+            .AddColumn("Driver")
+            .AddColumn("Team")
+            .AddColumn("Points")
+            .AddColumn("Wins");
+
+        foreach (ChampionshipStandingSnapshot standing in season.DriverStandings.Take(10))
+        {
+            table.AddRow(
+                Escape(standing.Name),
+                Escape(standing.TeamName),
+                standing.Points.ToString(),
+                standing.Wins.ToString());
+        }
+
+        AnsiConsole.Write(
+            new Panel(table)
+                .Header(
+                    $"Season {season.CurrentEventIndex + 1}/{season.Calendar.Count}: " +
+                    $"{Escape(current.Name)}")
+                .Border(BoxBorder.Rounded));
+
+        var constructorsTable = new Table()
+            .AddColumn("Constructor")
+            .AddColumn("Points")
+            .AddColumn("Wins");
+        foreach (ChampionshipStandingSnapshot standing in season.ConstructorStandings)
+        {
+            constructorsTable.AddRow(
+                Escape(standing.TeamName),
+                standing.Points.ToString(),
+                standing.Wins.ToString());
+        }
+
+        AnsiConsole.Write(
+            new Panel(constructorsTable)
+                .Header($"Constructors target: P{season.ConstructorsTargetPosition}")
+                .Border(BoxBorder.Rounded));
+
+        if (season.Outcome != SeasonOutcome.InProgress)
+        {
+            AnsiConsole.MarkupLine(
+                $"[bold {(season.Outcome == SeasonOutcome.Won ? "green" : "red")}]" +
+                $"{season.Outcome}[/]: {Markup.Escape(season.OutcomeExplanation ?? string.Empty)}");
+        }
     }
 }

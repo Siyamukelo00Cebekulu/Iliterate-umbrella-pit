@@ -6,7 +6,8 @@ public sealed record RaceEntry(
     int Aero,
     int Reliability,
     int DriverPace,
-    TyreCompound StartingTyre = TyreCompound.Medium);
+    TyreCompound StartingTyre = TyreCompound.Medium,
+    string? DriverName = null);
 
 public enum TyreCompound
 {
@@ -37,7 +38,8 @@ public sealed record RaceResult(
     string TeamName,
     int LapsCompleted,
     double TotalTime,
-    string Status);
+    string Status,
+    string? DriverName = null);
 
 public abstract record RaceCommand;
 

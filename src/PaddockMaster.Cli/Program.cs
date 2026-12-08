@@ -55,6 +55,9 @@ while (true)
                 "Refresh dashboard",
                 "Advance to Management",
                 "Allocate R&D",
+                "Start season",
+                "Complete current race",
+                "Advance to next season event",
                 "Run demo race",
                 "Save team",
                 "Exit"));
@@ -66,6 +69,60 @@ while (true)
 
     if (choice == "Refresh dashboard")
     {
+        continue;
+    }
+
+    if (choice == "Start season")
+    {
+        CommandResult started = session.Execute(
+            new StartSeasonCommand(8, 8));
+        if (started.Succeeded)
+        {
+            AnsiConsole.MarkupLine("[green]Season started.[/] Constructors target: P8. Driver objective: P8.");
+        }
+        else
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]{Markup.Escape(started.Error ?? "Unable to start season.")}[/]");
+        }
+
+        AnsiConsole.Confirm("Press Enter to continue");
+        continue;
+    }
+
+    if (choice == "Complete current race")
+    {
+        CommandResult completed = session.Execute(
+            new CompleteCurrentSeasonRaceCommand());
+        if (completed.Succeeded)
+        {
+            AnsiConsole.MarkupLine("[green]The current race has been added to the championship.[/]");
+        }
+        else
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]{Markup.Escape(completed.Error ?? "Unable to complete race.")}[/]");
+        }
+
+        AnsiConsole.Confirm("Press Enter to continue");
+        continue;
+    }
+
+    if (choice == "Advance to next season event")
+    {
+        CommandResult advanced = session.Execute(
+            new AdvanceToNextSeasonEventCommand());
+        if (advanced.Succeeded)
+        {
+            AnsiConsole.MarkupLine("[green]Advanced to the next season event.[/] ");
+        }
+        else
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to advance.")}[/]");
+        }
+
+        AnsiConsole.Confirm("Press Enter to continue");
         continue;
     }
 

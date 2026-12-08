@@ -348,3 +348,379 @@ After making changes:
 Never claim that a milestone is complete merely because its implementation tasks have been attempted. Completion must be demonstrated against its acceptance criteria.
 
 **The guiding principle: Build a deterministic, understandable and testable simulation incrementally. Do not sacrifice project ownership or architectural clarity for implementation speed.**
+
+
+# Milestone 5–7: Copilot Development Instructions
+
+These instructions continue the existing development roadmap. Milestones 1–4 are already implemented. Do not recreate or unnecessarily refactor completed functionality.
+
+## General rules for Milestones 5–7
+
+- Work only within the scope of the current milestone.
+- Reuse the existing command, event, snapshot, modifier-stack, race simulation, and harness architecture.
+- Do not introduce a second implementation of functionality that already exists.
+- Keep game rules in the Core project. The CLI must remain a client of the game core.
+- All state-changing operations must go through the existing command system.
+- Preserve deterministic simulation. Random outcomes must use the project's seeded random number generator.
+- Prefer small, testable changes over large architectural rewrites.
+- Add or update tests whenever game rules or state transitions change.
+- Do not implement GUI functionality as part of these milestones.
+
+---
+
+# Milestone 5: Season and championship, with win/lose evaluation
+
+## Objective
+
+Implement a complete championship season that connects the existing race simulation to a calendar, championship standings, and the game's win/lose evaluation.
+
+## Completion criteria
+
+- A full season can be simulated from the first event to the final event.
+- Race results contribute correctly to driver and constructors' championship standings.
+- The game evaluates the player's season objectives and constructors' target.
+- The player can win by meeting their objectives and constructors' target.
+- The player can lose by going bankrupt and/or failing their objectives.
+- Season progress and results can be saved and loaded without losing state.
+- The season can be completed without manually modifying game state.
+
+## Implementation tasks
+
+### 5.1 Season model
+- Introduce a season domain model.
+- Represent the championship calendar and its events.
+- Track the current event and overall season progress.
+- Define the transition between events.
+- Prevent invalid transitions, such as advancing beyond the final event.
+
+### 5.2 Championship scoring
+- Implement the championship points system.
+- Track driver standings.
+- Track constructors' standings.
+- Update standings after each completed race.
+- Handle ties consistently.
+- Add tests for points allocation, standings updates, and tie-breaking.
+
+### 5.3 Race weekend integration
+- Connect the existing qualifying and race simulation to a season event.
+- Associate race entries with the relevant teams and drivers.
+- Transfer completed race results into championship standings.
+- Ensure a race cannot accidentally contribute points more than once.
+- Preserve the race seed and relevant command history for reproducibility.
+
+### 5.4 Season progression
+- Implement the transition from one completed event to the next.
+- Introduce the between-race game phase.
+- Ensure the player can inspect the updated championship and team state before advancing.
+- Preserve season progress through save/load.
+
+### 5.5 Objectives and season evaluation
+- Introduce a model for team objectives.
+- Support a constructors' championship target.
+- Evaluate objectives at the appropriate points in the season.
+- Implement win/lose evaluation:
+  - Win by meeting objectives and the constructors' target.
+  - Lose by going bankrupt and/or missing objectives.
+- Make the evaluation rules explicit and testable.
+- Provide a clear explanation of why the season was won or lost.
+
+### 5.6 Tests
+- Test a complete season using deterministic seeds.
+- Test championship points across multiple races.
+- Test season progression and final-event handling.
+- Test save/load during an incomplete season.
+- Test win and lose conditions independently.
+- Test that a completed race cannot be counted twice.
+
+**Do not implement multi-season progression or changing regulations here.** Those belong to the later multi-season milestone.
+
+---
+
+# Milestone 6a: Finance, sponsors, objectives
+
+## Objective
+
+Make money and objectives meaningful constraints throughout the season. The player should have to make financial decisions that affect their ability to compete.
+
+## Completion criteria
+
+- The team has a functioning budget and financial state.
+- Income and expenses affect the team's available money.
+- Sponsors provide income under defined conditions.
+- Sponsor agreements can include objectives.
+- Team objectives influence the season outcome.
+- Financial decisions can contribute to bankruptcy.
+- Financial and objective changes are represented through the existing command/event architecture.
+
+## Implementation tasks
+
+### 6a.1 Financial model
+- Introduce a financial model for the team.
+- Track available balance.
+- Represent income and expenses.
+- Define when financial transactions occur.
+- Ensure transactions cannot silently modify the balance.
+- Add transaction history so financial changes can be inspected.
+- Define how bankruptcy is detected.
+
+### 6a.2 Income and expenses
+- Implement the initial sources of team income.
+- Implement the initial categories of team expenses.
+- Connect recurring costs to the appropriate game progression points.
+- Ensure expenses are applied consistently when advancing through the season.
+- Prevent duplicate financial transactions when loading or repeating a game phase.
+
+### 6a.3 Sponsors
+- Introduce sponsor domain models.
+- Represent sponsor agreements and their financial terms.
+- Support sponsor income.
+- Support sponsor objectives where applicable.
+- Define when sponsor payments are awarded or withheld.
+- Ensure sponsor agreements interact correctly with the team's financial state.
+
+### 6a.4 Objectives
+- Introduce a reusable objective model.
+- Support objectives with measurable completion conditions.
+- Track objective progress.
+- Evaluate objectives at their defined evaluation points.
+- Connect objective results to the season evaluation from Milestone 5.
+
+### 6a.5 CLI visibility
+- Display the current budget.
+- Display recent income and expenses.
+- Display active sponsor agreements.
+- Display objective progress and completion status.
+- Keep presentation logic in the CLI and business rules in Core.
+
+### 6a.6 Tests
+- Test income and expense transactions.
+- Test recurring financial costs.
+- Test sponsor payments and objectives.
+- Test bankruptcy conditions.
+- Test objective progress and evaluation.
+- Test save/load with active sponsor agreements and financial history.
+
+---
+
+# Milestone 6b: Staff, facilities, R&D, then practice
+
+## Objective
+
+Build the management systems that allow the player to improve their team over the course of a season. Investments should have measurable consequences for car performance.
+
+## Completion criteria
+
+- Staff attributes contribute to relevant team capabilities.
+- Facilities influence the team's development capabilities.
+- R&D investments improve car components through the existing modifier stack.
+- Investments can produce measurable performance changes within a few races.
+- The dashboard can explain where car ratings and performance modifiers originate.
+- Practice is implemented as part of the race weekend after the main management and R&D systems are functional.
+
+## Implementation tasks
+
+### 6b.1 Staff
+- Expand the existing staff model with relevant attributes.
+- Define the responsibilities of each staff role.
+- Connect staff attributes to relevant management or development systems.
+- Ensure staff contributions are represented through explicit modifiers or calculations.
+- Expose relevant staff information through snapshots.
+
+### 6b.2 Facilities
+- Expand the existing facility model.
+- Represent facility levels and upgrade costs.
+- Define the effects of facility upgrades.
+- Connect facilities to relevant development capabilities.
+- Ensure facility effects are visible and explainable.
+- Integrate facility expenses with the financial system from Milestone 6a.
+
+### 6b.3 R&D
+- Expand the existing component model and modifier stack.
+- Define the initial car components available for development.
+- Allow the player to allocate resources to component development.
+- Define how development progress is calculated.
+- Connect staff and facilities to development where appropriate.
+- Apply completed upgrades through the existing modifier stack.
+- Ensure R&D investment can produce measurable performance changes within a few races.
+- Ensure development costs interact with the financial system.
+
+### 6b.4 Explainability
+- Extend the existing explain query.
+- Show how staff, facilities, and R&D contribute to relevant ratings.
+- Preserve source attribution for modifiers.
+- Make it possible to understand why a component or car rating changed.
+
+### 6b.5 Practice
+Implement practice after the main staff, facilities, and R&D systems are working.
+
+- Introduce practice sessions into the race weekend.
+- Define what practice is intended to achieve.
+- Connect practice decisions to relevant race-weekend information.
+- Ensure practice does not bypass the existing race simulation architecture.
+- Keep practice decisions deterministic when replayed with the same seed and commands.
+
+### 6b.6 Tests
+- Test staff contributions.
+- Test facility effects and upgrade costs.
+- Test R&D allocation and development progress.
+- Test completed upgrades and modifier attribution.
+- Test that investments produce the expected changes in car ratings.
+- Test practice outcomes and deterministic replay.
+
+**Sequencing rule:** Practice is part of the intended v1 scope, but it should be implemented late. If development time becomes constrained, practice is one of the first features to defer.
+
+---
+
+# Milestone 6c: Driver contracts and market
+
+## Objective
+
+Allow the player to manage their driver lineup through contracts, recruitment, and releases while respecting the team's financial constraints.
+
+## Completion criteria
+
+- Drivers can be signed and released.
+- Contracts have defined financial terms.
+- Driver recruitment and retention respect the team's budget.
+- Driver changes affect the team's race entries and performance.
+- Driver contracts and lineup changes persist through save/load.
+- The driver market operates through the existing command architecture.
+
+## Implementation tasks
+
+### 6c.1 Contract model
+- Introduce a driver contract model.
+- Represent contract duration and financial terms.
+- Track contract status.
+- Define when salaries and other contract costs are applied.
+- Handle contract expiry.
+- Prevent invalid contract states.
+
+### 6c.2 Driver recruitment
+- Introduce a driver market containing available drivers.
+- Define how drivers become available.
+- Allow the player to inspect relevant driver attributes.
+- Display current ability and hidden potential using the existing visibility rules.
+- Allow the player to sign an available driver.
+- Validate contract terms and financial affordability before signing.
+
+### 6c.3 Driver releases
+- Allow the player to release a contracted driver.
+- Define the financial consequences of releasing a driver.
+- Prevent a team from entering a race with an invalid driver lineup.
+- Ensure released drivers become available according to the market rules.
+
+### 6c.4 Race integration
+- Ensure the current team lineup is used when constructing race entries.
+- Ensure driver changes affect the relevant race performance calculations.
+- Prevent stale driver references from being used in future races.
+- Preserve historical race results when a driver changes teams.
+
+### 6c.5 CLI visibility
+- Display the current driver lineup.
+- Display contract information and relevant financial commitments.
+- Display available drivers.
+- Provide commands to sign and release drivers.
+
+### 6c.6 Tests
+- Test signing and releasing drivers.
+- Test contract expiry.
+- Test financial affordability.
+- Test salary and release costs.
+- Test race-entry generation after lineup changes.
+- Test save/load with active contracts and market state.
+
+---
+
+# Milestone 7: AI team behaviour
+
+## Objective
+
+Make competing teams behave like independent organisations that make management decisions and participate in the championship without requiring player intervention.
+
+AI teams should use the same underlying game rules and command system as the player.
+
+## Completion criteria
+
+- AI teams can make R&D decisions.
+- AI teams can recruit and release drivers.
+- AI teams manage their finances.
+- AI decisions are executed through the same commands and validation rules available to the player.
+- AI teams participate in the same season and race simulation.
+- AI decisions are deterministic when the same seed and inputs are used.
+- AI teams cannot bypass financial, contract, development, or game-state rules.
+
+## Implementation tasks
+
+### 7.1 AI team decision architecture
+- Introduce an AI decision-making component.
+- Define the information available to AI teams when making decisions.
+- Separate decision-making from command execution.
+- Have AI teams produce decisions that are translated into existing game commands.
+- Reuse existing command validation rather than creating AI-specific shortcuts.
+- Ensure AI decisions can be inspected and tested.
+
+### 7.2 AI financial behaviour
+- Implement basic financial decision-making.
+- Ensure AI teams account for their available budget.
+- Prevent AI teams from repeatedly making unaffordable commitments.
+- Define how AI teams balance spending against their financial position.
+- Ensure financial decisions respect the same rules as player decisions.
+
+### 7.3 AI R&D behaviour
+- Allow AI teams to allocate resources to car development.
+- Define how AI teams choose which components to develop.
+- Consider current car weaknesses and available resources.
+- Ensure development decisions use the existing R&D and modifier systems.
+- Avoid giving AI teams free upgrades or hidden performance bonuses.
+
+### 7.4 AI driver-market behaviour
+- Allow AI teams to evaluate available drivers.
+- Allow AI teams to sign and release drivers.
+- Ensure AI teams respect contract terms and financial constraints.
+- Prevent multiple teams from signing the same available driver.
+- Ensure AI lineup changes are reflected in future race entries.
+
+### 7.5 AI decision consistency
+- Ensure AI decisions use the project's seeded random number generator where randomness is required.
+- Ensure decision ordering is stable and reproducible.
+- Ensure the same seed and inputs produce the same AI decisions.
+- Record AI-generated commands so decisions can be investigated and reproduced.
+- Avoid introducing nondeterministic behaviour through unordered collections or uncontrolled external state.
+
+### 7.6 Tests and simulation
+- Test AI decisions independently from command execution.
+- Test that AI commands pass through normal validation.
+- Test AI financial constraints.
+- Test AI R&D decisions and resulting car modifiers.
+- Test AI driver recruitment and releases.
+- Run full-season simulations with AI-controlled teams.
+- Use the existing harness to inspect championship outcomes and team behaviour.
+
+**Important:** AI teams should not receive special privileges that make them financially or technically exempt from the rules applied to the player. Difficulty should come from their decision-making quality, not hidden advantages.
+
+---
+
+## Development order
+
+Follow this sequence unless a dependency requires a small adjustment:
+
+1. Milestone 5 — Season and championship.
+2. Milestone 6a — Finance, sponsors, objectives.
+3. Milestone 6b — Staff, facilities, R&D, then practice.
+4. Milestone 6c — Driver contracts and market.
+5. Milestone 7 — AI team behaviour.
+
+Do not begin Milestone 7 before the management systems it depends on are sufficiently functional.
+
+## Scope and prioritisation
+
+The intended v1 scope includes practice and additional race decisions. However, they should be sequenced late rather than blocking the core season and management systems.
+
+If development time becomes constrained, defer features in this order:
+
+1. Practice.
+2. Additional race decisions that are not essential to the core strategy.
+3. Further depth in staff, facilities, and sponsor systems.
+
+Do not sacrifice the core season loop, financial constraints, R&D consequences, or AI team participation to implement optional depth prematurely.

@@ -37,4 +37,5 @@ public sealed record TeamSnapshot(
 public sealed record GameSnapshot(
     int Seed,
     GamePhase Phase,
-    TeamSnapshot? Team);
+    TeamSnapshot? Team,
+    SeasonSnapshot? Season = null);

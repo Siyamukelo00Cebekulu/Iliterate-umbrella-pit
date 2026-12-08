@@ -192,7 +192,8 @@ public sealed class RaceSimulation
                 runtime.Entry.TeamName,
                 runtime.LapsCompleted,
                 Math.Round(runtime.TotalTime, 3),
-                runtime.Retired ? "Retired" : runtime.LapsCompleted == _lapCount ? "Finished" : "Racing"));
+                runtime.Retired ? "Retired" : runtime.LapsCompleted == _lapCount ? "Finished" : "Racing",
+                runtime.Entry.DriverName));
         }
 
         return results;
