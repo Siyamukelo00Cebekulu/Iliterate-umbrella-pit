@@ -48,21 +48,60 @@ while (true)
         break;
     }
 
+    var choices = new List<string>
+    {
+        "Refresh dashboard",
+        "Save team"
+    };
+
+    if (session.State.Phase == GamePhase.TeamCreation)
+    {
+        choices.Insert(1, "Advance to Management");
+    }
+    else if (session.State.Phase == GamePhase.Management)
+    {
+        choices.Add("Allocate R&D");
+        if (session.State.Season is null)
+        {
+            choices.Add("Start season");
+        }
+        else
+        {
+            if (session.State.Season.CurrentEventIndex < session.State.Season.Calendar.Count &&
+                !session.State.Season.Calendar[session.State.Season.CurrentEventIndex].RaceCompleted)
+            {
+                choices.Add("Continue race weekend");
+            }
+            else
+            {
+                choices.Add("Continue between-races");
+            }
+        }
+        choices.Add("Apply recurring costs");
+        choices.Add("Process sponsor payments");
+    }
+    else if (session.State.Phase == GamePhase.RaceWeekend)
+    {
+        if (session.State.Season is not null)
+        {
+            choices.Add("Complete current race");
+        }
+        choices.Add("Run demo race");
+        choices.Add("Return to Management");
+    }
+    else if (session.State.Phase == GamePhase.BetweenRaces)
+    {
+        choices.Add("Advance to next season event");
+        choices.Add("Apply recurring costs");
+        choices.Add("Process sponsor payments");
+        choices.Add("Return to Management");
+    }
+    choices.Add("Exit");
+
     string choice = AnsiConsole.Prompt(
         new SelectionPrompt<string>()
             .Title("[grey]Navigation[/]")
-            .AddChoices(
-                "Refresh dashboard",
-                "Advance to Management",
-                "Allocate R&D",
-                "Start season",
-                "Complete current race",
-                "Advance to next season event",
-                "Apply recurring costs",
-                "Process sponsor payments",
-                "Run demo race",
-                "Save team",
-                "Exit"));
+            .AddChoices(choices));
 
     if (choice == "Exit")
     {
@@ -103,6 +142,40 @@ while (true)
         {
             AnsiConsole.MarkupLine(
                 $"[yellow]{Markup.Escape(result.Error ?? "Unable to process sponsors.")}[/]");
+        }
+        AnsiConsole.Confirm("Press Enter to continue");
+        continue;
+    }
+
+    if (choice == "Continue between-races")
+    {
+        CommandResult advanced = session.Execute(
+            new AdvancePhaseCommand(GamePhase.BetweenRaces));
+        if (advanced.Succeeded)
+        {
+            AnsiConsole.MarkupLine("[green]Returned to Between Races.[/] ");
+        }
+        else
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to enter Between Races.")}[/]");
+        }
+        AnsiConsole.Confirm("Press Enter to continue");
+        continue;
+    }
+
+    if (choice == "Continue race weekend")
+    {
+        CommandResult advanced = session.Execute(
+            new AdvancePhaseCommand(GamePhase.RaceWeekend));
+        if (advanced.Succeeded)
+        {
+            AnsiConsole.MarkupLine("[green]Returned to Race Weekend.[/] ");
+        }
+        else
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to return to Race Weekend.")}[/]");
         }
         AnsiConsole.Confirm("Press Enter to continue");
         continue;
@@ -238,6 +311,22 @@ while (true)
                 $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to advance.")}[/]");
         }
 
+        AnsiConsole.Confirm("Press Enter to continue");
+    }
+
+    if (choice == "Return to Management")
+    {
+        CommandResult advanced = session.Execute(
+            new AdvancePhaseCommand(GamePhase.Management));
+        if (advanced.Succeeded)
+        {
+            AnsiConsole.MarkupLine("[green]Returned to Management.[/] ");
+        }
+        else
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to return to Management.")}[/]");
+        }
         AnsiConsole.Confirm("Press Enter to continue");
     }
 }

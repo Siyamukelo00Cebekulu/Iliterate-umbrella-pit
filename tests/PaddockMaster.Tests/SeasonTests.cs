@@ -87,6 +87,25 @@ public sealed class SeasonTests
     }
 
     [Fact]
+    public void ManagementStartsRaceThenAdvancesToNextWeekend()
+    {
+        GameSession session = CreateSeasonSession();
+
+        Assert.Equal(GamePhase.RaceWeekend, session.State.Phase);
+        Assert.True(session.Execute(
+            new CompleteCurrentSeasonRaceCommand()).Succeeded);
+        Assert.Equal(GamePhase.BetweenRaces, session.State.Phase);
+
+        Assert.True(session.Execute(
+            new AdvanceToNextSeasonEventCommand()).Succeeded);
+        Assert.Equal(GamePhase.RaceWeekend, session.State.Phase);
+        Assert.Equal(1, session.State.Season!.CurrentEventIndex);
+
+        Assert.True(session.Execute(
+            new CompleteCurrentSeasonRaceCommand()).Succeeded);
+    }
+
+    [Fact]
     public void RaceCannotBeCountedTwice()
     {
         GameSession session = CreateSeasonSession();

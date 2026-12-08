@@ -290,8 +290,27 @@ public sealed class GameSession
             return new CommandResult(false, "Create a team before changing game phase.", Array.Empty<GameEvent>());
         }
 
-        if (command.TargetPhase != GamePhase.Management &&
-            !(State.Phase == GamePhase.Management && command.TargetPhase == GamePhase.RaceWeekend))
+        bool teamCreationToManagement =
+            State.Phase == GamePhase.TeamCreation &&
+            command.TargetPhase == GamePhase.Management;
+        bool managementToRaceWeekend =
+            State.Phase == GamePhase.Management &&
+            command.TargetPhase == GamePhase.RaceWeekend;
+        bool raceWeekendToManagement =
+            State.Phase == GamePhase.RaceWeekend &&
+            command.TargetPhase == GamePhase.Management;
+        bool betweenRacesToManagement =
+            State.Phase == GamePhase.BetweenRaces &&
+            command.TargetPhase == GamePhase.Management;
+        bool managementToBetweenRaces =
+            State.Phase == GamePhase.Management &&
+            command.TargetPhase == GamePhase.BetweenRaces;
+
+        if (!teamCreationToManagement &&
+            !managementToRaceWeekend &&
+            !raceWeekendToManagement &&
+            !betweenRacesToManagement &&
+            !managementToBetweenRaces)
         {
             return new CommandResult(false, "That phase transition is not allowed.", Array.Empty<GameEvent>());
         }
