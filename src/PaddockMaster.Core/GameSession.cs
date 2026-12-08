@@ -10,6 +10,38 @@ public sealed class GameSession
 
     public IReadOnlyList<GameEvent> Events => _events;
 
+    public GameSnapshot GetSnapshot()
+    {
+        TeamSnapshot? team = State.PlayerTeam is null
+            ? null
+            : new TeamSnapshot(
+                State.PlayerTeam.Name,
+                State.PlayerTeam.Budget,
+                State.PlayerTeam.Drivers
+                    .Select(driver => new DriverSnapshot(
+                        driver.Name,
+                        driver.Pace,
+                        driver.Potential))
+                    .ToArray(),
+                State.PlayerTeam.Staff
+                    .Select(staff => new StaffSnapshot(
+                        staff.Name,
+                        staff.Role,
+                        staff.Rating))
+                    .ToArray(),
+                new CarSnapshot(
+                    State.PlayerTeam.Car.Power,
+                    State.PlayerTeam.Car.Aero,
+                    State.PlayerTeam.Car.Reliability),
+                State.PlayerTeam.Facilities
+                    .Select(facility => new FacilitySnapshot(
+                        facility.Name,
+                        facility.Level))
+                    .ToArray());
+
+        return new GameSnapshot(State.Seed, State.Phase, team);
+    }
+
     private GameSession(GameState state, NamePools namePools)
     {
         State = state;

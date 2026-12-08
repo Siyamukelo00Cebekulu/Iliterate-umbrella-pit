@@ -16,3 +16,12 @@ dotnet run --project src/PaddockMaster.Cli/PaddockMaster.Cli.csproj -- --seed 20
 dotnet run --project src/PaddockMaster.Harness/PaddockMaster.Harness.csproj
 dotnet test PaddockMaster.sln
 ```
+
+## Milestone 2 dashboard
+
+The CLI starts with the team-creation flow, saves the game, and opens a Spectre.Console
+dashboard. Use the selection menu to refresh, advance to management, save, or exit.
+
+- TUI evaluation: [docs/milestone-2-tui-evaluation.md](docs/milestone-2-tui-evaluation.md)
+- Engine spike: [docs/milestone-2-engine-spike.md](docs/milestone-2-engine-spike.md)
+- WebGL feasibility: [docs/milestone-2-webgl-feasibility.md](docs/milestone-2-webgl-feasibility.md)

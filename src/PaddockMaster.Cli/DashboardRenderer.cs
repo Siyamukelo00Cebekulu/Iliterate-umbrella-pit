@@ -1,0 +1,89 @@
+using PaddockMaster.Core;
+using Spectre.Console;
+
+namespace PaddockMaster.Cli;
+
+public sealed class DashboardRenderer
+{
+    public void Render(GameSnapshot snapshot)
+    {
+        AnsiConsole.Write(
+            new FigletText("Paddock Master")
+                .Centered()
+                .Color(Color.Blue));
+
+        if (snapshot.Team is null)
+        {
+            AnsiConsole.MarkupLine("[yellow]No team has been created yet.[/]");
+            return;
+        }
+
+        var teamPanel = new Panel(
+            new Markup(
+                $"[bold]{Escape(snapshot.Team.Name)}[/]\n" +
+                $"Budget: [green]{snapshot.Team.Budget:C0}[/]\n" +
+                $"Phase: [cyan]{snapshot.Phase}[/]"))
+        {
+            Header = new PanelHeader("Team"),
+            Border = BoxBorder.Rounded
+        };
+
+        var driverTable = new Table()
+            .AddColumn("Driver")
+            .AddColumn("Pace")
+            .AddColumn("Potential");
+        foreach (DriverSnapshot driver in snapshot.Team.Drivers)
+        {
+            driverTable.AddRow(
+                Escape(driver.Name),
+                driver.Pace.ToString(),
+                $"{driver.Potential.Minimum}-{driver.Potential.Maximum}");
+        }
+
+        var staffTable = new Table()
+            .AddColumn("Staff")
+            .AddColumn("Role")
+            .AddColumn("Rating");
+        foreach (StaffSnapshot staff in snapshot.Team.Staff)
+        {
+            staffTable.AddRow(
+                Escape(staff.Name),
+                Escape(staff.Role),
+                staff.Rating.ToString());
+        }
+
+        var carPanel = new Panel(
+            new Markup(
+                $"Power: [bold]{snapshot.Team.Car.Power}[/]\n" +
+                $"Aero: [bold]{snapshot.Team.Car.Aero}[/]\n" +
+                $"Reliability: [bold]{snapshot.Team.Car.Reliability}[/]"))
+        {
+            Header = new PanelHeader("Car"),
+            Border = BoxBorder.Rounded
+        };
+
+        var facilityTable = new Table()
+            .AddColumn("Facility")
+            .AddColumn("Level");
+        foreach (FacilitySnapshot facility in snapshot.Team.Facilities)
+        {
+            facilityTable.AddRow(
+                Escape(facility.Name),
+                facility.Level.ToString());
+        }
+
+        var topRow = new Columns(teamPanel, carPanel).Collapse();
+        AnsiConsole.Write(topRow);
+        AnsiConsole.Write(
+            new Columns(
+                new Panel(driverTable).Header("Drivers").Border(BoxBorder.Rounded),
+                new Panel(staffTable).Header("Staff").Border(BoxBorder.Rounded),
+                new Panel(facilityTable).Header("Facilities").Border(BoxBorder.Rounded))
+                .Collapse());
+    }
+
+    private static string Escape(string value)
+    {
+        return value.Replace("[", "[[").Replace("]", "]]");
+    }
+}

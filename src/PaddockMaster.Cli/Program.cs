@@ -1,4 +1,6 @@
+using PaddockMaster.Cli;
 using PaddockMaster.Core;
+using Spectre.Console;
 
 int seed = 2026;
 string teamName = "Northstar Racing";
@@ -26,19 +28,70 @@ for (int index = 0; index < args.Length - 1; index++)
 string contentPath = Path.Combine(AppContext.BaseDirectory, "content", "name-pools.json");
 NamePools pools = ContentLoader.LoadNamePools(contentPath);
 GameSession session = GameSession.Create(seed, pools);
-CommandResult result = session.Execute(new CreateTeamCommand(teamName));
+CommandResult created = session.Execute(new CreateTeamCommand(teamName));
 
-if (!result.Succeeded)
+if (!created.Succeeded)
 {
-    Console.Error.WriteLine(result.Error);
+    AnsiConsole.MarkupLine($"[red]Error:[/] {created.Error}");
     return 1;
 }
 
 GameStore.Save(savePath, session.State);
-GameSession restored = GameStore.Restore(savePath, pools);
 
-Console.WriteLine($"Team: {restored.State.PlayerTeam?.Name}");
-Console.WriteLine($"Phase: {restored.State.Phase}");
-Console.WriteLine($"League teams: {restored.State.League?.Teams.Count}");
-Console.WriteLine($"Saved to: {Path.GetFullPath(savePath)}");
+var renderer = new DashboardRenderer();
+while (true)
+{
+    renderer.Render(session.GetSnapshot());
+
+    if (Console.IsInputRedirected)
+    {
+        break;
+    }
+
+    string choice = AnsiConsole.Prompt(
+        new SelectionPrompt<string>()
+            .Title("[grey]Navigation[/]")
+            .AddChoices(
+                "Refresh dashboard",
+                "Advance to Management",
+                "Save team",
+                "Exit"));
+
+    if (choice == "Exit")
+    {
+        break;
+    }
+
+    if (choice == "Refresh dashboard")
+    {
+        continue;
+    }
+
+    if (choice == "Save team")
+    {
+        GameStore.Save(savePath, session.State);
+        AnsiConsole.MarkupLine(
+            $"[green]Saved[/] to {Markup.Escape(Path.GetFullPath(savePath))}");
+        AnsiConsole.Confirm("Press Enter to continue");
+        continue;
+    }
+
+    if (choice == "Advance to Management")
+    {
+        CommandResult advanced = session.Execute(
+            new AdvancePhaseCommand(GamePhase.Management));
+        if (advanced.Succeeded)
+        {
+            AnsiConsole.MarkupLine("[green]Advanced to Management.[/]");
+        }
+        else
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to advance.")}[/]");
+        }
+
+        AnsiConsole.Confirm("Press Enter to continue");
+    }
+}
+
 return 0;
