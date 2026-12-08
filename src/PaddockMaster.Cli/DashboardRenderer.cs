@@ -22,9 +22,8 @@ public sealed class DashboardRenderer
     public void Render(GameSnapshot snapshot, DashboardSection section)
     {
         AnsiConsole.Write(
-            new FigletText("Paddock Master")
-                .Centered()
-                .Color(Color.Cyan));
+            new Rule("[bold cyan]PADDOCK MASTER[/]")
+                .RuleStyle(Color.Cyan));
 
         AnsiConsole.MarkupLine(
             $"[bold cyan]== {GetSectionTitle(section)} ==[/]");
