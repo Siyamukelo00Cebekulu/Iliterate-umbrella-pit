@@ -54,6 +54,7 @@ while (true)
             .AddChoices(
                 "Refresh dashboard",
                 "Advance to Management",
+                "Allocate R&D",
                 "Run demo race",
                 "Save team",
                 "Exit"));
@@ -65,6 +66,40 @@ while (true)
 
     if (choice == "Refresh dashboard")
     {
+        continue;
+    }
+
+    if (choice == "Allocate R&D")
+    {
+        int power = AnsiConsole.Prompt(
+            new TextPrompt<int>("Power allocation percentage:")
+                .Validate(value => value is >= 0 and <= 100));
+        int aero = AnsiConsole.Prompt(
+            new TextPrompt<int>("Aero allocation percentage:")
+                .Validate(value => value is >= 0 and <= 100));
+        int reliability = 100 - power - aero;
+
+        if (reliability < 0)
+        {
+            AnsiConsole.MarkupLine("[yellow]Power and aero totals must not exceed 100.[/]");
+        }
+        else
+        {
+            CommandResult allocated = session.Execute(
+                new AllocateRdCommand(power, aero, reliability));
+            if (allocated.Succeeded)
+            {
+                AnsiConsole.MarkupLine(
+                    $"[green]Allocated[/] {power}% power, {aero}% aero, {reliability}% reliability.");
+            }
+            else
+            {
+                AnsiConsole.MarkupLine(
+                    $"[yellow]{Markup.Escape(allocated.Error ?? "Unable to allocate R&D.")}[/]");
+            }
+        }
+
+        AnsiConsole.Confirm("Press Enter to continue");
         continue;
     }
 

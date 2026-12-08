@@ -10,11 +10,27 @@ public sealed class GameSession
 
     public IReadOnlyList<GameEvent> Events => _events;
 
+    public ResolvedCarRatings ExplainCarRatings()
+    {
+        if (State.PlayerTeam is null)
+        {
+            throw new InvalidOperationException("Create a team before explaining car ratings.");
+        }
+
+        return new CarRatingResolver().Resolve(State.PlayerTeam);
+    }
+
     public GameSnapshot GetSnapshot()
     {
-        TeamSnapshot? team = State.PlayerTeam is null
-            ? null
-            : new TeamSnapshot(
+        TeamSnapshot? team;
+        if (State.PlayerTeam is null)
+        {
+            team = null;
+        }
+        else
+        {
+            ResolvedCarRatings ratings = new CarRatingResolver().Resolve(State.PlayerTeam);
+            team = new TeamSnapshot(
                 State.PlayerTeam.Name,
                 State.PlayerTeam.Budget,
                 State.PlayerTeam.Drivers
@@ -30,14 +46,30 @@ public sealed class GameSession
                         staff.Rating))
                     .ToArray(),
                 new CarSnapshot(
-                    State.PlayerTeam.Car.Power,
-                    State.PlayerTeam.Car.Aero,
-                    State.PlayerTeam.Car.Reliability),
+                    ratings.Power.Value,
+                    ratings.Aero.Value,
+                    ratings.Reliability.Value,
+                    ratings.Power.Modifiers
+                        .Select(modifier => new RatingModifierSnapshot(
+                            modifier.Source,
+                            modifier.Value))
+                        .ToArray(),
+                    ratings.Aero.Modifiers
+                        .Select(modifier => new RatingModifierSnapshot(
+                            modifier.Source,
+                            modifier.Value))
+                        .ToArray(),
+                    ratings.Reliability.Modifiers
+                        .Select(modifier => new RatingModifierSnapshot(
+                            modifier.Source,
+                            modifier.Value))
+                        .ToArray()),
                 State.PlayerTeam.Facilities
                     .Select(facility => new FacilitySnapshot(
                         facility.Name,
                         facility.Level))
                     .ToArray());
+        }
 
         return new GameSnapshot(State.Seed, State.Phase, team);
     }
@@ -72,6 +104,7 @@ public sealed class GameSession
         {
             CreateTeamCommand createTeam => ExecuteCreateTeam(createTeam),
             AdvancePhaseCommand advancePhase => ExecuteAdvancePhase(advancePhase),
+            AllocateRdCommand allocateRd => ExecuteAllocateRd(allocateRd),
             _ => new CommandResult(false, $"Unsupported command: {command.GetType().Name}", Array.Empty<GameEvent>())
         };
     }
@@ -173,5 +206,51 @@ public sealed class GameSession
         var phaseEvent = new PhaseChangedEvent(DateTimeOffset.UtcNow, from, command.TargetPhase);
         _events.Add(phaseEvent);
         return new CommandResult(true, null, new[] { phaseEvent });
+    }
+
+    private CommandResult ExecuteAllocateRd(AllocateRdCommand command)
+    {
+        if (State.PlayerTeam is null)
+        {
+            return new CommandResult(false, "Create a team before allocating R&D.", Array.Empty<GameEvent>());
+        }
+
+        if (State.Phase != GamePhase.Management)
+        {
+            return new CommandResult(false, "R&D can only be allocated during management.", Array.Empty<GameEvent>());
+        }
+
+        if (command.Power < 0 || command.Aero < 0 || command.Reliability < 0 ||
+            command.Power + command.Aero + command.Reliability != 100)
+        {
+            return new CommandResult(false, "R&D allocations must be non-negative and total 100.", Array.Empty<GameEvent>());
+        }
+
+        const int cost = 500_000;
+        if (State.PlayerTeam.Budget < cost)
+        {
+            return new CommandResult(false, "The team does not have enough budget for R&D.", Array.Empty<GameEvent>());
+        }
+
+        var allocation = new RdAllocation(
+            command.Power,
+            command.Aero,
+            command.Reliability);
+        var updatedTeam = State.PlayerTeam with
+        {
+            Budget = State.PlayerTeam.Budget - cost,
+            RdAllocation = allocation
+        };
+        State = State with { PlayerTeam = updatedTeam };
+
+        var allocatedEvent = new RdAllocatedEvent(
+            DateTimeOffset.UtcNow,
+            updatedTeam.Id,
+            command.Power,
+            command.Aero,
+            command.Reliability,
+            cost);
+        _events.Add(allocatedEvent);
+        return new CommandResult(true, null, new[] { allocatedEvent });
     }
 }

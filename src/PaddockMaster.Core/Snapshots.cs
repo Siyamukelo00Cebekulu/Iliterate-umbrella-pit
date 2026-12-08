@@ -13,7 +13,14 @@ public sealed record StaffSnapshot(
 public sealed record CarSnapshot(
     int Power,
     int Aero,
-    int Reliability);
+    int Reliability,
+    IReadOnlyList<RatingModifierSnapshot>? PowerBreakdown = null,
+    IReadOnlyList<RatingModifierSnapshot>? AeroBreakdown = null,
+    IReadOnlyList<RatingModifierSnapshot>? ReliabilityBreakdown = null);
+
+public sealed record RatingModifierSnapshot(
+    string Source,
+    int Value);
 
 public sealed record FacilitySnapshot(
     string Name,

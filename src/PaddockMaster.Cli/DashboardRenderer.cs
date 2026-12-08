@@ -55,8 +55,11 @@ public sealed class DashboardRenderer
         var carPanel = new Panel(
             new Markup(
                 $"Power: [bold]{snapshot.Team.Car.Power}[/]\n" +
+                $"{FormatBreakdown(snapshot.Team.Car.PowerBreakdown)}\n" +
                 $"Aero: [bold]{snapshot.Team.Car.Aero}[/]\n" +
-                $"Reliability: [bold]{snapshot.Team.Car.Reliability}[/]"))
+                $"{FormatBreakdown(snapshot.Team.Car.AeroBreakdown)}\n" +
+                $"Reliability: [bold]{snapshot.Team.Car.Reliability}[/]\n" +
+                $"{FormatBreakdown(snapshot.Team.Car.ReliabilityBreakdown)}"))
         {
             Header = new PanelHeader("Car"),
             Border = BoxBorder.Rounded
@@ -85,5 +88,18 @@ public sealed class DashboardRenderer
     private static string Escape(string value)
     {
         return value.Replace("[", "[[").Replace("]", "]]");
+    }
+
+    private static string FormatBreakdown(IReadOnlyList<RatingModifierSnapshot>? breakdown)
+    {
+        if (breakdown is null)
+        {
+            return string.Empty;
+        }
+
+        return string.Join(
+            "\n",
+            breakdown.Select(modifier =>
+                $"  {Escape(modifier.Source)}: {(modifier.Value >= 0 ? "+" : "")}{modifier.Value}"));
     }
 }

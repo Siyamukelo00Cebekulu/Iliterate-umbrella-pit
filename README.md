@@ -23,6 +23,12 @@ The Core now provides deterministic qualifying, a 20-entry stepping race, tyre a
 models, mechanical failures, overtaking, race commands, event output, and command replay.
 The CLI dashboard includes a demo race viewer with selectable simulation speed.
 
+## Milestone 4 vertical slice
+
+Car ratings are resolved from a modifier stack sourced by the base car, chief engineer,
+facilities, and R&D allocation. The management CLI can allocate R&D percentages; the
+resolved values are explained in the dashboard and used to build the player RaceEntry.
+
 ## Milestone 2 dashboard
 
 The CLI starts with the team-creation flow, saves the game, and opens a Spectre.Console

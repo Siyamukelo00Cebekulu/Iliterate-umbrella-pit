@@ -11,3 +11,11 @@ public sealed record PhaseChangedEvent(
     DateTimeOffset OccurredAt,
     GamePhase From,
     GamePhase To) : GameEvent(OccurredAt);
+
+public sealed record RdAllocatedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    int Power,
+    int Aero,
+    int Reliability,
+    int Cost) : GameEvent(OccurredAt);

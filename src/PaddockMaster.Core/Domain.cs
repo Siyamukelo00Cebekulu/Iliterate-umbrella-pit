@@ -19,6 +19,16 @@ public sealed record Car(
     int Aero,
     int Reliability);
 
+public sealed record VehicleComponents(
+    int Engine,
+    int Aerodynamics,
+    int Reliability);
+
+public sealed record RdAllocation(
+    int Power,
+    int Aero,
+    int Reliability);
+
 public sealed record Facility(
     string Name,
     int Level);
@@ -30,7 +40,8 @@ public sealed record Team(
     IReadOnlyList<Driver> Drivers,
     IReadOnlyList<Staff> Staff,
     Car Car,
-    IReadOnlyList<Facility> Facilities);
+    IReadOnlyList<Facility> Facilities,
+    RdAllocation? RdAllocation = null);
 
 public sealed record LeagueTeam(
     Guid Id,

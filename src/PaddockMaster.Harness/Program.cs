@@ -49,4 +49,9 @@ for (int seed = 1; seed <= iterations; seed++)
 Console.WriteLine($"Race harness v0: {iterations} races completed.");
 Console.WriteLine($"Best car wins: {wins} ({wins / (double)iterations:P1})");
 Console.WriteLine("Results persisted to harness-results.db");
+
+var comparison = new RndHarnessComparison().Compare(1000);
+Console.WriteLine(
+    $"R&D power comparison: before {comparison.BeforeWinRate:P1}, " +
+    $"after {comparison.AfterWinRate:P1} across {comparison.Races} races.");
 return 0;
