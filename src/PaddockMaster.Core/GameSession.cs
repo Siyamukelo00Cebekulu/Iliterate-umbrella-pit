@@ -1,0 +1,145 @@
+namespace PaddockMaster.Core;
+
+public sealed class GameSession
+{
+    private readonly SeededRandom _random;
+    private readonly NamePools _namePools;
+    private readonly List<GameEvent> _events = new();
+
+    public GameState State { get; private set; }
+
+    public IReadOnlyList<GameEvent> Events => _events;
+
+    private GameSession(GameState state, NamePools namePools)
+    {
+        State = state;
+        _namePools = namePools;
+        _random = new SeededRandom(state.RandomState);
+    }
+
+    public static GameSession Create(int seed, NamePools namePools)
+    {
+        var state = new GameState(
+            seed,
+            new SeededRandom(seed).State,
+            GamePhase.TeamCreation,
+            null,
+            null);
+
+        return new GameSession(state, namePools);
+    }
+
+    internal static GameSession Restore(GameState state, NamePools namePools)
+    {
+        return new GameSession(state, namePools);
+    }
+
+    public CommandResult Execute(GameCommand command)
+    {
+        return command switch
+        {
+            CreateTeamCommand createTeam => ExecuteCreateTeam(createTeam),
+            AdvancePhaseCommand advancePhase => ExecuteAdvancePhase(advancePhase),
+            _ => new CommandResult(false, $"Unsupported command: {command.GetType().Name}", Array.Empty<GameEvent>())
+        };
+    }
+
+    private CommandResult ExecuteCreateTeam(CreateTeamCommand command)
+    {
+        if (State.Phase != GamePhase.TeamCreation)
+        {
+            return new CommandResult(false, "A team can only be created during team creation.", Array.Empty<GameEvent>());
+        }
+
+        if (State.PlayerTeam is not null)
+        {
+            return new CommandResult(false, "A player team already exists.", Array.Empty<GameEvent>());
+        }
+
+        if (string.IsNullOrWhiteSpace(command.TeamName))
+        {
+            return new CommandResult(false, "Team name cannot be blank.", Array.Empty<GameEvent>());
+        }
+
+        var generator = new LeagueGenerator(_namePools);
+        var generated = generator.Generate(_random, command.TeamName.Trim());
+
+        var availableDriverNames = _namePools.Drivers.ToList();
+        var drivers = new List<Driver>();
+        for (int index = 0; index < 2; index++)
+        {
+            int nameIndex = _random.NextInt(0, availableDriverNames.Count);
+            string name = availableDriverNames[nameIndex];
+            availableDriverNames.RemoveAt(nameIndex);
+            int pace = _random.NextInt(55, 86);
+            int potentialMinimum = Math.Max(pace - 4, 50);
+            int potentialMaximum = Math.Min(pace + 12, 95);
+            drivers.Add(new Driver(
+                _random.NextGuid(),
+                name,
+                pace,
+                new PotentialRange(potentialMinimum, potentialMaximum)));
+        }
+
+        var staff = new List<Staff>
+        {
+            new(_random.NextGuid(), _namePools.Staff[0], "Chief Engineer", _random.NextInt(60, 86)),
+            new(_random.NextGuid(), _namePools.Staff[1], "Race Strategist", _random.NextInt(55, 83))
+        };
+
+        var team = new Team(
+            _random.NextGuid(),
+            command.TeamName.Trim(),
+            10_000_000,
+            drivers,
+            staff,
+            new Car(
+                _random.NextInt(55, 76),
+                _random.NextInt(55, 76),
+                _random.NextInt(55, 76)),
+            new List<Facility>
+            {
+                new("Factory", 1),
+                new("Wind Tunnel", 1)
+            });
+
+        State = State with
+        {
+            RandomState = _random.State,
+            PlayerTeam = team,
+            League = generated.League
+        };
+
+        var createdEvent = new TeamCreatedEvent(
+            DateTimeOffset.UtcNow,
+            team.Id,
+            team.Name);
+        _events.Add(createdEvent);
+        return new CommandResult(true, null, new[] { createdEvent });
+    }
+
+    private CommandResult ExecuteAdvancePhase(AdvancePhaseCommand command)
+    {
+        if (State.PlayerTeam is null)
+        {
+            return new CommandResult(false, "Create a team before changing game phase.", Array.Empty<GameEvent>());
+        }
+
+        if (command.TargetPhase != GamePhase.Management &&
+            !(State.Phase == GamePhase.Management && command.TargetPhase == GamePhase.RaceWeekend))
+        {
+            return new CommandResult(false, "That phase transition is not allowed.", Array.Empty<GameEvent>());
+        }
+
+        if (command.TargetPhase == State.Phase)
+        {
+            return new CommandResult(false, "The game is already in that phase.", Array.Empty<GameEvent>());
+        }
+
+        var from = State.Phase;
+        State = State with { Phase = command.TargetPhase };
+        var phaseEvent = new PhaseChangedEvent(DateTimeOffset.UtcNow, from, command.TargetPhase);
+        _events.Add(phaseEvent);
+        return new CommandResult(true, null, new[] { phaseEvent });
+    }
+}

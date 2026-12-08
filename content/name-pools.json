@@ -1,0 +1,44 @@
+{
+  "Teams": [
+    "Apex Motorsport",
+    "Bluebird Racing",
+    "Comet Grand Prix",
+    "Dynamic Racing",
+    "Eclipse Motorsport",
+    "Falcon Works",
+    "Granite Racing",
+    "Helix Motorsport",
+    "Ion Racing",
+    "Jupiter GP",
+    "Kestrel Racing",
+    "Lunar Motorsport"
+  ],
+  "Drivers": [
+    "Alex Mercer",
+    "Amara Okafor",
+    "Ben Ito",
+    "Carla Reyes",
+    "Daniel Costa",
+    "Elena Sato",
+    "Felix Becker",
+    "Gabriel Silva",
+    "Hana Kim",
+    "Idris Hassan",
+    "Jade Laurent",
+    "Kai Nakamura",
+    "Leila Novak",
+    "Mateo Rossi",
+    "Nia Mensah",
+    "Oscar Berg",
+    "Priya Shah",
+    "Quinn Foster",
+    "Rafael Torres",
+    "Sara Kovacs"
+  ],
+  "Staff": [
+    "Aisha Grant",
+    "Martin Hale",
+    "Sofia Marin",
+    "Theo Walker"
+  ]
+}

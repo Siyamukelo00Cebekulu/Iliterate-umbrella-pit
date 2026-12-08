@@ -1,0 +1,38 @@
+using System.Text.Json;
+
+namespace PaddockMaster.Core;
+
+public static class GameStore
+{
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true
+    };
+
+    public static void Save(string path, GameState state)
+    {
+        string? directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, JsonSerializer.Serialize(state, Options));
+    }
+
+    public static GameState Load(string path)
+    {
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException("Saved game was not found.", path);
+        }
+
+        return JsonSerializer.Deserialize<GameState>(File.ReadAllText(path), Options)
+            ?? throw new InvalidDataException("Saved game is empty or invalid.");
+    }
+
+    public static GameSession Restore(string path, NamePools namePools)
+    {
+        return GameSession.Restore(Load(path), namePools);
+    }
+}
