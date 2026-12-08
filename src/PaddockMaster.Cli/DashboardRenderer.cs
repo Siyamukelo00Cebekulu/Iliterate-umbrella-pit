@@ -225,12 +225,18 @@ public sealed class DashboardRenderer
                 .Border(BoxBorder.Rounded));
 
         var constructorsTable = new Table()
+            .AddColumn("Rank")
             .AddColumn("Constructor")
             .AddColumn("Points")
             .AddColumn("Wins");
-        foreach (ChampionshipStandingSnapshot standing in season.ConstructorStandings)
+        var rankedConstructors = season.ConstructorStandings
+            .Select((standing, index) => (Standing: standing, Rank: index + 1))
+            .ToArray();
+        foreach (var ranked in rankedConstructors)
         {
+            ChampionshipStandingSnapshot standing = ranked.Standing;
             constructorsTable.AddRow(
+                ranked.Rank.ToString(),
                 Escape(standing.TeamName),
                 standing.Points.ToString(),
                 standing.Wins.ToString());
