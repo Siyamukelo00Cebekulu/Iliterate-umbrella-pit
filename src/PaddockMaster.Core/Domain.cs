@@ -12,7 +12,10 @@ public sealed record Staff(
     Guid Id,
     string Name,
     string Role,
-    int Rating);
+    int Rating,
+    int Engineering = 50,
+    int Strategy = 50,
+    int Development = 50);
 
 public sealed record Car(
     int Power,
@@ -28,6 +31,21 @@ public sealed record RdAllocation(
     int Power,
     int Aero,
     int Reliability);
+
+public enum VehicleComponent
+{
+    Engine,
+    Aerodynamics,
+    Reliability
+}
+
+public sealed record DevelopmentProject(
+    VehicleComponent Component,
+    int Progress);
+
+public sealed record ComponentUpgrade(
+    VehicleComponent Component,
+    int RatingBonus);
 
 public sealed record Facility(
     string Name,
@@ -85,7 +103,9 @@ public sealed record Team(
     RdAllocation? RdAllocation = null,
     FinancialState? Finances = null,
     IReadOnlyList<SponsorAgreement>? Sponsors = null,
-    IReadOnlyList<MeasurableObjective>? Objectives = null);
+    IReadOnlyList<MeasurableObjective>? Objectives = null,
+    DevelopmentProject? DevelopmentProject = null,
+    IReadOnlyList<ComponentUpgrade>? ComponentUpgrades = null);
 
 public sealed record LeagueTeam(
     Guid Id,

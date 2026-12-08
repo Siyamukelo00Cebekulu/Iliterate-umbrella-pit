@@ -51,7 +51,7 @@ public sealed class CarRatingResolver
         {
             powerModifiers.Add(new RatingModifier(
                 "Chief engineer",
-                (chiefEngineer.Rating - 70) / 10));
+                (chiefEngineer.Engineering - 50) / 10));
         }
 
         RdAllocation allocation = team.RdAllocation ?? new RdAllocation(0, 0, 0);
@@ -60,6 +60,26 @@ public sealed class CarRatingResolver
         reliabilityModifiers.Add(new RatingModifier(
             "R&D allocation",
             allocation.Reliability / 10));
+
+        foreach (ComponentUpgrade upgrade in team.ComponentUpgrades ??
+                     Array.Empty<ComponentUpgrade>())
+        {
+            RatingModifier modifier = new(
+                $"R&D: {upgrade.Component} development",
+                upgrade.RatingBonus);
+            switch (upgrade.Component)
+            {
+                case VehicleComponent.Engine:
+                    powerModifiers.Add(modifier);
+                    break;
+                case VehicleComponent.Aerodynamics:
+                    aeroModifiers.Add(modifier);
+                    break;
+                case VehicleComponent.Reliability:
+                    reliabilityModifiers.Add(modifier);
+                    break;
+            }
+        }
 
         return new ResolvedCarRatings(
             Resolve(powerModifiers),

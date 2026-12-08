@@ -43,10 +43,20 @@ are applied by commands, with sponsor agreements and measurable objectives visib
 the dashboard snapshot. Sponsor payments are awarded only when their position objective
 is met.
 
+## Milestone 6b management development
+
+Chief Engineer attributes contribute to car power; Factory and Wind Tunnel levels
+improve their related ratings and R&D progress. Facility upgrades and component
+development are paid, command-driven operations, and completed component upgrades
+appear with source attribution in the rating breakdown. Practice remains deferred.
+
 ## Milestone 2 dashboard
 
 The CLI starts with the team-creation flow, saves the game, and opens a Spectre.Console
-dashboard. Use the selection menu to refresh, advance to management, save, or exit.
+dashboard. Use the arrow keys to select a dedicated dashboard section (team overview,
+drivers, staff, car, facilities, development, finances, sponsors, objectives, or
+championship) or a game action. Section headings, tables, and status values use color
+to make key information easier to scan.
 
 - TUI evaluation: [docs/milestone-2-tui-evaluation.md](docs/milestone-2-tui-evaluation.md)
 - Engine spike: [docs/milestone-2-engine-spike.md](docs/milestone-2-engine-spike.md)

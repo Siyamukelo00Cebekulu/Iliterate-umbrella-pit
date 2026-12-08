@@ -39,28 +39,52 @@ if (!created.Succeeded)
 GameStore.Save(savePath, session.State);
 
 var renderer = new DashboardRenderer();
+DashboardSection selectedSection = DashboardSection.Overview;
+DashboardSection[] dashboardSections = Enum.GetValues<DashboardSection>();
+Dictionary<string, DashboardSection> sectionChoices = dashboardSections
+    .ToDictionary(
+        section => $"View: {DashboardRenderer.GetSectionTitle(section)}",
+        section => section);
 while (true)
 {
-    renderer.Render(session.GetSnapshot());
+    if (!Console.IsOutputRedirected)
+    {
+        Console.Clear();
+    }
+
+    renderer.Render(session.GetSnapshot(), selectedSection);
 
     if (Console.IsInputRedirected)
     {
         break;
     }
 
-    var choices = new List<string>
-    {
-        "Refresh dashboard",
-        "Save team"
-    };
+    var choices = dashboardSections
+        .Select(section => $"View: {DashboardRenderer.GetSectionTitle(section)}")
+        .ToList();
+    choices.AddRange(
+        new[]
+        {
+            "Refresh dashboard",
+            "Save team"
+        });
 
     if (session.State.Phase == GamePhase.TeamCreation)
     {
-        choices.Insert(1, "Advance to Management");
+        choices.Add("Advance to Management");
     }
     else if (session.State.Phase == GamePhase.Management)
     {
         choices.Add("Allocate R&D");
+        choices.Add("Upgrade facility");
+        if (session.State.PlayerTeam?.DevelopmentProject is null)
+        {
+            choices.Add("Start component development");
+        }
+        else
+        {
+            choices.Add("Advance component development");
+        }
         if (session.State.Season is null)
         {
             choices.Add("Start season");
@@ -100,8 +124,18 @@ while (true)
 
     string choice = AnsiConsole.Prompt(
         new SelectionPrompt<string>()
-            .Title("[grey]Navigation[/]")
+            .Title(
+                $"[bold cyan]Navigation[/] " +
+                $"[grey]({DashboardRenderer.GetSectionTitle(selectedSection)}; " +
+                "use Up/Down + Enter)[/]")
+            .PageSize(12)
             .AddChoices(choices));
+
+    if (sectionChoices.TryGetValue(choice, out DashboardSection section))
+    {
+        selectedSection = section;
+        continue;
+    }
 
     if (choice == "Exit")
     {
@@ -265,6 +299,46 @@ while (true)
             }
         }
 
+        AnsiConsole.Confirm("Press Enter to continue");
+        continue;
+    }
+
+    if (choice == "Upgrade facility")
+    {
+        string facilityName = AnsiConsole.Prompt(
+            new SelectionPrompt<string>()
+                .Title("Choose a facility to upgrade")
+                .AddChoices(session.State.PlayerTeam!.Facilities.Select(facility => facility.Name)));
+        CommandResult result = session.Execute(
+            new UpgradeFacilityCommand(facilityName));
+        AnsiConsole.MarkupLine(result.Succeeded
+            ? "[green]Facility upgraded.[/]"
+            : $"[yellow]{Markup.Escape(result.Error ?? "Upgrade failed.")}[/]");
+        AnsiConsole.Confirm("Press Enter to continue");
+        continue;
+    }
+
+    if (choice == "Start component development")
+    {
+        VehicleComponent component = AnsiConsole.Prompt(
+            new SelectionPrompt<VehicleComponent>()
+                .Title("Choose a component")
+                .AddChoices(Enum.GetValues<VehicleComponent>()));
+        CommandResult result = session.Execute(
+            new StartDevelopmentCommand(component));
+        AnsiConsole.MarkupLine(result.Succeeded
+            ? "[green]Development project started.[/]"
+            : $"[yellow]{Markup.Escape(result.Error ?? "Unable to start development.")}[/]");
+        AnsiConsole.Confirm("Press Enter to continue");
+        continue;
+    }
+
+    if (choice == "Advance component development")
+    {
+        CommandResult result = session.Execute(new AdvanceDevelopmentCommand());
+        AnsiConsole.MarkupLine(result.Succeeded
+            ? "[green]Development advanced.[/]"
+            : $"[yellow]{Markup.Escape(result.Error ?? "Unable to advance development.")}[/]");
         AnsiConsole.Confirm("Press Enter to continue");
         continue;
     }

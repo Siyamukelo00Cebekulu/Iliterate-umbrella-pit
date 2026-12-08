@@ -246,7 +246,11 @@ public sealed class RaceSimulation
         RaceEntry entry = runtime.Entry;
         double pace = entry.DriverPace * 0.45 + entry.Power * 0.25 + entry.Aero * 0.20;
         double degradation = TyreDegradation(runtime.Tyre, runtime.TyreAge);
-        double fuelPenalty = (100 - runtime.Fuel) * 0.015;
+        double fuelEfficiencyFactor = Math.Clamp(
+            1.5 - runtime.Entry.StrategyRating / 100d,
+            0.5,
+            1.5);
+        double fuelPenalty = (100 - runtime.Fuel) * 0.015 * fuelEfficiencyFactor;
         double paceAdjustment = runtime.PaceMode switch
         {
             PaceMode.Push => -4,

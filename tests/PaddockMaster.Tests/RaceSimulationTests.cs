@@ -105,7 +105,32 @@ public sealed class RaceSimulationTests
             actual);
     }
 
+    [Fact]
+    public void StrategyRatingImprovesFuelEfficiency()
+    {
+        RaceEntry[] conservativeGrid = CreateEntries();
+        RaceEntry[] efficientGrid = CreateEntries();
+        conservativeGrid[0] = conservativeGrid[0] with { StrategyRating = 0 };
+        efficientGrid[0] = efficientGrid[0] with { StrategyRating = 100 };
+        var conservativeRace = new RaceSimulation(conservativeGrid, 20, 7);
+        var efficientRace = new RaceSimulation(efficientGrid, 20, 7);
+
+        conservativeRace.RunToEnd();
+        efficientRace.RunToEnd();
+
+        double conservativeTime = conservativeRace.GetResults()
+            .Single(result => result.TeamName == "Team 1").TotalTime;
+        double efficientTime = efficientRace.GetResults()
+            .Single(result => result.TeamName == "Team 1").TotalTime;
+        Assert.True(efficientTime < conservativeTime);
+    }
+
     private static RaceSimulation CreateRace(int seed)
+    {
+        return new RaceSimulation(CreateEntries(), 20, seed);
+    }
+
+    private static RaceEntry[] CreateEntries()
     {
         var entries = new RaceEntry[20];
         for (int index = 0; index < entries.Length; index++)
@@ -118,6 +143,6 @@ public sealed class RaceSimulationTests
                 60 + index);
         }
 
-        return new RaceSimulation(entries, 20, seed);
+        return entries;
     }
 }

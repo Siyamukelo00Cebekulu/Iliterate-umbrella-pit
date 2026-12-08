@@ -24,6 +24,12 @@ public sealed record ApplyRecurringCostsCommand : GameCommand;
 
 public sealed record ProcessSponsorPaymentsCommand : GameCommand;
 
+public sealed record UpgradeFacilityCommand(string FacilityName) : GameCommand;
+
+public sealed record StartDevelopmentCommand(VehicleComponent Component) : GameCommand;
+
+public sealed record AdvanceDevelopmentCommand : GameCommand;
+
 public sealed record CommandResult(
     bool Succeeded,
     string? Error,

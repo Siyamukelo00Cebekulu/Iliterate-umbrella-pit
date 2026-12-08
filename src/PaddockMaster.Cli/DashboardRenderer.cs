@@ -3,14 +3,31 @@ using Spectre.Console;
 
 namespace PaddockMaster.Cli;
 
+public enum DashboardSection
+{
+    Overview,
+    Drivers,
+    Staff,
+    Car,
+    Facilities,
+    Development,
+    Finances,
+    Sponsors,
+    Objectives,
+    Championship
+}
+
 public sealed class DashboardRenderer
 {
-    public void Render(GameSnapshot snapshot)
+    public void Render(GameSnapshot snapshot, DashboardSection section)
     {
         AnsiConsole.Write(
             new FigletText("Paddock Master")
                 .Centered()
-                .Color(Color.Blue));
+                .Color(Color.Cyan));
+
+        AnsiConsole.MarkupLine(
+            $"[bold cyan]== {GetSectionTitle(section)} ==[/]");
 
         if (snapshot.Team is null)
         {
@@ -18,240 +35,370 @@ public sealed class DashboardRenderer
             return;
         }
 
-        var teamPanel = new Panel(
+        switch (section)
+        {
+            case DashboardSection.Overview:
+                RenderOverview(snapshot);
+                break;
+            case DashboardSection.Drivers:
+                RenderDrivers(snapshot.Team);
+                break;
+            case DashboardSection.Staff:
+                RenderStaff(snapshot.Team);
+                break;
+            case DashboardSection.Car:
+                RenderCar(snapshot.Team.Car);
+                break;
+            case DashboardSection.Facilities:
+                RenderFacilities(snapshot.Team);
+                break;
+            case DashboardSection.Development:
+                RenderDevelopment(snapshot.Team);
+                break;
+            case DashboardSection.Finances:
+                RenderFinances(snapshot.Team.Finances);
+                break;
+            case DashboardSection.Sponsors:
+                RenderSponsors(snapshot.Team.Sponsors);
+                break;
+            case DashboardSection.Objectives:
+                RenderObjectives(snapshot.Team.Objectives);
+                break;
+            case DashboardSection.Championship:
+                RenderChampionship(snapshot.Season);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(section), section, null);
+        }
+    }
+
+    public static string GetSectionTitle(DashboardSection section)
+    {
+        return section switch
+        {
+            DashboardSection.Overview => "Team Overview",
+            DashboardSection.Drivers => "Drivers",
+            DashboardSection.Staff => "Staff",
+            DashboardSection.Car => "Car Ratings",
+            DashboardSection.Facilities => "Facilities",
+            DashboardSection.Development => "Component Development",
+            DashboardSection.Finances => "Finances",
+            DashboardSection.Sponsors => "Sponsors",
+            DashboardSection.Objectives => "Objectives",
+            DashboardSection.Championship => "Championship",
+            _ => throw new ArgumentOutOfRangeException(nameof(section), section, null)
+        };
+    }
+
+    private static void RenderOverview(GameSnapshot snapshot)
+    {
+        TeamSnapshot team = snapshot.Team!;
+        string seasonProgress = snapshot.Season is null
+            ? "Not started"
+            : snapshot.Season.CurrentEventIndex < snapshot.Season.Calendar.Count
+                ? $"{snapshot.Season.CurrentEventIndex + 1}/{snapshot.Season.Calendar.Count} - " +
+                  Escape(snapshot.Season.Calendar[snapshot.Season.CurrentEventIndex].Name)
+                : snapshot.Season.Outcome.ToString();
+
+        var overview = new Panel(
             new Markup(
-                $"[bold]{Escape(snapshot.Team.Name)}[/]\n" +
-                $"Budget: [green]{snapshot.Team.Budget:C0}[/]\n" +
-                $"Phase: [cyan]{snapshot.Phase}[/]"))
+                $"[bold white]{Escape(team.Name)}[/]\n" +
+                $"Phase: [bold cyan]{snapshot.Phase}[/]\n" +
+                $"Available budget: [bold green]{team.Budget:C0}[/]\n" +
+                $"Season: [bold yellow]{seasonProgress}[/]\n" +
+                $"Drivers: [bold]{team.Drivers.Count}[/]   " +
+                $"Staff: [bold]{team.Staff.Count}[/]   " +
+                $"Facilities: [bold]{team.Facilities.Count}[/]"))
         {
             Header = new PanelHeader("Team"),
             Border = BoxBorder.Rounded
         };
 
-        var driverTable = new Table()
-            .AddColumn("Driver")
-            .AddColumn("Pace")
-            .AddColumn("Potential");
-        foreach (DriverSnapshot driver in snapshot.Team.Drivers)
+        AnsiConsole.Write(overview);
+
+        if (team.Finances?.Bankrupt == true)
         {
-            driverTable.AddRow(
-                Escape(driver.Name),
-                driver.Pace.ToString(),
-                $"{driver.Potential.Minimum}-{driver.Potential.Maximum}");
+            AnsiConsole.MarkupLine("[bold red]The team is bankrupt.[/]");
         }
 
-        var staffTable = new Table()
-            .AddColumn("Staff")
-            .AddColumn("Role")
-            .AddColumn("Rating");
-        foreach (StaffSnapshot staff in snapshot.Team.Staff)
+        if (team.DevelopmentProject is not null)
         {
-            staffTable.AddRow(
+            AnsiConsole.MarkupLine(
+                $"[bold yellow]Active development:[/] " +
+                $"{Escape(team.DevelopmentProject.Component)} " +
+                $"([cyan]{team.DevelopmentProject.Progress}%[/])");
+        }
+    }
+
+    private static void RenderDrivers(TeamSnapshot team)
+    {
+        var table = CreateTable("Driver", "Pace", "Potential range");
+        foreach (DriverSnapshot driver in team.Drivers)
+        {
+            table.AddRow(
+                Escape(driver.Name),
+                $"[bold green]{driver.Pace}[/]",
+                $"[yellow]{driver.Potential.Minimum}-{driver.Potential.Maximum}[/]");
+        }
+
+        WriteTable(table, "Driver lineup");
+    }
+
+    private static void RenderStaff(TeamSnapshot team)
+    {
+        var table = CreateTable(
+            "Staff member", "Role", "Rating", "Engineering", "Strategy", "Development");
+        foreach (StaffSnapshot staff in team.Staff)
+        {
+            table.AddRow(
                 Escape(staff.Name),
                 Escape(staff.Role),
-                staff.Rating.ToString());
+                $"[bold green]{staff.Rating}[/]",
+                staff.Engineering.ToString(),
+                staff.Strategy.ToString(),
+                staff.Development.ToString());
         }
 
-        var carPanel = new Panel(
-            new Markup(
-                $"Power: [bold]{snapshot.Team.Car.Power}[/]\n" +
-                $"{FormatBreakdown(snapshot.Team.Car.PowerBreakdown)}\n" +
-                $"Aero: [bold]{snapshot.Team.Car.Aero}[/]\n" +
-                $"{FormatBreakdown(snapshot.Team.Car.AeroBreakdown)}\n" +
-                $"Reliability: [bold]{snapshot.Team.Car.Reliability}[/]\n" +
-                $"{FormatBreakdown(snapshot.Team.Car.ReliabilityBreakdown)}"))
-        {
-            Header = new PanelHeader("Car"),
-            Border = BoxBorder.Rounded
-        };
+        WriteTable(table, "Team staff");
+    }
 
-        var facilityTable = new Table()
-            .AddColumn("Facility")
-            .AddColumn("Level");
-        foreach (FacilitySnapshot facility in snapshot.Team.Facilities)
+    private static void RenderCar(CarSnapshot car)
+    {
+        var table = CreateTable("Rating", "Value", "Breakdown");
+        table.AddRow(
+            "Power",
+            $"[bold green]{car.Power}[/]",
+            FormatBreakdown(car.PowerBreakdown));
+        table.AddRow(
+            "Aero",
+            $"[bold green]{car.Aero}[/]",
+            FormatBreakdown(car.AeroBreakdown));
+        table.AddRow(
+            "Reliability",
+            $"[bold green]{car.Reliability}[/]",
+            FormatBreakdown(car.ReliabilityBreakdown));
+        WriteTable(table, "Car ratings and modifiers");
+    }
+
+    private static void RenderFacilities(TeamSnapshot team)
+    {
+        var table = CreateTable("Facility", "Level", "Next upgrade");
+        foreach (FacilitySnapshot facility in team.Facilities)
         {
-            facilityTable.AddRow(
+            table.AddRow(
                 Escape(facility.Name),
-                facility.Level.ToString());
+                $"[bold cyan]{facility.Level}[/]",
+                $"[yellow]{facility.NextUpgradeCost:C0}[/]");
         }
 
-        var topRow = new Columns(teamPanel, carPanel).Collapse();
-        AnsiConsole.Write(topRow);
+        WriteTable(table, "Facilities");
+    }
+
+    private static void RenderDevelopment(TeamSnapshot team)
+    {
+        if (team.DevelopmentProject is null)
+        {
+            AnsiConsole.MarkupLine("[grey]No component development project is active.[/]");
+            return;
+        }
+
         AnsiConsole.Write(
-            new Columns(
-                new Panel(driverTable).Header("Drivers").Border(BoxBorder.Rounded),
-                new Panel(staffTable).Header("Staff").Border(BoxBorder.Rounded),
-                new Panel(facilityTable).Header("Facilities").Border(BoxBorder.Rounded))
-                .Collapse());
+            new Panel(
+                new Markup(
+                    $"Component: [bold cyan]{Escape(team.DevelopmentProject.Component)}[/]\n" +
+                    $"Progress: [bold green]{team.DevelopmentProject.Progress}%[/]"))
+            {
+                Header = new PanelHeader("Active project"),
+                Border = BoxBorder.Rounded
+            });
+    }
 
-        if (snapshot.Season is not null)
+    private static void RenderFinances(FinanceSnapshot? finances)
+    {
+        if (finances is null)
         {
-            RenderSeason(snapshot.Season);
+            AnsiConsole.MarkupLine("[grey]Financial information is not available.[/]");
+            return;
         }
 
-        if (snapshot.Team.Finances is not null)
+        var table = CreateTable("Category", "Kind", "Amount", "Description");
+        foreach (FinancialTransactionSnapshot transaction in finances.Transactions)
         {
-            RenderFinances(
-                snapshot.Team.Finances,
-                snapshot.Team.Sponsors,
-                snapshot.Team.Objectives);
+            string amountColor = transaction.Kind.Equals(
+                "Income", StringComparison.OrdinalIgnoreCase)
+                ? "green"
+                : "red";
+            table.AddRow(
+                Escape(transaction.Category),
+                Escape(transaction.Kind),
+                $"[{amountColor}]{transaction.Amount:C0}[/]",
+                Escape(transaction.Description));
         }
+
+        string balanceColor = finances.Bankrupt ? "red" : "green";
+        WriteTable(
+            table,
+            $"Recent transactions | Balance: [{balanceColor}]{finances.Balance:C0}[/]");
+        if (finances.Bankrupt)
+        {
+            AnsiConsole.MarkupLine("[bold red]Bankruptcy conditions have been met.[/]");
+        }
+    }
+
+    private static void RenderSponsors(IReadOnlyList<SponsorSnapshot>? sponsors)
+    {
+        if (sponsors is null || sponsors.Count == 0)
+        {
+            AnsiConsole.MarkupLine("[grey]There are no active sponsor agreements.[/]");
+            return;
+        }
+
+        var table = CreateTable("Sponsor", "Payment", "Objective", "Status");
+        foreach (SponsorSnapshot sponsor in sponsors)
+        {
+            string status = sponsor.Paid
+                ? "[green]Paid[/]"
+                : sponsor.ObjectiveMet
+                    ? "[yellow]Payment ready[/]"
+                    : "[grey]Waiting[/]";
+            table.AddRow(
+                Escape(sponsor.Name),
+                $"[green]{sponsor.PaymentAmount:C0}[/]",
+                Escape(sponsor.ObjectiveDescription),
+                status);
+        }
+
+        WriteTable(table, "Sponsor agreements");
+    }
+
+    private static void RenderObjectives(IReadOnlyList<ObjectiveSnapshot>? objectives)
+    {
+        if (objectives is null || objectives.Count == 0)
+        {
+            AnsiConsole.MarkupLine("[grey]There are no active team objectives.[/]");
+            return;
+        }
+
+        var table = CreateTable("Objective", "Current", "Target", "Status");
+        foreach (ObjectiveSnapshot objective in objectives)
+        {
+            string status = objective.Completed
+                ? objective.Evaluated ? "[green]Completed[/]" : "[cyan]On track[/]"
+                : "[yellow]Not met[/]";
+            table.AddRow(
+                Escape(objective.Name),
+                objective.CurrentPosition.ToString(),
+                objective.TargetPosition.ToString(),
+                status);
+        }
+
+        WriteTable(table, "Team objectives");
+    }
+
+    private static void RenderChampionship(SeasonSnapshot? season)
+    {
+        if (season is null)
+        {
+            AnsiConsole.MarkupLine("[grey]A season has not started yet.[/]");
+            return;
+        }
+
+        string eventStatus = season.CurrentEventIndex < season.Calendar.Count
+            ? $"Event {season.CurrentEventIndex + 1}/{season.Calendar.Count}: " +
+              Escape(season.Calendar[season.CurrentEventIndex].Name)
+            : "Season complete";
+        AnsiConsole.MarkupLine($"[bold yellow]{eventStatus}[/]");
+
+        var driverTable = CreateTable("Rank", "Driver", "Team", "Points", "Wins");
+        AddRankedStandings(driverTable, season.DriverStandings, useDriverName: true);
+        WriteTable(driverTable, "Driver standings");
+
+        var constructorTable = CreateTable("Rank", "Constructor", "Points", "Wins");
+        AddRankedStandings(constructorTable, season.ConstructorStandings, useDriverName: false);
+        WriteTable(
+            constructorTable,
+            $"Constructors standings | Target: P{season.ConstructorsTargetPosition}");
+
+        if (season.Outcome != SeasonOutcome.InProgress)
+        {
+            string outcomeColor = season.Outcome == SeasonOutcome.Won ? "green" : "red";
+            AnsiConsole.MarkupLine(
+                $"[bold {outcomeColor}]{season.Outcome}[/]: " +
+                $"{Markup.Escape(season.OutcomeExplanation ?? string.Empty)}");
+        }
+    }
+
+    private static void AddRankedStandings(
+        Table table,
+        IReadOnlyList<ChampionshipStandingSnapshot> standings,
+        bool useDriverName)
+    {
+        IEnumerable<(ChampionshipStandingSnapshot Standing, int Rank)> ranked = standings
+            .Select((standing, index) => (Standing: standing, Rank: index + 1));
+        if (useDriverName)
+        {
+            ranked = ranked.Take(20);
+        }
+
+        foreach (var item in ranked)
+        {
+            if (useDriverName)
+            {
+                table.AddRow(
+                    item.Rank.ToString(),
+                    Escape(item.Standing.Name),
+                    Escape(item.Standing.TeamName),
+                    item.Standing.Points.ToString(),
+                    item.Standing.Wins.ToString());
+            }
+            else
+            {
+                table.AddRow(
+                    item.Rank.ToString(),
+                    Escape(item.Standing.TeamName),
+                    item.Standing.Points.ToString(),
+                    item.Standing.Wins.ToString());
+            }
+        }
+    }
+
+    private static Table CreateTable(params string[] headers)
+    {
+        var table = new Table().Border(TableBorder.Rounded).BorderColor(Color.Blue);
+        foreach (string header in headers)
+        {
+            table.AddColumn($"[bold cyan]{header}[/]");
+        }
+
+        return table;
+    }
+
+    private static void WriteTable(Table table, string title)
+    {
+        AnsiConsole.Write(
+            new Panel(table)
+                .Header($"[bold yellow]{title}[/]")
+                .Border(BoxBorder.Rounded)
+                .BorderColor(Color.Blue));
     }
 
     private static string Escape(string value)
     {
-        return value.Replace("[", "[[").Replace("]", "]]");
+        return Markup.Escape(value);
     }
 
     private static string FormatBreakdown(IReadOnlyList<RatingModifierSnapshot>? breakdown)
     {
-        if (breakdown is null)
+        if (breakdown is null || breakdown.Count == 0)
         {
-            return string.Empty;
+            return "[grey]No modifiers[/]";
         }
 
         return string.Join(
             "\n",
             breakdown.Select(modifier =>
-                $"  {Escape(modifier.Source)}: {(modifier.Value >= 0 ? "+" : "")}{modifier.Value}"));
-    }
-
-    private static void RenderFinances(
-        FinanceSnapshot finances,
-        IReadOnlyList<SponsorSnapshot>? sponsors,
-        IReadOnlyList<ObjectiveSnapshot>? objectives)
-    {
-        var financeTable = new Table()
-            .AddColumn("Category")
-            .AddColumn("Kind")
-            .AddColumn("Amount")
-            .AddColumn("Description");
-        foreach (FinancialTransactionSnapshot transaction in finances.Transactions)
-        {
-            financeTable.AddRow(
-                Escape(transaction.Category),
-                transaction.Kind,
-                transaction.Amount.ToString("C0"),
-                Escape(transaction.Description));
-        }
-
-        AnsiConsole.Write(
-            new Panel(financeTable)
-                .Header(finances.Bankrupt
-                    ? "Finance - BANKRUPT"
-                    : $"Finance - {finances.Balance:C0}")
-                .Border(BoxBorder.Rounded));
-
-        if (sponsors is not null)
-        {
-            var sponsorTable = new Table()
-                .AddColumn("Sponsor")
-                .AddColumn("Payment")
-                .AddColumn("Objective")
-                .AddColumn("Status");
-            foreach (SponsorSnapshot sponsor in sponsors)
-            {
-                string status = sponsor.Paid
-                    ? "Paid"
-                    : sponsor.ObjectiveMet
-                        ? "Payment ready"
-                        : "Waiting";
-                sponsorTable.AddRow(
-                    Escape(sponsor.Name),
-                    sponsor.PaymentAmount.ToString("C0"),
-                    Escape(sponsor.ObjectiveDescription),
-                    status);
-            }
-            AnsiConsole.Write(
-                new Panel(sponsorTable)
-                    .Header("Sponsors")
-                    .Border(BoxBorder.Rounded));
-        }
-
-        if (objectives is not null)
-        {
-            var objectiveTable = new Table()
-                .AddColumn("Objective")
-                .AddColumn("Current")
-                .AddColumn("Target")
-                .AddColumn("Status");
-            foreach (ObjectiveSnapshot objective in objectives)
-            {
-                objectiveTable.AddRow(
-                    Escape(objective.Name),
-                    objective.CurrentPosition.ToString(),
-                    objective.TargetPosition.ToString(),
-                    objective.Completed
-                        ? objective.Evaluated ? "Completed" : "On track"
-                        : "Not met");
-            }
-            AnsiConsole.Write(
-                new Panel(objectiveTable)
-                    .Header("Objectives")
-                    .Border(BoxBorder.Rounded));
-        }
-    }
-
-    private static void RenderSeason(SeasonSnapshot season)
-    {
-        SeasonEventSnapshot current = season.Calendar[season.CurrentEventIndex];
-        var table = new Table()
-            .AddColumn("Rank")
-            .AddColumn("Driver")
-            .AddColumn("Team")
-            .AddColumn("Points")
-            .AddColumn("Wins");
-
-        var rankedDrivers = season.DriverStandings
-            .Take(20)
-            .Select((standing, index) => (Standing: standing, Rank: index + 1))
-            .ToArray();
-        foreach (var ranked in rankedDrivers)
-        {
-            ChampionshipStandingSnapshot standing = ranked.Standing;
-            table.AddRow(
-                ranked.Rank.ToString(),
-                Escape(standing.Name),
-                Escape(standing.TeamName),
-                standing.Points.ToString(),
-                standing.Wins.ToString());
-        }
-
-        AnsiConsole.Write(
-            new Panel(table)
-                .Header(
-                    $"Season {season.CurrentEventIndex + 1}/{season.Calendar.Count}: " +
-                    $"{Escape(current.Name)}")
-                .Border(BoxBorder.Rounded));
-
-        var constructorsTable = new Table()
-            .AddColumn("Rank")
-            .AddColumn("Constructor")
-            .AddColumn("Points")
-            .AddColumn("Wins");
-        var rankedConstructors = season.ConstructorStandings
-            .Select((standing, index) => (Standing: standing, Rank: index + 1))
-            .ToArray();
-        foreach (var ranked in rankedConstructors)
-        {
-            ChampionshipStandingSnapshot standing = ranked.Standing;
-            constructorsTable.AddRow(
-                ranked.Rank.ToString(),
-                Escape(standing.TeamName),
-                standing.Points.ToString(),
-                standing.Wins.ToString());
-        }
-
-        AnsiConsole.Write(
-            new Panel(constructorsTable)
-                .Header($"Constructors target: P{season.ConstructorsTargetPosition}")
-                .Border(BoxBorder.Rounded));
-
-        if (season.Outcome != SeasonOutcome.InProgress)
-        {
-            AnsiConsole.MarkupLine(
-                $"[bold {(season.Outcome == SeasonOutcome.Won ? "green" : "red")}]" +
-                $"{season.Outcome}[/]: {Markup.Escape(season.OutcomeExplanation ?? string.Empty)}");
-        }
+                $"[grey]{Escape(modifier.Source)}:[/] " +
+                $"[{(modifier.Value >= 0 ? "green" : "red")}]" +
+                $"{(modifier.Value >= 0 ? "+" : "")}{modifier.Value}[/]"));
     }
 }

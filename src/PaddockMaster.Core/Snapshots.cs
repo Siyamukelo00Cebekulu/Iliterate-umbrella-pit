@@ -8,7 +8,10 @@ public sealed record DriverSnapshot(
 public sealed record StaffSnapshot(
     string Name,
     string Role,
-    int Rating);
+    int Rating,
+    int Engineering = 50,
+    int Strategy = 50,
+    int Development = 50);
 
 public sealed record CarSnapshot(
     int Power,
@@ -24,7 +27,12 @@ public sealed record RatingModifierSnapshot(
 
 public sealed record FacilitySnapshot(
     string Name,
-    int Level);
+    int Level,
+    int NextUpgradeCost = 0);
+
+public sealed record DevelopmentProjectSnapshot(
+    string Component,
+    int Progress);
 
 public sealed record FinancialTransactionSnapshot(
     string Kind,
@@ -62,7 +70,8 @@ public sealed record TeamSnapshot(
     IReadOnlyList<FacilitySnapshot> Facilities,
     FinanceSnapshot? Finances = null,
     IReadOnlyList<SponsorSnapshot>? Sponsors = null,
-    IReadOnlyList<ObjectiveSnapshot>? Objectives = null);
+    IReadOnlyList<ObjectiveSnapshot>? Objectives = null,
+    DevelopmentProjectSnapshot? DevelopmentProject = null);
 
 public sealed record GameSnapshot(
     int Seed,

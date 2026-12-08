@@ -9,12 +9,18 @@ public static class PlayerRaceEntryBuilder
         int driverPace = team.Drivers.Count == 0
             ? 50
             : team.Drivers.Max(driver => driver.Pace);
+        int strategyRating = team.Staff
+            .Where(staff => staff.Role == "Race Strategist")
+            .Select(staff => staff.Strategy)
+            .DefaultIfEmpty(50)
+            .Max();
 
         return new RaceEntry(
             team.Name,
             ratings.Power.Value,
             ratings.Aero.Value,
             ratings.Reliability.Value,
-            driverPace);
+            driverPace,
+            StrategyRating: strategyRating);
     }
 }

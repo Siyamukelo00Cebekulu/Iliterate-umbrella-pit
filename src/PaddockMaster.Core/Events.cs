@@ -70,3 +70,29 @@ public sealed record ObjectiveUpdatedEvent(
     Guid ObjectiveId,
     int CurrentPosition,
     bool Completed) : GameEvent(OccurredAt);
+
+public sealed record FacilityUpgradedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    string FacilityName,
+    int NewLevel,
+    int Cost) : GameEvent(OccurredAt);
+
+public sealed record DevelopmentStartedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    VehicleComponent Component,
+    int Cost) : GameEvent(OccurredAt);
+
+public sealed record DevelopmentProgressedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    VehicleComponent Component,
+    int PreviousProgress,
+    int NewProgress) : GameEvent(OccurredAt);
+
+public sealed record DevelopmentCompletedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    VehicleComponent Component,
+    int RatingBonus) : GameEvent(OccurredAt);

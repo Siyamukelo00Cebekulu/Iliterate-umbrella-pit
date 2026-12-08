@@ -7,7 +7,8 @@ public sealed record RaceEntry(
     int Reliability,
     int DriverPace,
     TyreCompound StartingTyre = TyreCompound.Medium,
-    string? DriverName = null);
+    string? DriverName = null,
+    int StrategyRating = 50);
 
 public enum TyreCompound
 {

@@ -43,7 +43,10 @@ public sealed class GameSession
                     .Select(staff => new StaffSnapshot(
                         staff.Name,
                         staff.Role,
-                        staff.Rating))
+                        staff.Rating,
+                        staff.Engineering,
+                        staff.Strategy,
+                        staff.Development))
                     .ToArray(),
                 new CarSnapshot(
                     ratings.Power.Value,
@@ -67,7 +70,8 @@ public sealed class GameSession
                 State.PlayerTeam.Facilities
                     .Select(facility => new FacilitySnapshot(
                         facility.Name,
-                        facility.Level))
+                        facility.Level,
+                        FacilityUpgradeCost(facility.Level)))
                     .ToArray(),
                 State.PlayerTeam.Finances is null
                     ? null
@@ -100,7 +104,12 @@ public sealed class GameSession
                         objective.CurrentPosition,
                         objective.Completed,
                         objective.Evaluated))
-                    .ToArray());
+                    .ToArray(),
+                State.PlayerTeam.DevelopmentProject is null
+                    ? null
+                    : new DevelopmentProjectSnapshot(
+                        State.PlayerTeam.DevelopmentProject.Component.ToString(),
+                        State.PlayerTeam.DevelopmentProject.Progress));
         }
 
         SeasonSnapshot? seasonSnapshot = State.Season is null
@@ -168,6 +177,9 @@ public sealed class GameSession
             AllocateRdCommand allocateRd => ExecuteAllocateRd(allocateRd),
             ApplyRecurringCostsCommand recurring => ExecuteRecurringCosts(recurring),
             ProcessSponsorPaymentsCommand sponsors => ExecuteSponsorPayments(sponsors),
+            UpgradeFacilityCommand upgradeFacility => ExecuteUpgradeFacility(upgradeFacility),
+            StartDevelopmentCommand startDevelopment => ExecuteStartDevelopment(startDevelopment),
+            AdvanceDevelopmentCommand => ExecuteAdvanceDevelopment(),
             StartSeasonCommand startSeason => ExecuteStartSeason(startSeason),
             CompleteCurrentSeasonRaceCommand completeRace => ExecuteCompleteCurrentRace(completeRace),
             AdvanceToNextSeasonEventCommand advanceEvent => ExecuteAdvanceSeasonEvent(),
@@ -212,10 +224,26 @@ public sealed class GameSession
                 new PotentialRange(potentialMinimum, potentialMaximum)));
         }
 
+        int engineerRating = _random.NextInt(60, 86);
+        int strategistRating = _random.NextInt(55, 83);
         var staff = new List<Staff>
         {
-            new(_random.NextGuid(), _namePools.Staff[0], "Chief Engineer", _random.NextInt(60, 86)),
-            new(_random.NextGuid(), _namePools.Staff[1], "Race Strategist", _random.NextInt(55, 83))
+            new(
+                _random.NextGuid(),
+                _namePools.Staff[0],
+                "Chief Engineer",
+                engineerRating,
+                engineerRating,
+                Math.Max(0, engineerRating - 10),
+                Math.Max(0, engineerRating - 5)),
+            new(
+                _random.NextGuid(),
+                _namePools.Staff[1],
+                "Race Strategist",
+                strategistRating,
+                Math.Max(0, strategistRating - 10),
+                strategistRating,
+                Math.Max(0, strategistRating - 5))
         };
 
         var team = new Team(
@@ -528,6 +556,218 @@ public sealed class GameSession
         }
 
         return new CommandResult(true, null, events);
+    }
+
+    private CommandResult ExecuteUpgradeFacility(UpgradeFacilityCommand command)
+    {
+        if (State.PlayerTeam is null)
+        {
+            return new CommandResult(false, "Create a team before upgrading a facility.", Array.Empty<GameEvent>());
+        }
+
+        if (State.Phase != GamePhase.Management)
+        {
+            return new CommandResult(false, "Facilities can only be upgraded during management.", Array.Empty<GameEvent>());
+        }
+
+        Facility? facility = State.PlayerTeam.Facilities.FirstOrDefault(
+            item => string.Equals(
+                item.Name,
+                command.FacilityName,
+                StringComparison.OrdinalIgnoreCase));
+        if (facility is null)
+        {
+            return new CommandResult(false, $"Unknown facility: {command.FacilityName}", Array.Empty<GameEvent>());
+        }
+
+        if (facility.Level >= 5)
+        {
+            return new CommandResult(false, "Facility is already at the maximum level.", Array.Empty<GameEvent>());
+        }
+
+        int cost = FacilityUpgradeCost(facility.Level);
+        FinancialState finances = State.PlayerTeam.Finances ??
+            new FinancialState(State.PlayerTeam.Budget, Array.Empty<FinancialTransaction>());
+        if (finances.Balance < cost)
+        {
+            return new CommandResult(false, "The team cannot afford this facility upgrade.", Array.Empty<GameEvent>());
+        }
+
+        Guid transactionId = _random.NextGuid();
+        finances = FinanceRules.ApplyTransaction(
+            finances,
+            TransactionKind.Expense,
+            cost,
+            "Facility upgrade",
+            $"{facility.Name} upgrade to level {facility.Level + 1}",
+            transactionId);
+        Facility[] facilities = State.PlayerTeam.Facilities
+            .Select(item => item == facility ? item with { Level = item.Level + 1 } : item)
+            .ToArray();
+        var updatedTeam = State.PlayerTeam with
+        {
+            Budget = finances.Balance,
+            Finances = finances,
+            Facilities = facilities
+        };
+        State = State with { PlayerTeam = updatedTeam };
+
+        var transactionEvent = new FinancialTransactionEvent(
+            DateTimeOffset.UtcNow,
+            updatedTeam.Id,
+            transactionId,
+            TransactionKind.Expense,
+            cost,
+            "Facility upgrade",
+            $"{facility.Name} upgrade to level {facility.Level + 1}");
+        var upgradedEvent = new FacilityUpgradedEvent(
+            DateTimeOffset.UtcNow,
+            updatedTeam.Id,
+            facility.Name,
+            facility.Level + 1,
+            cost);
+        _events.Add(transactionEvent);
+        _events.Add(upgradedEvent);
+        return new CommandResult(true, null, new GameEvent[] { transactionEvent, upgradedEvent });
+    }
+
+    private CommandResult ExecuteStartDevelopment(StartDevelopmentCommand command)
+    {
+        if (State.PlayerTeam is null)
+        {
+            return new CommandResult(false, "Create a team before starting development.", Array.Empty<GameEvent>());
+        }
+
+        if (State.Phase != GamePhase.Management)
+        {
+            return new CommandResult(false, "Development can only start during management.", Array.Empty<GameEvent>());
+        }
+
+        if (State.PlayerTeam.DevelopmentProject is not null)
+        {
+            return new CommandResult(false, "Complete the current development project first.", Array.Empty<GameEvent>());
+        }
+
+        const int cost = 750_000;
+        FinancialState finances = State.PlayerTeam.Finances ??
+            new FinancialState(State.PlayerTeam.Budget, Array.Empty<FinancialTransaction>());
+        if (finances.Balance < cost)
+        {
+            return new CommandResult(false, "The team cannot afford this development project.", Array.Empty<GameEvent>());
+        }
+
+        Guid transactionId = _random.NextGuid();
+        finances = FinanceRules.ApplyTransaction(
+            finances,
+            TransactionKind.Expense,
+            cost,
+            "R&D",
+            $"{command.Component} development project",
+            transactionId);
+        var updatedTeam = State.PlayerTeam with
+        {
+            Budget = finances.Balance,
+            Finances = finances,
+            DevelopmentProject = new DevelopmentProject(command.Component, 0)
+        };
+        State = State with { PlayerTeam = updatedTeam };
+
+        var transactionEvent = new FinancialTransactionEvent(
+            DateTimeOffset.UtcNow,
+            updatedTeam.Id,
+            transactionId,
+            TransactionKind.Expense,
+            cost,
+            "R&D",
+            $"{command.Component} development project");
+        var startedEvent = new DevelopmentStartedEvent(
+            DateTimeOffset.UtcNow,
+            updatedTeam.Id,
+            command.Component,
+            cost);
+        _events.Add(transactionEvent);
+        _events.Add(startedEvent);
+        return new CommandResult(true, null, new GameEvent[] { transactionEvent, startedEvent });
+    }
+
+    private CommandResult ExecuteAdvanceDevelopment()
+    {
+        if (State.PlayerTeam is null)
+        {
+            return new CommandResult(false, "Create a team before advancing development.", Array.Empty<GameEvent>());
+        }
+
+        if (State.Phase != GamePhase.Management)
+        {
+            return new CommandResult(false, "Development can only progress during management.", Array.Empty<GameEvent>());
+        }
+
+        DevelopmentProject? project = State.PlayerTeam.DevelopmentProject;
+        if (project is null)
+        {
+            return new CommandResult(false, "There is no active development project.", Array.Empty<GameEvent>());
+        }
+
+        int staffSkill = State.PlayerTeam.Staff.Count == 0
+            ? 0
+            : (int)Math.Round(State.PlayerTeam.Staff.Average(staff => staff.Development));
+        int factoryLevel = State.PlayerTeam.Facilities
+            .FirstOrDefault(facility => facility.Name == "Factory")?.Level ?? 1;
+        string supportingFacilityName = project.Component == VehicleComponent.Aerodynamics
+            ? "Wind Tunnel"
+            : "Factory";
+        int supportingFacilityLevel = State.PlayerTeam.Facilities
+            .FirstOrDefault(facility => facility.Name == supportingFacilityName)?.Level ?? 1;
+
+        int progressGain = 20 + staffSkill / 5 +
+            (factoryLevel - 1) * 5 +
+            (supportingFacilityLevel - 1) * 5;
+        int previousProgress = project.Progress;
+        int newProgress = Math.Min(100, previousProgress + progressGain);
+        bool completed = newProgress >= 100;
+        var upgrades = State.PlayerTeam.ComponentUpgrades?.ToList()
+            ?? new List<ComponentUpgrade>();
+        if (completed)
+        {
+            upgrades.Add(new ComponentUpgrade(project.Component, 2));
+        }
+
+        var updatedTeam = State.PlayerTeam with
+        {
+            DevelopmentProject = completed
+                ? null
+                : project with { Progress = newProgress },
+            ComponentUpgrades = upgrades
+        };
+        State = State with { PlayerTeam = updatedTeam };
+
+        var progressedEvent = new DevelopmentProgressedEvent(
+            DateTimeOffset.UtcNow,
+            updatedTeam.Id,
+            project.Component,
+            previousProgress,
+            newProgress);
+        _events.Add(progressedEvent);
+        var resultEvents = new List<GameEvent> { progressedEvent };
+        if (completed)
+        {
+            var completedEvent = new DevelopmentCompletedEvent(
+                DateTimeOffset.UtcNow,
+                updatedTeam.Id,
+                project.Component,
+                2);
+            _events.Add(completedEvent);
+            resultEvents.Add(completedEvent);
+        }
+
+        return new CommandResult(true, null, resultEvents);
+    }
+
+    private static int FacilityUpgradeCost(int currentLevel)
+    {
+        return currentLevel >= 5
+            ? 0
+            : (currentLevel + 1) * 500_000;
     }
 
     private CommandResult ExecuteStartSeason(StartSeasonCommand command)
