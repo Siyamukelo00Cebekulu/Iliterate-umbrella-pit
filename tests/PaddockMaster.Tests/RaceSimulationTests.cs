@@ -1,0 +1,123 @@
+using PaddockMaster.Core;
+using System.Text.Json;
+
+namespace PaddockMaster.Tests;
+
+public sealed class RaceSimulationTests
+{
+    [Fact]
+    public void SameSeedAndEntriesProduceSameRace()
+    {
+        RaceSimulation first = CreateRace(2026);
+        RaceSimulation second = CreateRace(2026);
+
+        first.RunToEnd();
+        second.RunToEnd();
+
+        Assert.Equal(first.GetResults(), second.GetResults());
+    }
+
+    [Fact]
+    public void RaceHasTwentyEntriesAndFinishes()
+    {
+        RaceSimulation race = CreateRace(42);
+        race.RunToEnd();
+
+        Assert.Equal(RaceStatus.Finished, race.Status);
+        Assert.Equal(20, race.GetResults().Count);
+        Assert.All(race.GetResults(), result =>
+            Assert.True(result.LapsCompleted == 20 || result.Status == "Retired"));
+    }
+
+    [Fact]
+    public void QualifyingProducesTwentyOrderedResults()
+    {
+        RaceSimulation race = CreateRace(77);
+        IReadOnlyList<QualifyingResult> qualifying = race.RunQualifying();
+
+        Assert.Equal(20, qualifying.Count);
+        Assert.True(qualifying.Zip(qualifying.Skip(1)).All(pair => pair.First.Score >= pair.Second.Score));
+        Assert.Equal(RaceStatus.QualifyingComplete, race.Status);
+    }
+
+    [Fact]
+    public void PaceAndPitCommandsReplayDeterministically()
+    {
+        RaceSimulation race = CreateRace(99);
+        var commands = new RaceCommand[]
+        {
+            new SetPaceModeCommand(PaceMode.Push),
+            new PitCommand(TyreCompound.Hard)
+        };
+
+        IReadOnlyList<RaceResult> first = race.Replay(commands);
+        RaceSimulation replay = CreateRace(99);
+        IReadOnlyList<RaceResult> second = replay.Replay(commands);
+
+        Assert.Equal(first, second);
+        Assert.Contains(replay.Events, gameEvent => gameEvent is PitCompletedEvent);
+        Assert.Contains(replay.Events, gameEvent => gameEvent is PaceChangedEvent);
+    }
+
+    [Fact]
+    public void SteppingPausesAtLapBoundaries()
+    {
+        RaceSimulation race = CreateRace(5);
+        race.RunQualifying();
+        race.Start();
+        race.QueueCommand(new SetPaceModeCommand(PaceMode.Conserve));
+
+        Assert.True(race.Step());
+        Assert.Equal(1, race.GetSnapshot().CurrentLap);
+        Assert.Contains(race.Events, gameEvent => gameEvent is PaceChangedEvent);
+
+        while (race.Status != RaceStatus.Finished)
+        {
+            race.Step();
+        }
+
+        Assert.Equal(RaceStatus.Finished, race.Status);
+    }
+
+    [Fact]
+    public void ReplayWithoutCommandsMatchesFullRace()
+    {
+        RaceSimulation race = CreateRace(123);
+        race.RunToEnd();
+        RaceSimulation replay = CreateRace(123);
+
+        Assert.Equal(race.GetResults(), replay.Replay(Array.Empty<RaceCommand>()));
+    }
+
+    [Fact]
+    public void RaceMatchesGoldenOutput()
+    {
+        RaceSimulation race = CreateRace(123);
+        race.RunToEnd();
+        string actual = JsonSerializer.Serialize(race.GetResults());
+        string goldenPath = Path.Combine(
+            AppContext.BaseDirectory,
+            "..", "..", "..",
+            "golden", "race-123.json");
+        string expected = File.ReadAllText(Path.GetFullPath(goldenPath));
+        Assert.Equal(
+            JsonSerializer.Serialize(JsonSerializer.Deserialize<RaceResult[]>(expected)),
+            actual);
+    }
+
+    private static RaceSimulation CreateRace(int seed)
+    {
+        var entries = new RaceEntry[20];
+        for (int index = 0; index < entries.Length; index++)
+        {
+            entries[index] = new RaceEntry(
+                $"Team {index + 1}",
+                60 + index,
+                55 + index,
+                75 + (index % 20),
+                60 + index);
+        }
+
+        return new RaceSimulation(entries, 20, seed);
+    }
+}

@@ -54,6 +54,7 @@ while (true)
             .AddChoices(
                 "Refresh dashboard",
                 "Advance to Management",
+                "Run demo race",
                 "Save team",
                 "Exit"));
 
@@ -73,6 +74,25 @@ while (true)
         AnsiConsole.MarkupLine(
             $"[green]Saved[/] to {Markup.Escape(Path.GetFullPath(savePath))}");
         AnsiConsole.Confirm("Press Enter to continue");
+        continue;
+    }
+
+    if (choice == "Run demo race")
+    {
+        string speed = AnsiConsole.Prompt(
+            new SelectionPrompt<string>()
+                .Title("Simulation speed")
+                .AddChoices("Fast", "Normal", "Slow"));
+        int delay = speed switch
+        {
+            "Fast" => 25,
+            "Slow" => 300,
+            _ => 100
+        };
+
+        var raceViewer = new RaceViewer();
+        raceViewer.Run(20, delay);
+        AnsiConsole.Confirm("Press Enter to return");
         continue;
     }
 

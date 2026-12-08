@@ -4,3 +4,4 @@
 *.suo
 *.json.user
 save.json
+harness-results.db

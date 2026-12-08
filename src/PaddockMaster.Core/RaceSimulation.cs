@@ -1,0 +1,331 @@
+namespace PaddockMaster.Core;
+
+public sealed class RaceSimulation
+{
+    private sealed class RuntimeEntry
+    {
+        public RuntimeEntry(RaceEntry entry)
+        {
+            Entry = entry;
+        }
+
+        public RaceEntry Entry { get; }
+        public double TotalTime { get; set; }
+        public int LapsCompleted { get; set; }
+        public double Fuel { get; set; } = 100;
+        public TyreCompound Tyre { get; set; }
+        public int TyreAge { get; set; }
+        public PaceMode PaceMode { get; set; } = PaceMode.Neutral;
+        public bool Retired { get; set; }
+        public bool FailedThisLap { get; set; }
+    }
+
+    private readonly IReadOnlyList<RaceEntry> _entries;
+    private readonly int _lapCount;
+    private readonly SeededRandom _random;
+    private readonly RuntimeEntry[] _runtime;
+    private readonly Queue<RaceCommand> _commands = new();
+    private readonly List<RaceEvent> _events = new();
+    private int _currentLap;
+
+    public RaceStatus Status { get; private set; } = RaceStatus.Ready;
+    public IReadOnlyList<QualifyingResult> Qualifying { get; private set; } = Array.Empty<QualifyingResult>();
+    public IReadOnlyList<RaceEvent> Events => _events;
+
+    public RaceSimulation(IReadOnlyList<RaceEntry> entries, int lapCount, int seed)
+    {
+        if (entries.Count != 20)
+        {
+            throw new ArgumentException("A race requires exactly 20 entries.", nameof(entries));
+        }
+
+        if (lapCount < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(lapCount));
+        }
+
+        _entries = entries;
+        _lapCount = lapCount;
+        _random = new SeededRandom(seed);
+        _runtime = entries.Select(entry => new RuntimeEntry(entry)
+        {
+            Tyre = entry.StartingTyre
+        }).ToArray();
+    }
+
+    public IReadOnlyList<QualifyingResult> RunQualifying()
+    {
+        var results = _runtime.Select(runtime =>
+        {
+            RaceEntry entry = runtime.Entry;
+            double variation = _random.NextInt(0, 21) / 10d;
+            double score =
+                entry.DriverPace * 0.38 +
+                entry.Power * 0.24 +
+                entry.Aero * 0.24 +
+                entry.Reliability * 0.08 +
+                variation;
+            return new QualifyingResult(entry.TeamName, score);
+        }).ToList();
+
+        Qualifying = results
+            .OrderByDescending(result => result.Score)
+            .ThenBy(result => result.TeamName, StringComparer.Ordinal)
+            .ToArray();
+        Status = RaceStatus.QualifyingComplete;
+        return Qualifying;
+    }
+
+    public void QueueCommand(RaceCommand command)
+    {
+        if (Status == RaceStatus.Finished)
+        {
+            throw new InvalidOperationException("Commands cannot be queued after the race.");
+        }
+
+        _commands.Enqueue(command);
+    }
+
+    public void Start()
+    {
+        if (Status != RaceStatus.QualifyingComplete)
+        {
+            throw new InvalidOperationException("Qualifying must complete before the race starts.");
+        }
+
+        Status = RaceStatus.Racing;
+        _events.Add(new RaceStartedEvent(_lapCount, _runtime.Length));
+    }
+
+    public bool Step()
+    {
+        if (Status == RaceStatus.Ready)
+        {
+            throw new InvalidOperationException("Run qualifying and start the race first.");
+        }
+
+        if (Status == RaceStatus.Finished)
+        {
+            return false;
+        }
+
+        if (Status == RaceStatus.QualifyingComplete)
+        {
+            Start();
+        }
+
+        ProcessCommands();
+        _currentLap++;
+
+        foreach (RuntimeEntry runtime in _runtime)
+        {
+            runtime.FailedThisLap = false;
+            if (runtime.Retired)
+            {
+                continue;
+            }
+
+            if (HasMechanicalFailure(runtime))
+            {
+                runtime.Retired = true;
+                runtime.FailedThisLap = true;
+                _events.Add(new MechanicalFailureEvent(runtime.Entry.TeamName, _currentLap));
+                continue;
+            }
+
+            double lapTime = CalculateLapTime(runtime);
+            runtime.TotalTime += lapTime;
+            runtime.LapsCompleted++;
+            runtime.Fuel = Math.Max(0, runtime.Fuel - FuelPerLap(runtime.PaceMode));
+            runtime.TyreAge++;
+        }
+
+        ApplyOvertakes();
+
+        IReadOnlyList<string> order = OrderedRuntimes()
+            .Select(runtime => runtime.Entry.TeamName)
+            .ToArray();
+        _events.Add(new LapCompletedEvent(_currentLap, order));
+
+        if (_currentLap >= _lapCount)
+        {
+            Finish();
+        }
+
+        return Status != RaceStatus.Finished;
+    }
+
+    public void RunToEnd()
+    {
+        if (Status == RaceStatus.Ready)
+        {
+            RunQualifying();
+            Start();
+        }
+
+        while (Status != RaceStatus.Finished)
+        {
+            Step();
+        }
+    }
+
+    public RaceSimulationSnapshot GetSnapshot()
+    {
+        return new RaceSimulationSnapshot(
+            Status,
+            _currentLap,
+            Qualifying
+                .Select((result, index) => index)
+                .ToArray(),
+            GetResults());
+    }
+
+    public IReadOnlyList<RaceResult> GetResults()
+    {
+        RuntimeEntry[] ordered = OrderedRuntimes();
+        var results = new List<RaceResult>(ordered.Length);
+        for (int index = 0; index < ordered.Length; index++)
+        {
+            RuntimeEntry runtime = ordered[index];
+            results.Add(new RaceResult(
+                index + 1,
+                runtime.Entry.TeamName,
+                runtime.LapsCompleted,
+                Math.Round(runtime.TotalTime, 3),
+                runtime.Retired ? "Retired" : runtime.LapsCompleted == _lapCount ? "Finished" : "Racing"));
+        }
+
+        return results;
+    }
+
+    public IReadOnlyList<RaceResult> Replay(IReadOnlyList<RaceCommand> commands)
+    {
+        foreach (RaceCommand command in commands)
+        {
+            QueueCommand(command);
+        }
+
+        RunToEnd();
+        return GetResults();
+    }
+
+    private void ProcessCommands()
+    {
+        while (_commands.Count > 0)
+        {
+            switch (_commands.Dequeue())
+            {
+                case SetPaceModeCommand pace:
+                    foreach (RuntimeEntry runtime in _runtime.Where(runtime =>
+                        pace.TeamName is null || runtime.Entry.TeamName == pace.TeamName))
+                    {
+                        runtime.PaceMode = pace.PaceMode;
+                        _events.Add(new PaceChangedEvent(runtime.Entry.TeamName, pace.PaceMode));
+                    }
+                    break;
+
+                case PitCommand pit:
+                    foreach (RuntimeEntry runtime in _runtime.Where(runtime =>
+                        !runtime.Retired &&
+                        (pit.TeamName is null || runtime.Entry.TeamName == pit.TeamName)))
+                    {
+                        runtime.Tyre = pit.Tyre;
+                        runtime.TyreAge = 0;
+                        runtime.Fuel = 100;
+                        runtime.TotalTime += 20;
+                        _events.Add(new PitCompletedEvent(runtime.Entry.TeamName, pit.Tyre));
+                    }
+                    break;
+            }
+        }
+    }
+
+    private double CalculateLapTime(RuntimeEntry runtime)
+    {
+        RaceEntry entry = runtime.Entry;
+        double pace = entry.DriverPace * 0.45 + entry.Power * 0.25 + entry.Aero * 0.20;
+        double degradation = TyreDegradation(runtime.Tyre, runtime.TyreAge);
+        double fuelPenalty = (100 - runtime.Fuel) * 0.015;
+        double paceAdjustment = runtime.PaceMode switch
+        {
+            PaceMode.Push => -4,
+            PaceMode.Conserve => 3,
+            _ => 0
+        };
+        double randomVariation = _random.NextInt(-30, 31) / 10d;
+        return Math.Max(58, 118 - pace / 2.2 + degradation + fuelPenalty + paceAdjustment + randomVariation);
+    }
+
+    private bool HasMechanicalFailure(RuntimeEntry runtime)
+    {
+        double chance = (100 - runtime.Entry.Reliability) * 0.0008;
+        return runtime.PaceMode == PaceMode.Push
+            ? _random.NextInt(0, 10000) < chance * 100 * 1.25
+            : _random.NextInt(0, 10000) < chance * 100;
+    }
+
+    private static double TyreDegradation(TyreCompound tyre, int age)
+    {
+        double rate = tyre switch
+        {
+            TyreCompound.Soft => 0.34,
+            TyreCompound.Hard => 0.10,
+            _ => 0.20
+        };
+        return age * rate;
+    }
+
+    private static double FuelPerLap(PaceMode paceMode)
+    {
+        return paceMode switch
+        {
+            PaceMode.Push => 3.6,
+            PaceMode.Conserve => 2.4,
+            _ => 3.0
+        };
+    }
+
+    private void ApplyOvertakes()
+    {
+        RuntimeEntry[] active = OrderedRuntimes();
+        for (int index = 1; index < active.Length; index++)
+        {
+            RuntimeEntry challenger = active[index];
+            RuntimeEntry ahead = active[index - 1];
+            if (challenger.Retired || ahead.Retired)
+            {
+                continue;
+            }
+
+            int paceDifference = challenger.Entry.DriverPace - ahead.Entry.DriverPace;
+            int chance = 18 + Math.Max(-8, Math.Min(12, paceDifference));
+            if (_random.NextInt(0, 100) < chance)
+            {
+                (active[index - 1], active[index]) = (challenger, ahead);
+                challenger.TotalTime -= 0.25;
+                ahead.TotalTime += 0.25;
+                _events.Add(new OvertakeEvent(
+                    challenger.Entry.TeamName,
+                    ahead.Entry.TeamName,
+                    _currentLap));
+            }
+        }
+
+        _ = active;
+    }
+
+    private RuntimeEntry[] OrderedRuntimes()
+    {
+        return _runtime
+            .OrderBy(runtime => runtime.Retired)
+            .ThenBy(runtime => runtime.Retired ? double.MaxValue : runtime.TotalTime)
+            .ThenByDescending(runtime => runtime.Entry.DriverPace)
+            .ToArray();
+    }
+
+    private void Finish()
+    {
+        Status = RaceStatus.Finished;
+        _events.Add(new RaceFinishedEvent(GetResults()));
+    }
+}

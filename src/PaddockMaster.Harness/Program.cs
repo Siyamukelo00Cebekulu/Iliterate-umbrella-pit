@@ -1,23 +1,52 @@
+using Microsoft.Data.Sqlite;
 using PaddockMaster.Core;
 
-string contentPath = Path.Combine(AppContext.BaseDirectory, "content", "name-pools.json");
-NamePools pools = ContentLoader.LoadNamePools(contentPath);
-const int iterations = 100;
+const int iterations = 1000;
+const int lapCount = 20;
+int wins = 0;
 
-var createdNames = new HashSet<string>();
-for (int seed = 1; seed <= iterations; seed++)
+using var connection = new SqliteConnection("Data Source=harness-results.db");
+connection.Open();
+
+using (SqliteCommand create = connection.CreateCommand())
 {
-    GameSession session = GameSession.Create(seed, pools);
-    CommandResult result = session.Execute(new CreateTeamCommand($"Team {seed}"));
-    if (!result.Succeeded)
-    {
-        Console.Error.WriteLine($"Seed {seed}: {result.Error}");
-        return 1;
-    }
-
-    createdNames.Add(session.State.PlayerTeam!.Name);
+    create.CommandText = """
+        CREATE TABLE IF NOT EXISTS RaceRuns (
+            Id INTEGER PRIMARY KEY AUTOINCREMENT,
+            Seed INTEGER NOT NULL,
+            LapCount INTEGER NOT NULL,
+            Winner TEXT NOT NULL,
+            BestCarWon INTEGER NOT NULL
+        );
+        """;
+    create.ExecuteNonQuery();
 }
 
-Console.WriteLine($"Foundation harness: {iterations} deterministic team creations completed.");
-Console.WriteLine($"Unique requested team names: {createdNames.Count}");
+for (int seed = 1; seed <= iterations; seed++)
+{
+    IReadOnlyList<RaceEntry> entries = HarnessRaceEntryBuilder.CreateBalancedGrid(seed);
+    var race = new RaceSimulation(entries, lapCount, seed);
+    race.RunToEnd();
+    RaceResult winner = race.GetResults()[0];
+    bool bestCarWon = winner.TeamName == entries[0].TeamName;
+    if (bestCarWon)
+    {
+        wins++;
+    }
+
+    using SqliteCommand insert = connection.CreateCommand();
+    insert.CommandText = """
+        INSERT INTO RaceRuns (Seed, LapCount, Winner, BestCarWon)
+        VALUES ($seed, $laps, $winner, $won);
+        """;
+    insert.Parameters.AddWithValue("$seed", seed);
+    insert.Parameters.AddWithValue("$laps", lapCount);
+    insert.Parameters.AddWithValue("$winner", winner.TeamName);
+    insert.Parameters.AddWithValue("$won", bestCarWon ? 1 : 0);
+    insert.ExecuteNonQuery();
+}
+
+Console.WriteLine($"Race harness v0: {iterations} races completed.");
+Console.WriteLine($"Best car wins: {wins} ({wins / (double)iterations:P1})");
+Console.WriteLine("Results persisted to harness-results.db");
 return 0;

@@ -17,6 +17,12 @@ dotnet run --project src/PaddockMaster.Harness/PaddockMaster.Harness.csproj
 dotnet test PaddockMaster.sln
 ```
 
+## Milestone 3 race core
+
+The Core now provides deterministic qualifying, a 20-entry stepping race, tyre and fuel
+models, mechanical failures, overtaking, race commands, event output, and command replay.
+The CLI dashboard includes a demo race viewer with selectable simulation speed.
+
 ## Milestone 2 dashboard
 
 The CLI starts with the team-creation flow, saves the game, and opens a Spectre.Console
