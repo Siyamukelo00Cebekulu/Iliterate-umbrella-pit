@@ -564,7 +564,8 @@ public sealed class GameSession
             $"{State.PlayerTeam.Name} driver objective",
             command.MaximumFinalDriverPosition,
             command.ConstructorsTargetPosition,
-            State.PlayerTeam.Name);
+            State.PlayerTeam.Name,
+            State.PlayerTeam);
         State = State with
         {
             Season = season,

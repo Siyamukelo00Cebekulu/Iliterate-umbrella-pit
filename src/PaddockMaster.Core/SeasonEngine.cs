@@ -11,7 +11,8 @@ public static class SeasonEngine
         string objectiveName,
         int maximumFinalDriverPosition,
         int constructorsTargetPosition,
-        string playerTeamName)
+        string playerTeamName,
+        Team? playerTeam = null)
     {
         string[] names =
         {
@@ -30,13 +31,31 @@ public static class SeasonEngine
             null)).ToList();
 
         var driverStandings = league.Teams
-            .SelectMany((team, teamIndex) =>
-                Enumerable.Range(1, teamIndex == 0 ? 2 : 2)
+            .SelectMany(team =>
+            {
+                if (team.Name == playerTeamName && playerTeam is not null)
+                {
+                    var names = playerTeam.Drivers
+                        .Take(2)
+                        .Select(driver => driver.Name)
+                        .ToArray();
+                    if (names.Length > 0)
+                    {
+                        return names.Select(name => new ChampionshipStanding(
+                            name,
+                            team.Name,
+                            0,
+                            0));
+                    }
+                }
+
+                return Enumerable.Range(1, 2)
                     .Select(driverIndex => new ChampionshipStanding(
-                        $"{team.Name} Driver {driverIndex}",
+                        GetOpponentDriverName(team.Name, driverIndex),
                         team.Name,
                         0,
-                        0)))
+                        0));
+            })
             .ToArray();
 
         var constructorStandings = league.Teams
@@ -66,7 +85,7 @@ public static class SeasonEngine
         {
             DriverName = playerTeam.Drivers.Count > 0
                 ? playerTeam.Drivers[0].Name
-                : $"{playerTeam.Name} Driver 1"
+                : $"{playerTeam.Name} Reserve Driver"
         });
 
         if (playerTeam.Drivers.Count > 1)
@@ -87,7 +106,7 @@ public static class SeasonEngine
                 random.NextInt(65, 96),
                 random.NextInt(55, 82),
                 TyreCompound.Medium,
-                $"{team.Name} Driver 1"));
+                GetOpponentDriverName(team.Name, 1)));
 
             if (entries.Count < 20)
             {
@@ -98,7 +117,7 @@ public static class SeasonEngine
                     random.NextInt(65, 96),
                     random.NextInt(55, 82),
                     TyreCompound.Medium,
-                    $"{team.Name} Driver 2"));
+                    GetOpponentDriverName(team.Name, 2)));
             }
 
             if (entries.Count >= 20)
@@ -281,6 +300,33 @@ public static class SeasonEngine
         }
 
         return -1;
+    }
+
+    private static readonly string[] OpponentFirstNames =
+    {
+        "Luca", "Theo", "Maya", "Niko", "Sofia",
+        "Elias", "Zara", "Milo", "Lina", "Andre",
+        "Ivy", "Ruben"
+    };
+
+    private static readonly string[] OpponentLastNames =
+    {
+        "Rossi", "Moreau", "Silva", "Jensen", "Kovac",
+        "Tanaka", "Costa", "Okafor", "Laurent", "Berg",
+        "Nakamura", "Walker"
+    };
+
+    public static string GetOpponentDriverName(string teamName, int driverIndex)
+    {
+        int teamHash = 0;
+        foreach (char character in teamName)
+        {
+            teamHash = unchecked((teamHash * 31) + character);
+        }
+        teamHash &= int.MaxValue;
+        int firstIndex = (teamHash + (driverIndex - 1) * 7) % OpponentFirstNames.Length;
+        int lastIndex = (teamHash / 12 + driverIndex) % OpponentLastNames.Length;
+        return $"{OpponentFirstNames[firstIndex]} {OpponentLastNames[lastIndex]}";
     }
 
     public static int GetPoints(int position)

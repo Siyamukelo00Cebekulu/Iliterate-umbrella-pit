@@ -43,6 +43,50 @@ public sealed class SeasonTests
     }
 
     [Fact]
+    public void SeasonStandingsUsePlayerDriverNamesAndNamedOpponentDrivers()
+    {
+        var player = new Team(
+            Guid.NewGuid(),
+            "Northstar",
+            10_000_000,
+            new[]
+            {
+                new Driver(Guid.NewGuid(), "Jade Laurent", 83, new PotentialRange(79, 95)),
+                new Driver(Guid.NewGuid(), "Sara Kovacs", 83, new PotentialRange(79, 95))
+            },
+            Array.Empty<Staff>(),
+            new Car(70, 68, 74),
+            Array.Empty<Facility>());
+        var league = new League(new[]
+        {
+            new LeagueTeam(Guid.NewGuid(), "Northstar", 70),
+            new LeagueTeam(Guid.NewGuid(), "Apex", 65)
+        });
+
+        Season season = SeasonEngine.Create(
+            league,
+            2026,
+            "Northstar objective",
+            8,
+            8,
+            "Northstar",
+            player);
+
+        Assert.Contains(
+            season.DriverStandings,
+            standing => standing.Name == "Jade Laurent");
+        Assert.Contains(
+            season.DriverStandings,
+            standing => standing.Name == "Sara Kovacs");
+        Assert.DoesNotContain(
+            season.DriverStandings,
+            standing => standing.Name.Contains("Northstar Driver"));
+        Assert.All(
+            season.DriverStandings.Where(standing => standing.TeamName == "Apex"),
+            standing => Assert.DoesNotContain("Driver ", standing.Name));
+    }
+
+    [Fact]
     public void TiesUseWinsThenTeamNameThenDriverName()
     {
         var drivers = new[]

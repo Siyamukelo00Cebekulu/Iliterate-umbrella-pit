@@ -196,14 +196,21 @@ public sealed class DashboardRenderer
     {
         SeasonEventSnapshot current = season.Calendar[season.CurrentEventIndex];
         var table = new Table()
+            .AddColumn("Rank")
             .AddColumn("Driver")
             .AddColumn("Team")
             .AddColumn("Points")
             .AddColumn("Wins");
 
-        foreach (ChampionshipStandingSnapshot standing in season.DriverStandings.Take(10))
+        var rankedDrivers = season.DriverStandings
+            .Take(20)
+            .Select((standing, index) => (Standing: standing, Rank: index + 1))
+            .ToArray();
+        foreach (var ranked in rankedDrivers)
         {
+            ChampionshipStandingSnapshot standing = ranked.Standing;
             table.AddRow(
+                ranked.Rank.ToString(),
                 Escape(standing.Name),
                 Escape(standing.TeamName),
                 standing.Points.ToString(),
