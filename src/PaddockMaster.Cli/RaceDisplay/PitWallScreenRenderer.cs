@@ -1,4 +1,5 @@
 using System.Globalization;
+using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
 using Spectre.Console;
 using Spectre.Console.Rendering;
@@ -19,7 +20,8 @@ public sealed class PitWallScreenRenderer
         RaceView view,
         int width,
         int height,
-        int speedMultiplier = 1)
+        int speedMultiplier = 1,
+        PitWallScreenFocus focus = PitWallScreenFocus.PitWall)
     {
         PitWallLayoutMode mode = PitWallLayoutSelector.Select(width, height);
         if (mode == PitWallLayoutMode.TooSmall)
@@ -30,6 +32,16 @@ public sealed class PitWallScreenRenderer
                 .Border(_theme.Border);
         }
 
+        if (view.Phase == RaceSessionPhase.Finished)
+        {
+            return BuildClassificationScreen(view);
+        }
+
+        if (focus != PitWallScreenFocus.PitWall)
+        {
+            return BuildFocusScreen(view, width, height, speedMultiplier, focus);
+        }
+
         Layout root = mode == PitWallLayoutMode.Wide
             ? BuildWideLayout()
             : BuildStandardLayout();
@@ -37,6 +49,100 @@ public sealed class PitWallScreenRenderer
         UpdatePanels(root, view, mode);
         root["CommandLine"].Update(BuildCommandLine(view));
         return root;
+    }
+
+    private IRenderable BuildFocusScreen(
+        RaceView view,
+        int width,
+        int height,
+        int speedMultiplier,
+        PitWallScreenFocus focus)
+    {
+        PitWallLayoutMode mode = PitWallLayoutSelector.Select(width, height);
+        var root = new Layout("Root").SplitRows(
+            new Layout("Header").Size(4),
+            new Layout("Content"),
+            new Layout("Footer").Size(3));
+        root["Header"].Update(BuildHeader(view, speedMultiplier));
+        root["Footer"].Update(BuildFocusFooter());
+
+        switch (focus)
+        {
+            case PitWallScreenFocus.Timing:
+                root["Content"].Update(BuildTimingPanel(
+                    view.TimingRows ?? Array.Empty<RaceTimingRow>(),
+                    mode));
+                break;
+            case PitWallScreenFocus.Telemetry:
+                root["Content"].Update(BuildTelemetryPanel(view.Telemetry));
+                break;
+            case PitWallScreenFocus.Strategy:
+                Layout strategyContent = new Layout("StrategyContent");
+                strategyContent.SplitColumns(
+                    new Layout("Strategy"),
+                    new Layout("Battle"));
+                strategyContent["Strategy"].Update(
+                    BuildStrategyPanel(view.Strategy, view.Flag));
+                strategyContent["Battle"].Update(BuildBattlePanel(view.Battles));
+                root["Content"].Update(strategyContent);
+                break;
+            case PitWallScreenFocus.Weather:
+                root["Content"].Update(BuildWeatherPanel(view.Weather, view.RaceControl));
+                break;
+            case PitWallScreenFocus.PitWall:
+                return Build(view, width, height, speedMultiplier);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(focus), focus, null);
+        }
+
+        return root;
+    }
+
+    private Panel BuildClassificationScreen(RaceView view)
+    {
+        if (view.Classification is not { Count: > 0 } classification)
+        {
+            return BuildPanel(
+                "CHEQUERED FLAG - CLASSIFICATION",
+                "Race finished. Classification data is unavailable.");
+        }
+
+        var table = new Table()
+            .Border(TableBorder.None)
+            .AddColumn(new TableColumn("POS").RightAligned())
+            .AddColumn("DRIVER")
+            .AddColumn("TEAM")
+            .AddColumn(new TableColumn("LAPS").RightAligned())
+            .AddColumn(new TableColumn("TOTAL").RightAligned())
+            .AddColumn("STATUS");
+        foreach (RaceClassificationRow row in classification.OrderBy(row => row.Position))
+        {
+            table.AddRow(
+                row.Position.ToString(CultureInfo.InvariantCulture),
+                Markup.Escape(row.DriverName),
+                Markup.Escape(row.TeamName),
+                row.LapsCompleted.ToString(CultureInfo.InvariantCulture),
+                FormatDouble(row.TotalTimeSeconds, "s"),
+                Markup.Escape(row.Status));
+        }
+
+        return new Panel(table)
+            .Header(_theme.Header("CHEQUERED FLAG - CLASSIFICATION"))
+            .Border(_theme.Border);
+    }
+
+    private Panel BuildFocusFooter()
+    {
+        string shortcuts = string.Join(
+            "  ",
+            "F1 PIT WALL",
+            "F2 TIMING",
+            "F3 TELEMETRY",
+            "F4 STRATEGY",
+            "F5 WEATHER",
+            "TAB NEXT");
+        return new Panel(new Markup(_theme.Muted(shortcuts)))
+            .Border(_theme.Border);
     }
 
     private Layout BuildWideLayout()

@@ -1,5 +1,6 @@
 using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Cli.RaceDisplay.Commands;
+using PaddockMaster.Cli.RaceDisplay.Layouts;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 
@@ -13,6 +14,7 @@ public sealed class PitWallScreenHost
     private readonly PitWallScreenRenderer _renderer;
     private readonly RacePacer _pacer;
     private readonly PitWallCommandController _commandController;
+    private PitWallScreenFocus _focus = PitWallScreenFocus.PitWall;
 
     public PitWallScreenHost(
         IAnsiConsole console,
@@ -38,6 +40,30 @@ public sealed class PitWallScreenHost
     public CommandProcessingResult SubmitCommand(string input)
     {
         return _commandController.Process(input);
+    }
+
+    public PitWallScreenFocus Focus => _focus;
+
+    public bool HandleFocusHotkey(ConsoleKeyInfo key)
+    {
+        RaceHotkeyAction action = HotkeyMap.Map(key);
+        PitWallScreenFocus? focus = action switch
+        {
+            RaceHotkeyAction.FocusPitWall => PitWallScreenFocus.PitWall,
+            RaceHotkeyAction.FocusTiming => PitWallScreenFocus.Timing,
+            RaceHotkeyAction.FocusTelemetry => PitWallScreenFocus.Telemetry,
+            RaceHotkeyAction.FocusStrategy => PitWallScreenFocus.Strategy,
+            RaceHotkeyAction.FocusWeather => PitWallScreenFocus.Weather,
+            RaceHotkeyAction.SwitchFocus => GetNextFocus(),
+            _ => null
+        };
+        if (focus is null)
+        {
+            return false;
+        }
+
+        _focus = focus.Value;
+        return true;
     }
 
     public Task RunAsync(
@@ -69,6 +95,14 @@ public sealed class PitWallScreenHost
             view,
             _console.Profile.Width,
             _console.Profile.Height,
-            speedMultiplier);
+            speedMultiplier,
+            _focus);
+    }
+
+    private PitWallScreenFocus GetNextFocus()
+    {
+        int nextFocus = ((int)_focus + 1) %
+            Enum.GetValues<PitWallScreenFocus>().Length;
+        return (PitWallScreenFocus)nextFocus;
     }
 }

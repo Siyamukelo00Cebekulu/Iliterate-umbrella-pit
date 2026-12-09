@@ -1,4 +1,5 @@
 using PaddockMaster.Cli.RaceDisplay.Commentary;
+using PaddockMaster.Cli.RaceDisplay.Layouts;
 
 namespace PaddockMaster.Cli.RaceDisplay;
 
@@ -38,7 +39,16 @@ public sealed record RaceView(
     RadioPanelView? Radio = null,
     WeatherView? Weather = null,
     TelemetryView? Telemetry = null,
-    RaceControlLogView? RaceControl = null);
+    RaceControlLogView? RaceControl = null,
+    IReadOnlyList<RaceClassificationRow>? Classification = null);
+
+public sealed record RaceClassificationRow(
+    int Position,
+    string DriverName,
+    string TeamName,
+    int LapsCompleted,
+    double? TotalTimeSeconds,
+    string Status);
 
 // TODO(core): Add sector, interval, tyre-age, pit, battery, and pace timing data to the filtered race snapshot.
 public sealed record RaceTimingRow(
