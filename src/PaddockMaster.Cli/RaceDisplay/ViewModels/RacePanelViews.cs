@@ -43,7 +43,8 @@ public sealed record RaceStrategyView(
     EstimatedValueView? RejoinPosition,
     string? TrafficLevel,
     EstimatedValueView? TimeLostIfPittingNow,
-    IReadOnlyList<RivalPitProjectionView>? RivalProjections);
+    IReadOnlyList<RivalPitProjectionView>? RivalProjections,
+    EstimatedValueView? SafetyCarPitTimeSaved = null);
 
 public sealed record RivalPitProjectionView(
     string DriverName,
@@ -98,4 +99,77 @@ public enum RadioMessageType
     Driver,
     Engineer,
     RaceControl
+}
+
+// TODO(core): Provide weather state, rain probabilities, per-lap forecasts, and forecast confidence.
+public sealed record WeatherView(
+    double? AirTemperatureCelsius,
+    double? TrackTemperatureCelsius,
+    double? WindSpeedKph,
+    string? WindDirection,
+    int? HumidityPercent,
+    TrackWetness? Wetness,
+    double? GripIndex,
+    int? RainProbabilityPercent,
+    IReadOnlyList<WeatherForecastPoint>? Forecast,
+    EstimateConfidence? ForecastConfidence,
+    string? EngineerAdvice);
+
+public sealed record WeatherForecastPoint(
+    int Lap,
+    int? RainProbabilityPercent,
+    EstimateConfidence? Confidence);
+
+public enum TrackWetness
+{
+    Dry,
+    Damp,
+    Wet
+}
+
+// TODO(core): Provide selected-car telemetry samples or per-sector speed aggregates.
+public sealed record TelemetryView(
+    TelemetrySampleView? LatestSample,
+    IReadOnlyList<TelemetrySampleView>? LastLapSamples,
+    SectorTelemetryView? LastLapSectors);
+
+public sealed record TelemetrySampleView(
+    double? SpeedKph,
+    int? Gear,
+    double? RpmThousands,
+    int? ThrottlePercent,
+    int? BrakePercent,
+    double? EngineTemperatureCelsius,
+    double? BrakeTemperatureCelsius,
+    double? TyreTemperatureCelsius);
+
+public sealed record SectorTelemetryView(
+    SectorSpeedAggregate? Sector1,
+    SectorSpeedAggregate? Sector2,
+    SectorSpeedAggregate? Sector3);
+
+public sealed record SectorSpeedAggregate(
+    double? AverageSpeedKph,
+    double? TopSpeedKph,
+    double? MinimumSpeedKph);
+
+// TODO(core): Emit filtered incidents, safety-car, flag, and weather-change events.
+public sealed record RaceControlLogView(
+    IReadOnlyList<RaceControlMessageView> Messages);
+
+public sealed record RaceControlMessageView(
+    int? Lap,
+    int? Sector,
+    int Importance,
+    RaceControlMessageType Type,
+    string Description,
+    IReadOnlyList<string>? InvolvedCars);
+
+public enum RaceControlMessageType
+{
+    Incident,
+    SafetyCarDeployed,
+    SafetyCarEnding,
+    FlagChanged,
+    WeatherChanged
 }

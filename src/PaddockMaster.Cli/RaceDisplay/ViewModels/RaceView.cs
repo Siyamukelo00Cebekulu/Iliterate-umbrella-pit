@@ -35,7 +35,10 @@ public sealed record RaceView(
     string? CommandStatus = null,
     string? PendingPitCall = null,
     IReadOnlyList<CommentaryLine>? Commentary = null,
-    RadioPanelView? Radio = null);
+    RadioPanelView? Radio = null,
+    WeatherView? Weather = null,
+    TelemetryView? Telemetry = null,
+    RaceControlLogView? RaceControl = null);
 
 // TODO(core): Add sector, interval, tyre-age, pit, battery, and pace timing data to the filtered race snapshot.
 public sealed record RaceTimingRow(

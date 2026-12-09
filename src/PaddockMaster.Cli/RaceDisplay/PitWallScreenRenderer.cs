@@ -93,6 +93,7 @@ public sealed class PitWallScreenRenderer
             _theme.Header($"LAP {view.CurrentLap}/{view.TotalLaps} {progress}"),
             _theme.Header(time),
             _theme.Flag(view.Flag),
+            _theme.Header(FormatHeaderWeather(view.Weather)),
             _theme.Header(view.Phase.ToString().ToUpperInvariant()),
             _theme.Header($"PIT LANE {(view.PitLaneOpen ? "OPEN" : "CLOSED")}"),
             _theme.Header($"SPEED {speedMultiplier}x"));
@@ -108,9 +109,9 @@ public sealed class PitWallScreenRenderer
             view.TimingRows ?? Array.Empty<RaceTimingRow>(),
             mode));
         root["Car"].Update(BuildCarPanel(view.OwnCars));
-        root["Strategy"].Update(BuildStrategyPanel(view.Strategy));
-        root["Weather"].Update(BuildPanel("WEATHER", Placeholder));
-        root["Telemetry"].Update(BuildPanel("TELEMETRY", Placeholder));
+        root["Strategy"].Update(BuildStrategyPanel(view.Strategy, view.Flag));
+        root["Weather"].Update(BuildWeatherPanel(view.Weather, view.RaceControl));
+        root["Telemetry"].Update(BuildTelemetryPanel(view.Telemetry));
         root["Commentary"].Update(BuildCommentaryPanel(view.Commentary));
         root["Radio"].Update(BuildRadioPanel(view.Radio));
 
@@ -331,7 +332,9 @@ public sealed class PitWallScreenRenderer
         return BuildMarkupPanel("CAR", string.Join(Environment.NewLine, lines));
     }
 
-    private Panel BuildStrategyPanel(RaceStrategyView? strategy)
+    private Panel BuildStrategyPanel(
+        RaceStrategyView? strategy,
+        RaceFlagState flag)
     {
         if (strategy is null)
         {
@@ -357,6 +360,12 @@ public sealed class PitWallScreenRenderer
         else
         {
             lines.Add("UNDERCUT --  OVERCUT --");
+        }
+
+        if (flag is RaceFlagState.SafetyCar or RaceFlagState.VirtualSafetyCar)
+        {
+            lines.Add(
+                $"SC PIT TIME SAVED {_theme.Estimate(strategy.SafetyCarPitTimeSaved)}");
         }
 
         return BuildMarkupPanel("STRATEGY", string.Join(Environment.NewLine, lines));
@@ -445,6 +454,161 @@ public sealed class PitWallScreenRenderer
         }
 
         return BuildMarkupPanel(title, string.Join(Environment.NewLine, lines));
+    }
+
+    private Panel BuildWeatherPanel(
+        WeatherView? weather,
+        RaceControlLogView? raceControl)
+    {
+        if (weather is null && raceControl is null)
+        {
+            return BuildPanel("WEATHER", Placeholder);
+        }
+
+        var lines = new List<string>();
+        if (weather is null)
+        {
+            lines.Add("AIR --  TRACK --  WIND --  HUM --");
+            lines.Add("WET --  GRIP --  RAIN --");
+            lines.Add("FORECAST --  CONFIDENCE --");
+            lines.Add("ADVICE --");
+        }
+        else
+        {
+            lines.Add(
+                $"AIR {FormatDouble(weather.AirTemperatureCelsius, "°C")}  " +
+                $"TRACK {FormatDouble(weather.TrackTemperatureCelsius, "°C")}  " +
+                $"WIND {FormatDouble(weather.WindSpeedKph, " km/h")} " +
+                $"{FormatMarkupValue(weather.WindDirection)}  " +
+                $"HUM {FormatPercent(weather.HumidityPercent)}");
+            lines.Add(
+                $"WET {_theme.Wetness(weather.Wetness)}  " +
+                $"GRIP {FormatDouble(weather.GripIndex, string.Empty)}  " +
+                $"RAIN {FormatPercent(weather.RainProbabilityPercent)}");
+
+            IReadOnlyList<WeatherForecastPoint> forecast =
+                weather.Forecast ?? Array.Empty<WeatherForecastPoint>();
+            string forecastBar = _theme.RainForecastBar(
+                forecast.Take(20)
+                    .Select(point => point.RainProbabilityPercent)
+                    .ToArray());
+            string forecastLaps = forecast.Count == 0
+                ? string.Empty
+                : $" L{forecast[0].Lap}-L{forecast[Math.Min(19, forecast.Count - 1)].Lap}";
+            lines.Add(
+                $"FORECAST{forecastLaps} {forecastBar}  " +
+                $"CONFIDENCE {FormatConfidence(weather.ForecastConfidence)}");
+            lines.Add($"ADVICE {FormatMarkupValue(weather.EngineerAdvice)}");
+        }
+
+        if (raceControl is not null)
+        {
+            lines.Add(_theme.Section("RACE CONTROL"));
+            if (raceControl.Messages.Count == 0)
+            {
+                lines.Add("No race control events.");
+            }
+            else
+            {
+                lines.AddRange(raceControl.Messages
+                    .TakeLast(3)
+                    .Select(FormatRaceControlMessage));
+            }
+        }
+
+        return BuildMarkupPanel("WEATHER", string.Join(Environment.NewLine, lines));
+    }
+
+    private string FormatRaceControlMessage(RaceControlMessageView message)
+    {
+        string position = message.Lap is int lap
+            ? $"L{lap}"
+            : "--";
+        if (message.Sector is int sector)
+        {
+            position += $" S{sector}";
+        }
+
+        string involvedCars = message.InvolvedCars is { Count: > 0 }
+            ? $" - {string.Join(", ", message.InvolvedCars.Select(Markup.Escape))}"
+            : string.Empty;
+        return $"{position} {_theme.RaceControlTag(message.Type)} " +
+            $"{Markup.Escape(message.Description)}{involvedCars}";
+    }
+
+    private Panel BuildTelemetryPanel(TelemetryView? telemetry)
+    {
+        if (telemetry is null)
+        {
+            return BuildPanel("TELEMETRY", Placeholder);
+        }
+
+        TelemetrySampleView? sample = telemetry.LatestSample;
+        var lines = new List<string>
+        {
+            $"SPD {FormatDouble(sample?.SpeedKph, " km/h")}  " +
+            $"GEAR {FormatNumber(sample?.Gear)}  " +
+            $"RPM {FormatDouble(sample?.RpmThousands, "k")}  " +
+            $"THR {_theme.PercentBar(sample?.ThrottlePercent)} " +
+            $"{FormatPercent(sample?.ThrottlePercent)}  " +
+            $"BRK {_theme.PercentBar(sample?.BrakePercent)} " +
+            $"{FormatPercent(sample?.BrakePercent)}",
+            $"TEMP ENG {FormatDouble(sample?.EngineTemperatureCelsius, "°C")}  " +
+            $"BRK {FormatDouble(sample?.BrakeTemperatureCelsius, "°C")}  " +
+            $"TYRE {FormatDouble(sample?.TyreTemperatureCelsius, "°C")}"
+        };
+
+        TelemetrySampleView[] samples = telemetry.LastLapSamples?.ToArray() ??
+            Array.Empty<TelemetrySampleView>();
+        if (samples.Any(item => item.SpeedKph.HasValue))
+        {
+            lines.Add(
+                $"SPEED TRACE {_theme.Sparkline(samples.Select(item => item.SpeedKph).ToArray())}");
+        }
+        else if (telemetry.LastLapSectors is not null)
+        {
+            lines.Add(FormatSectorSpeedAggregate("S1", telemetry.LastLapSectors.Sector1));
+            lines.Add(FormatSectorSpeedAggregate("S2", telemetry.LastLapSectors.Sector2));
+            lines.Add(FormatSectorSpeedAggregate("S3", telemetry.LastLapSectors.Sector3));
+        }
+        else
+        {
+            lines.Add("SPEED TRACE --");
+        }
+
+        return BuildMarkupPanel("TELEMETRY", string.Join(Environment.NewLine, lines));
+    }
+
+    private static string FormatSectorSpeedAggregate(
+        string sector,
+        SectorSpeedAggregate? aggregate)
+    {
+        return aggregate is null
+            ? $"{sector} AVG -- TOP -- MIN --"
+            : $"{sector} AVG {FormatDouble(aggregate.AverageSpeedKph, " km/h")}  " +
+              $"TOP {FormatDouble(aggregate.TopSpeedKph, " km/h")}  " +
+              $"MIN {FormatDouble(aggregate.MinimumSpeedKph, " km/h")}";
+    }
+
+    private string FormatHeaderWeather(WeatherView? weather)
+    {
+        return weather is null
+            ? "AIR -- TRK -- RAIN --"
+            : $"AIR {FormatDouble(weather.AirTemperatureCelsius, "°")} " +
+              $"TRK {FormatDouble(weather.TrackTemperatureCelsius, "°")} " +
+              $"RAIN {FormatPercent(weather.RainProbabilityPercent)}";
+    }
+
+    private static string FormatConfidence(EstimateConfidence? confidence)
+    {
+        return confidence?.ToString().ToUpperInvariant() ?? "--";
+    }
+
+    private static string FormatMarkupValue(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? "--"
+            : Markup.Escape(value);
     }
 
     private string FormatCorners(CornerValues? values, string suffix)

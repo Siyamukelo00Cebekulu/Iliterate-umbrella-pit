@@ -63,6 +63,17 @@ public sealed class Theme
         return $"[{color}]{letter}[/]";
     }
 
+    public string Wetness(TrackWetness? wetness)
+    {
+        return wetness switch
+        {
+            TrackWetness.Dry => "DRY",
+            TrackWetness.Damp => "DAMP",
+            TrackWetness.Wet => "WET",
+            _ => "--"
+        };
+    }
+
     public string Estimate(EstimatedValueView? estimate)
     {
         if (estimate is null ||
@@ -101,6 +112,115 @@ public sealed class Theme
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
         };
         return $"[{color}]{label}[/]";
+    }
+
+    public string RaceControlTag(RaceControlMessageType type)
+    {
+        string label = type switch
+        {
+            RaceControlMessageType.Incident => "INCIDENT",
+            RaceControlMessageType.SafetyCarDeployed => "SC",
+            RaceControlMessageType.SafetyCarEnding => "SC ENDING",
+            RaceControlMessageType.FlagChanged => "FLAG",
+            RaceControlMessageType.WeatherChanged => "WEATHER",
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+        };
+        if (NoColor)
+        {
+            return label;
+        }
+
+        string color = type switch
+        {
+            RaceControlMessageType.Incident => "red",
+            RaceControlMessageType.SafetyCarDeployed or
+                RaceControlMessageType.SafetyCarEnding or
+                RaceControlMessageType.FlagChanged => "yellow",
+            RaceControlMessageType.WeatherChanged => "cyan",
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+        };
+        return $"[{color} bold]{label}[/]";
+    }
+
+    public string PercentBar(int? percent, int width = 8)
+    {
+        if (percent is not (>= 0 and <= 100) || width < 1)
+        {
+            return "--";
+        }
+
+        int filled = (int)Math.Round(
+            percent.Value / 100d * width,
+            MidpointRounding.AwayFromZero);
+        char full = Ascii ? '#' : '█';
+        char empty = Ascii ? '-' : '░';
+        return $"{new string(full, filled)}{new string(empty, width - filled)}";
+    }
+
+    public string RainForecastBar(IReadOnlyList<int?> probabilities)
+    {
+        if (probabilities.Count == 0)
+        {
+            return "--";
+        }
+
+        const string unicodeLevels = "░▒▓█";
+        const string asciiLevels = ".:=#";
+        string levels = Ascii ? asciiLevels : unicodeLevels;
+        var bar = new char[probabilities.Count];
+        for (int index = 0; index < probabilities.Count; index++)
+        {
+            int? probability = probabilities[index];
+            if (probability is not (>= 0 and <= 100))
+            {
+                bar[index] = '?';
+                continue;
+            }
+
+            int level = Math.Min(
+                levels.Length - 1,
+                probability.Value * levels.Length / 100);
+            bar[index] = levels[level];
+        }
+
+        return new string(bar);
+    }
+
+    public string Sparkline(IReadOnlyList<double?> samples)
+    {
+        const string unicodeLevels = "▁▂▃▄▅▆▇█";
+        const string asciiLevels = ".:-=+*#@";
+        string levels = Ascii ? asciiLevels : unicodeLevels;
+        double[] values = samples
+            .Where(value => value.HasValue && double.IsFinite(value.Value))
+            .Select(value => value.GetValueOrDefault())
+            .ToArray();
+        if (values.Length == 0)
+        {
+            return "--";
+        }
+
+        double minimum = values.Min();
+        double maximum = values.Max();
+        double range = maximum - minimum;
+        var sparkline = new char[samples.Count];
+        for (int index = 0; index < samples.Count; index++)
+        {
+            if (samples[index] is not double value || !double.IsFinite(value))
+            {
+                sparkline[index] = '?';
+                continue;
+            }
+
+            int level = range == 0
+                ? (levels.Length - 1) / 2
+                : (int)Math.Round(
+                    (value - minimum) / range * (levels.Length - 1),
+                    MidpointRounding.AwayFromZero);
+            sparkline[index] = levels[level];
+        }
+
+        return new string(sparkline);
     }
 
     public string Sector(SectorTiming? sector)
