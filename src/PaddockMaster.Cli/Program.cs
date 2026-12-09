@@ -199,7 +199,7 @@ while (true)
             AnsiConsole.MarkupLine(
                 $"[yellow]{Markup.Escape(result.Error ?? "Unable to apply costs.")}[/]");
         }
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -216,7 +216,7 @@ while (true)
             AnsiConsole.MarkupLine(
                 $"[yellow]{Markup.Escape(result.Error ?? "Unable to process sponsors.")}[/]");
         }
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -233,7 +233,7 @@ while (true)
             AnsiConsole.MarkupLine(
                 $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to enter Between Races.")}[/]");
         }
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -250,7 +250,7 @@ while (true)
             AnsiConsole.MarkupLine(
                 $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to return to Race Weekend.")}[/]");
         }
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -268,7 +268,7 @@ while (true)
                 $"[yellow]{Markup.Escape(started.Error ?? "Unable to start season.")}[/]");
         }
 
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -294,7 +294,7 @@ while (true)
                 $"[yellow]{Markup.Escape(completed.Error ?? "Unable to complete race.")}[/]");
         }
 
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -319,7 +319,7 @@ while (true)
                 $"[yellow]{Markup.Escape(result.Error ?? "Unable to run practice.")}[/]");
         }
 
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -337,7 +337,7 @@ while (true)
                 $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to advance.")}[/]");
         }
 
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -371,7 +371,7 @@ while (true)
             }
         }
 
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -386,7 +386,7 @@ while (true)
         AnsiConsole.MarkupLine(result.Succeeded
             ? "[green]Facility upgraded.[/]"
             : $"[yellow]{Markup.Escape(result.Error ?? "Upgrade failed.")}[/]");
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -401,7 +401,7 @@ while (true)
         AnsiConsole.MarkupLine(result.Succeeded
             ? "[green]Development project started.[/]"
             : $"[yellow]{Markup.Escape(result.Error ?? "Unable to start development.")}[/]");
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -411,7 +411,7 @@ while (true)
         AnsiConsole.MarkupLine(result.Succeeded
             ? "[green]Development advanced.[/]"
             : $"[yellow]{Markup.Escape(result.Error ?? "Unable to advance development.")}[/]");
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -443,7 +443,7 @@ while (true)
             ? $"[green]Signed {Markup.Escape(candidate.Name)}[/] for " +
               $"{salaryPerRace:C0} per race, {contractRaces} race events."
             : $"[yellow]{Markup.Escape(result.Error ?? "Unable to sign driver.")}[/]");
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -467,7 +467,7 @@ while (true)
             ? $"[green]Released {Markup.Escape(contract.DriverName)}[/] for " +
               $"{contract.ReleaseFee:C0}."
             : $"[yellow]{Markup.Escape(result.Error ?? "Unable to release driver.")}[/]");
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -476,7 +476,7 @@ while (true)
         GameStore.Save(savePath, session.State);
         AnsiConsole.MarkupLine(
             $"[green]Saved[/] to {Markup.Escape(Path.GetFullPath(savePath))}");
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }
 
@@ -495,7 +495,7 @@ while (true)
 
         var raceViewer = new RaceViewer();
         raceViewer.Run(20, delay);
-        AnsiConsole.Confirm("Press Enter to return");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Return to navigation?");
         continue;
     }
 
@@ -513,7 +513,7 @@ while (true)
                 $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to advance.")}[/]");
         }
 
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
     }
 
     if (choice == "Return to Management")
@@ -529,7 +529,7 @@ while (true)
             AnsiConsole.MarkupLine(
                 $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to return to Management.")}[/]");
         }
-        AnsiConsole.Confirm("Press Enter to continue");
+        _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
     }
 }
 
