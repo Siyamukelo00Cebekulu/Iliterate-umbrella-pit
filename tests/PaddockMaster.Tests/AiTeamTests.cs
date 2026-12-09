@@ -107,6 +107,47 @@ public sealed class AiTeamTests
     }
 
     [Fact]
+    public void AiDriverNamesAppearInRaceResultsInsteadOfGenericNumberedLabels()
+    {
+        GameSession session = CreateSession(2026);
+        Team[] initiallyCreatedAiTeams = session.State.AiTeams!.ToArray();
+
+        foreach (Team team in initiallyCreatedAiTeams)
+        {
+            Assert.Equal(
+                Enumerable.Range(1, 2)
+                    .Select(index => SeasonEngine.GetOpponentDriverName(team.Name, index)),
+                team.Drivers.Select(driver => driver.Name));
+        }
+
+        Assert.True(session.Execute(new StartSeasonCommand(12, 20)).Succeeded);
+        Team[] aiTeams = session.State.AiTeams!.ToArray();
+        CommandResult completed = session.Execute(
+            new CompleteCurrentSeasonRaceCommand());
+
+        Assert.True(completed.Succeeded, completed.Error);
+        SeasonRaceCompletedEvent race = Assert.Single(
+            completed.Events.OfType<SeasonRaceCompletedEvent>());
+        foreach (RaceResult result in race.Results)
+        {
+            if (result.TeamName == session.State.PlayerTeam!.Name)
+            {
+                Assert.Contains(
+                    session.State.PlayerTeam.Drivers,
+                    driver => driver.Name == result.DriverName);
+                continue;
+            }
+
+            Team team = Assert.Single(
+                aiTeams.Where(candidate => candidate.Name == result.TeamName));
+            Assert.Contains(team.Drivers, driver => driver.Name == result.DriverName);
+            Assert.NotNull(result.DriverName);
+            Assert.NotEqual($"{result.TeamName} Driver 1", result.DriverName);
+            Assert.NotEqual($"{result.TeamName} Driver 2", result.DriverName);
+        }
+    }
+
+    [Fact]
     public void LowBudgetAiDoesNotMakeUnaffordableCommitmentsOrInvestments()
     {
         GameSession session = CreateSession(2026);
@@ -353,7 +394,14 @@ public sealed class AiTeamTests
     {
         return new NamePools(
             Enumerable.Range(1, 12).Select(index => $"Team {index}").ToArray(),
-            Enumerable.Range(1, 20).Select(index => $"Driver {index}").ToArray(),
+            new[]
+            {
+                "Alex Mercer", "Amara Okafor", "Ben Ito", "Carla Reyes",
+                "Daniel Costa", "Elena Sato", "Felix Becker", "Gabriel Silva",
+                "Hana Kim", "Idris Hassan", "Jade Laurent", "Kai Nakamura",
+                "Leila Novak", "Mateo Rossi", "Nia Mensah", "Oscar Berg",
+                "Priya Shah", "Quinn Foster", "Rafael Torres", "Sara Kovacs"
+            },
             Enumerable.Range(1, 4).Select(index => $"Staff {index}").ToArray());
     }
 }

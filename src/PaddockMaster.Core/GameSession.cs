@@ -424,7 +424,7 @@ public sealed class GameSession
                     95);
                 return new Driver(
                     _random.NextGuid(),
-                    $"{leagueTeam.Name} Driver {index}",
+                    SeasonEngine.GetOpponentDriverName(leagueTeam.Name, index),
                     pace,
                     new PotentialRange(
                         Math.Max(40, pace - 4),
