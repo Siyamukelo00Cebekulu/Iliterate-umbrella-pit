@@ -5,6 +5,7 @@ using PaddockMaster.Core;
 using Spectre.Console;
 using Spectre.Console.Testing;
 using System.Text.RegularExpressions;
+using System.Threading.Channels;
 
 namespace PaddockMaster.Tests.RaceDisplay;
 
@@ -151,7 +152,37 @@ public sealed class PitWallHardeningTests
             () => host.RunAsync(8, cancellation.Token));
 
         Assert.Equal(0, session.StepCount);
-        Assert.Equal(1, session.ViewRequestCount);
+        Assert.True(session.ViewRequestCount >= 1);
+    }
+
+    [Fact]
+    public async Task EnterSubmitsTypedCommandWhileRaceIsRunning()
+    {
+        var console = new TestConsole()
+            .Width(150)
+            .Height(50);
+        var session = new FakeRaceSession();
+        var input = new BufferedRaceKeyInput(
+            "pace 2 push\r".Select(character => new ConsoleKeyInfo(
+                character,
+                character == '\r' ? ConsoleKey.Enter : (ConsoleKey)char.ToUpperInvariant(character),
+                false,
+                false,
+                false)));
+        var host = new PitWallScreenHost(
+            console,
+            session,
+            Guid.NewGuid(),
+            new Theme(noColor: true),
+            new RacePacer((interval, token) => Task.Delay(
+                TimeSpan.FromMilliseconds(20),
+                token)),
+            input);
+
+        await host.RunAsync();
+
+        Assert.Equal(new SetPaceCommand(2, PitWallPaceMode.Push), session.LastCommand);
+        Assert.True(session.IsFinished);
     }
 
     private sealed class FakeRaceSession : IRaceSession
@@ -159,6 +190,10 @@ public sealed class PitWallHardeningTests
         public int StepCount { get; private set; }
 
         public int ViewRequestCount { get; private set; }
+
+        public PitWallCommand? LastCommand { get; private set; }
+
+        public bool IsFinished { get; private set; }
 
         public RaceView GetView(Guid teamId)
         {
@@ -180,15 +215,38 @@ public sealed class PitWallHardeningTests
 
         public RaceCommandSubmission Submit(PitWallCommand command)
         {
-            _ = command;
+            LastCommand = command;
             return new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted);
         }
 
         public void Step()
         {
             StepCount++;
+            IsFinished = true;
+        }
+    }
+
+    private sealed class BufferedRaceKeyInput : IRaceKeyInput
+    {
+        private readonly ConsoleKeyInfo[] _keys;
+
+        public BufferedRaceKeyInput(IEnumerable<ConsoleKeyInfo> keys)
+        {
+            _keys = keys.ToArray();
         }
 
-        public bool IsFinished => false;
+        public Task ReadKeysAsync(
+            ChannelWriter<ConsoleKeyInfo> writer,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (ConsoleKeyInfo key in _keys)
+            {
+                writer.TryWrite(key);
+            }
+
+            writer.TryComplete();
+            return Task.CompletedTask;
+        }
     }
 }

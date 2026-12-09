@@ -1,5 +1,6 @@
 using PaddockMaster.Cli;
 using PaddockMaster.Cli.RaceDisplay;
+using PaddockMaster.Cli.RaceDisplay.Commentary;
 using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Core;
 using Spectre.Console;
@@ -292,11 +293,17 @@ while (true)
 
         int speedMultiplier = NavigationPrompt.PromptRaceSpeed(AnsiConsole.Console);
         Guid playerTeamId = session.State.PlayerTeam!.Id;
-        string playerTeamName = session.State.PlayerTeam.Name;
+        Team playerTeam = session.State.PlayerTeam;
+        string playerTeamName = playerTeam.Name;
+        CommentaryService commentary = CommentaryService.Load(
+            Path.Combine(AppContext.BaseDirectory, "content", "commentary.json"),
+            seed);
         var raceDisplaySession = new RaceSimulationSession(
             race,
             playerTeamId,
-            playerTeamName);
+            playerTeamName,
+            playerTeam.Drivers.Take(2).Select(driver => driver.Name).ToArray(),
+            commentary);
         var raceHost = new PitWallScreenHost(
             AnsiConsole.Console,
             raceDisplaySession,
@@ -307,7 +314,8 @@ while (true)
         if (raceDisplaySession.IsFinished)
         {
             CommandResult completed = session.Execute(
-                new CompleteCurrentSeasonRaceCommand());
+                new CompleteCurrentSeasonRaceCommand(
+                    ScheduledCommands: raceDisplaySession.CommandHistory));
             if (completed.Succeeded)
             {
                 SeasonRaceCompletedEvent raceCompleted = completed.Events

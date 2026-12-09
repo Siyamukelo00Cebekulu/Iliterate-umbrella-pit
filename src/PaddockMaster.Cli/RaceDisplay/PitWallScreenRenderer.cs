@@ -281,8 +281,8 @@ public sealed class PitWallScreenRenderer
             string position = row.IsPlayerCar
                 ? $"{_theme.OwnCarMarker}{row.Position}"
                 : row.Position.ToString(CultureInfo.InvariantCulture);
-            string driver = Markup.Escape(row.DriverCode ?? "--");
-            string team = Markup.Escape(row.TeamCode ?? "--");
+            string driver = Markup.Escape(row.DriverCode ?? row.DriverName);
+            string team = Markup.Escape(row.TeamCode ?? row.TeamName);
             string tyre = Markup.Escape(row.Tyre ?? "--");
             string age = FormatNumber(row.TyreAge);
             string stops = FormatNumber(row.PitStops);
@@ -785,18 +785,20 @@ public sealed class PitWallScreenRenderer
     private Panel BuildCommandLine(RaceView view)
     {
         string status = string.IsNullOrWhiteSpace(view.CommandStatus)
-            ? "Enter command"
+            ? "Enter command · Enter submits"
             : view.CommandStatus;
         if (_theme.Ascii)
         {
             status = status.Replace('·', '-').Replace('±', '+');
         }
+        string commandInput = Markup.Escape(view.CommandInput ?? string.Empty);
         string pendingPit = string.IsNullOrWhiteSpace(view.PendingPitCall)
             ? string.Empty
             : $"  {_theme.Header(Markup.Escape(_theme.Ascii
                 ? view.PendingPitCall.Replace('·', '-')
                 : view.PendingPitCall))}";
-        string body = $"{_theme.Header(">")} {Markup.Escape(status)}{pendingPit}";
+        string body = $"{_theme.Header(">")} {commandInput}  " +
+            $"{Markup.Escape(status)}{pendingPit}";
         return new Panel(new Markup(body))
             .Border(_theme.Border);
     }

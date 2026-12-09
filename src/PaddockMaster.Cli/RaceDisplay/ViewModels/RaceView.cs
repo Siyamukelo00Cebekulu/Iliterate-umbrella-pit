@@ -40,7 +40,8 @@ public sealed record RaceView(
     WeatherView? Weather = null,
     TelemetryView? Telemetry = null,
     RaceControlLogView? RaceControl = null,
-    IReadOnlyList<RaceClassificationRow>? Classification = null);
+    IReadOnlyList<RaceClassificationRow>? Classification = null,
+    string? CommandInput = null);
 
 public sealed record RaceClassificationRow(
     int Position,
@@ -50,7 +51,6 @@ public sealed record RaceClassificationRow(
     double? TotalTimeSeconds,
     string Status);
 
-// TODO(core): Add sector, interval, tyre-age, pit, battery, and pace timing data to the filtered race snapshot.
 public sealed record RaceTimingRow(
     int Position,
     int? CarNumber,

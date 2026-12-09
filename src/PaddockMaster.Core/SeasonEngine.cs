@@ -408,13 +408,49 @@ public static class SeasonEngine
                 "SetPaceMode",
                 pace.TeamName,
                 pace.PaceMode,
-                null),
+                null,
+                pace.DriverName),
             PitCommand pit => new RaceCommandRecord(
                 "Pit",
                 pit.TeamName,
                 null,
-                pit.Tyre),
+                pit.Tyre,
+                pit.DriverName),
             _ => new RaceCommandRecord(command.GetType().Name, null, null, null)
+        }).ToArray();
+    }
+
+    public static RaceCommandRecord[] ToRecords(
+        IReadOnlyList<ScheduledRaceCommand>? commands)
+    {
+        if (commands is null)
+        {
+            return Array.Empty<RaceCommandRecord>();
+        }
+
+        return commands.Select(scheduledCommand =>
+        {
+            RaceCommandRecord record = scheduledCommand.Command switch
+            {
+                SetPaceModeCommand pace => new RaceCommandRecord(
+                    "SetPaceMode",
+                    pace.TeamName,
+                    pace.PaceMode,
+                    null,
+                    pace.DriverName),
+                PitCommand pit => new RaceCommandRecord(
+                    "Pit",
+                    pit.TeamName,
+                    null,
+                    pit.Tyre,
+                    pit.DriverName),
+                _ => new RaceCommandRecord(
+                    scheduledCommand.Command.GetType().Name,
+                    null,
+                    null,
+                    null)
+            };
+            return record with { ApplyAtTick = scheduledCommand.ApplyAtTick };
         }).ToArray();
     }
 
@@ -431,15 +467,34 @@ public static class SeasonEngine
             {
                 return (RaceCommand)new SetPaceModeCommand(
                     record.PaceMode.Value,
-                    record.TeamName);
+                    record.TeamName,
+                    record.DriverName);
             }
 
-            if (record.Kind == "Pit" && record.Tyre.HasValue)
+            if (record.Kind == "Pit")
             {
-                return new PitCommand(record.Tyre.Value, record.TeamName);
+                return new PitCommand(
+                    record.Tyre,
+                    record.TeamName,
+                    record.DriverName);
             }
 
             throw new InvalidDataException($"Unsupported race command record: {record.Kind}");
         }).ToArray();
+    }
+
+    public static ScheduledRaceCommand[] FromScheduledRecords(
+        IReadOnlyList<RaceCommandRecord>? records)
+    {
+        if (records is null)
+        {
+            return Array.Empty<ScheduledRaceCommand>();
+        }
+
+        return records.Select(record => new ScheduledRaceCommand(
+            record.ApplyAtTick ??
+                throw new InvalidDataException(
+                    $"Race command record `{record.Kind}` has no apply tick."),
+            FromRecords(new[] { record }).Single())).ToArray();
     }
 }

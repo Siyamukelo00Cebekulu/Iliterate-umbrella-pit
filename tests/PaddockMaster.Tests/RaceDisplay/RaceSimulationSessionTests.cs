@@ -12,27 +12,49 @@ public sealed class RaceSimulationSessionTests
     {
         Guid playerTeamId = Guid.NewGuid();
         const string playerTeamName = "Team 1";
-        var simulation = new RaceSimulation(
-            HarnessRaceEntryBuilder.CreateBalancedGrid(123),
-            2,
-            123);
+        RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(123)
+            .Select(entry => entry.TeamName == playerTeamName
+                ? entry with { Reliability = 100 }
+                : entry)
+            .ToArray();
+        var simulation = new RaceSimulation(entries, 2, 123);
         simulation.RunQualifying();
         simulation.Start();
         var session = new RaceSimulationSession(
             simulation,
             playerTeamId,
-            playerTeamName);
+            playerTeamName,
+            new[] { entries.Single(entry => entry.TeamName == playerTeamName).DriverName! });
 
         RaceView initial = session.GetView(playerTeamId);
         Assert.Equal(0, initial.CurrentLap);
-        Assert.Equal(20, initial.TimingRows!.Count);
+        RaceTimingRow[] initialRows = initial.TimingRows!.ToArray();
+        Assert.Equal(20, initialRows.Length);
         Assert.Null(initial.Classification);
         Assert.Contains(
-            initial.TimingRows,
-            row => row.IsPlayerCar && row.TotalTime == "0.000s");
+            initialRows,
+            row => row.IsPlayerCar && row.TotalTime == "0:00.000");
+        OwnCarView ownCar = Assert.Single(initial.OwnCars!);
+        Assert.Equal(TyreCompound.Medium, ownCar.TyreCompound);
+        Assert.Equal(100d, ownCar.FuelMassKg);
+        Assert.NotNull(ownCar.FuelLapsRemaining);
+        Assert.Equal("Neutral", ownCar.PaceMode);
+        Assert.Null(initialRows.First(row => !row.IsPlayerCar).PaceMode);
+        Assert.NotNull(initialRows.First(row => !row.IsPlayerCar).TotalTime);
+        RaceCarSnapshot rivalSnapshot = simulation
+            .GetSnapshot(playerTeamName)
+            .Cars!
+            .First(car => car.TeamName != playerTeamName);
+        Assert.Null(rivalSnapshot.FuelMassKg);
+        Assert.Null(rivalSnapshot.FuelLapsRemaining);
+        Assert.True(initial.RaceTime.HasValue);
 
         session.Step();
-        Assert.Equal(1, session.GetView(playerTeamId).CurrentLap);
+        RaceView oneLap = session.GetView(playerTeamId);
+        Assert.Equal(1, oneLap.CurrentLap);
+        RaceTimingRow ownRow = oneLap.TimingRows!.Single(row => row.IsPlayerCar);
+        Assert.NotNull(ownRow.LastLap);
+        Assert.NotNull(ownRow.BestLap);
 
         session.Step();
         RaceView finished = session.GetView(playerTeamId);
@@ -71,23 +93,78 @@ public sealed class RaceSimulationSessionTests
     }
 
     [Fact]
-    public void RaceCommandsAreExplicitlyRejectedByDisplayAdapter()
+    public void PaceCommandIsQueuedAndAppliedToSelectedPlayerCar()
     {
+        const string playerTeamName = "Team 1";
+        RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(789)
+            .Select(entry => entry.TeamName == playerTeamName
+                ? entry with { Reliability = 100 }
+                : entry)
+            .ToArray();
         var simulation = new RaceSimulation(
-            HarnessRaceEntryBuilder.CreateBalancedGrid(789),
+            entries,
             2,
             789);
         simulation.RunQualifying();
         simulation.Start();
+        Guid playerTeamId = Guid.NewGuid();
         var session = new RaceSimulationSession(
             simulation,
-            Guid.NewGuid(),
-            "Demo");
+            playerTeamId,
+            playerTeamName,
+            new[] { entries.Single(entry => entry.TeamName == playerTeamName).DriverName! });
 
         RaceCommandSubmission submission = session.Submit(
             new SetPaceCommand(1, PitWallPaceMode.Push));
 
-        Assert.Equal(RaceCommandSubmissionStatus.Rejected, submission.Status);
-        Assert.NotNull(submission.Reason);
+        Assert.Equal(RaceCommandSubmissionStatus.Queued, submission.Status);
+        Assert.Equal(1, submission.AppliesAtTick);
+        Assert.Single(session.CommandHistory);
+
+        session.Step();
+
+        OwnCarView ownCar = Assert.Single(session.GetView(playerTeamId).OwnCars!);
+        Assert.Equal("Push", ownCar.PaceMode);
+    }
+
+    [Fact]
+    public void ScheduledCommandsReplayToTheSameRaceResults()
+    {
+        const string playerTeamName = "Team 1";
+        const int seed = 321;
+        RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(seed)
+            .Select(entry => entry.TeamName == playerTeamName
+                ? entry with { Reliability = 100 }
+                : entry)
+            .ToArray();
+        RaceSimulation liveSimulation = new(entries, 4, seed);
+        liveSimulation.RunQualifying();
+        liveSimulation.Start();
+        var session = new RaceSimulationSession(
+            liveSimulation,
+            Guid.NewGuid(),
+            playerTeamName,
+            new[] { entries.Single(entry => entry.TeamName == playerTeamName).DriverName! });
+
+        Assert.Equal(
+            RaceCommandSubmissionStatus.Queued,
+            session.Submit(new SetPaceCommand(1, PitWallPaceMode.Push)).Status);
+        session.Step();
+        Assert.Equal(
+            RaceCommandSubmissionStatus.Queued,
+            session.Submit(new PitCallCommand(1, 1, PitWallTyre.Hard)).Status);
+        session.Step();
+        session.Step();
+        session.Step();
+
+        RaceSimulation replay = new(entries, 4, seed);
+        replay.RunQualifying();
+        replay.Start();
+        replay.ReplayScheduled(session.CommandHistory);
+
+        Assert.Equal(liveSimulation.GetResults(), replay.GetResults());
+        Assert.Equal(
+            new[] { 1, 3 },
+            session.CommandHistory.Select(command => command.ApplyAtTick).ToArray());
     }
 }

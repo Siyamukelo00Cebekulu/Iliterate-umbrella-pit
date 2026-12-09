@@ -3,6 +3,8 @@ using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
 using Spectre.Console;
 using Spectre.Console.Rendering;
+using System.Text;
+using System.Threading.Channels;
 
 namespace PaddockMaster.Cli.RaceDisplay;
 
@@ -13,7 +15,9 @@ public sealed class PitWallScreenHost
     private readonly Guid _playerTeamId;
     private readonly PitWallScreenRenderer _renderer;
     private readonly RacePacer _pacer;
+    private readonly IRaceKeyInput _keyInput;
     private readonly PitWallCommandController _commandController;
+    private readonly StringBuilder _commandBuffer = new();
     private PitWallScreenFocus _focus = PitWallScreenFocus.PitWall;
 
     public PitWallScreenHost(
@@ -21,13 +25,15 @@ public sealed class PitWallScreenHost
         IRaceSession raceSession,
         Guid playerTeamId,
         Theme theme,
-        RacePacer? pacer = null)
+        RacePacer? pacer = null,
+        IRaceKeyInput? keyInput = null)
     {
         _console = console;
         _raceSession = raceSession;
         _playerTeamId = playerTeamId;
         _renderer = new PitWallScreenRenderer(theme);
         _pacer = pacer ?? new RacePacer();
+        _keyInput = keyInput ?? new ConsoleInputPump();
         _commandController = new PitWallCommandController(raceSession);
     }
 
@@ -75,12 +81,78 @@ public sealed class PitWallScreenHost
         IRenderable initialFrame = BuildCurrentFrame(_commandController.SpeedMultiplier);
         return _console.Live(initialFrame).StartAsync(async context =>
         {
-            await _pacer.RunAsync(
+            using var runCancellation =
+                CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            Channel<ConsoleKeyInfo> input = Channel.CreateUnbounded<ConsoleKeyInfo>();
+            Task inputTask = _keyInput.ReadKeysAsync(
+                input.Writer,
+                runCancellation.Token);
+            Task raceTask = _pacer.RunAsync(
                 _raceSession,
                 () => _commandController.SpeedMultiplier,
-                () => context.UpdateTarget(
-                    BuildCurrentFrame(_commandController.SpeedMultiplier)),
-                cancellationToken);
+                () =>
+                {
+                    _raceSession.DrainEvents();
+                },
+                runCancellation.Token);
+
+            try
+            {
+                while (!_raceSession.IsFinished)
+                {
+                    while (input.Reader.TryRead(out ConsoleKeyInfo key))
+                    {
+                        HandleInput(key);
+                    }
+
+                    context.UpdateTarget(BuildCurrentFrame(
+                        _commandController.SpeedMultiplier));
+                    if (raceTask.IsCompleted)
+                    {
+                        await raceTask.ConfigureAwait(false);
+                        if (!_raceSession.IsFinished)
+                        {
+                            throw new InvalidOperationException(
+                                "The race pacer stopped before the race finished.");
+                        }
+
+                        break;
+                    }
+
+                    await Task.Delay(
+                        TimeSpan.FromMilliseconds(100),
+                        runCancellation.Token).ConfigureAwait(false);
+                }
+
+                await raceTask.ConfigureAwait(false);
+                _raceSession.DrainEvents();
+                context.UpdateTarget(BuildCurrentFrame(
+                    _commandController.SpeedMultiplier));
+            }
+            finally
+            {
+                runCancellation.Cancel();
+                try
+                {
+                    await inputTask.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (
+                    runCancellation.IsCancellationRequested)
+                {
+                }
+
+                if (!raceTask.IsCompleted)
+                {
+                    try
+                    {
+                        await raceTask.ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (
+                        runCancellation.IsCancellationRequested)
+                    {
+                    }
+                }
+            }
         });
     }
 
@@ -111,7 +183,8 @@ public sealed class PitWallScreenHost
         RaceView view = _raceSession.GetView(_playerTeamId) with
         {
             CommandStatus = _commandController.Feedback,
-            PendingPitCall = _commandController.PendingPitIndicator
+            PendingPitCall = _commandController.PendingPitIndicator,
+            CommandInput = _commandBuffer.ToString()
         };
         return _renderer.Build(
             view,
@@ -119,6 +192,42 @@ public sealed class PitWallScreenHost
             _console.Profile.Height,
             speedMultiplier,
             _focus);
+    }
+
+    private void HandleInput(ConsoleKeyInfo key)
+    {
+        if (key.Key == ConsoleKey.Enter)
+        {
+            _commandController.Process(_commandBuffer.ToString());
+            _commandBuffer.Clear();
+            return;
+        }
+
+        if (key.Key == ConsoleKey.Backspace)
+        {
+            if (_commandBuffer.Length > 0)
+            {
+                _commandBuffer.Length--;
+            }
+
+            return;
+        }
+
+        if (key.Key == ConsoleKey.Escape)
+        {
+            _commandBuffer.Clear();
+            return;
+        }
+
+        if (HandleFocusHotkey(key))
+        {
+            return;
+        }
+
+        if (!char.IsControl(key.KeyChar) && _commandBuffer.Length < 200)
+        {
+            _commandBuffer.Append(key.KeyChar);
+        }
     }
 
     private PitWallScreenFocus GetNextFocus()

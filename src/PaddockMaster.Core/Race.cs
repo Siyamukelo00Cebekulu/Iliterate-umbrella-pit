@@ -44,15 +44,44 @@ public sealed record RaceResult(
 
 public abstract record RaceCommand;
 
-public sealed record SetPaceModeCommand(PaceMode PaceMode, string? TeamName = null) : RaceCommand;
+public sealed record SetPaceModeCommand(
+    PaceMode PaceMode,
+    string? TeamName = null,
+    string? DriverName = null) : RaceCommand;
 
-public sealed record PitCommand(TyreCompound Tyre, string? TeamName = null) : RaceCommand;
+public sealed record PitCommand(
+    TyreCompound? Tyre,
+    string? TeamName = null,
+    string? DriverName = null) : RaceCommand;
+
+public sealed record ScheduledRaceCommand(int ApplyAtTick, RaceCommand Command);
 
 public sealed record RaceSimulationSnapshot(
     RaceStatus Status,
     int CurrentLap,
     IReadOnlyList<int> StartingOrder,
-    IReadOnlyList<RaceResult> Results);
+    IReadOnlyList<RaceResult> Results,
+    IReadOnlyList<RaceCarSnapshot>? Cars = null);
+
+public sealed record RaceCarSnapshot(
+    int Position,
+    string TeamName,
+    string? DriverName,
+    int LapsCompleted,
+    double TotalTimeSeconds,
+    double? GapToLeaderSeconds,
+    double? IntervalToAheadSeconds,
+    double? LastLapTimeSeconds,
+    double? BestLapTimeSeconds,
+    TyreCompound Tyre,
+    int TyreAgeLaps,
+    int PitStops,
+    int PositionDelta,
+    bool Retired,
+    PaceMode? PaceMode,
+    double? FuelMassKg,
+    double? FuelLapsRemaining,
+    double? FuelBurnKgPerLap);
 
 public abstract record RaceEvent;
 

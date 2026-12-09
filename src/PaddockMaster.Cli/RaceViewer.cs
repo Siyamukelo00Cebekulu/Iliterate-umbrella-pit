@@ -1,5 +1,6 @@
 using PaddockMaster.Core;
 using PaddockMaster.Cli.RaceDisplay;
+using PaddockMaster.Cli.RaceDisplay.Commentary;
 using PaddockMaster.Cli.RaceDisplay.Session;
 
 namespace PaddockMaster.Cli;
@@ -15,7 +16,14 @@ public sealed class RaceViewer
         RaceSimulation race = CreateRace(lapCount, seed);
         race.RunQualifying();
         race.Start();
-        var raceSession = new RaceSimulationSession(race, Guid.Empty, "Team 1");
+        var commentary = CommentaryService.Load(
+            Path.Combine(AppContext.BaseDirectory, "content", "commentary.json"),
+            seed);
+        var raceSession = new RaceSimulationSession(
+            race,
+            Guid.Empty,
+            "Team 1",
+            commentaryService: commentary);
         var host = new PitWallScreenHost(
             Spectre.Console.AnsiConsole.Console,
             raceSession,

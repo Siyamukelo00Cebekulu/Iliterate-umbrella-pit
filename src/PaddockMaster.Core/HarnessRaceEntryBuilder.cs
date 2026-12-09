@@ -11,12 +11,14 @@ public static class HarnessRaceEntryBuilder
             int rating = index == 0
                 ? 90
                 : random.NextInt(55, 82);
+            string teamName = $"Team {index + 1}";
             entries.Add(new RaceEntry(
-                $"Team {index + 1}",
+                teamName,
                 rating,
                 rating,
                 random.NextInt(65, 96),
-                index == 0 ? 90 : random.NextInt(55, 82)));
+                index == 0 ? 90 : random.NextInt(55, 82),
+                DriverName: SeasonEngine.GetOpponentDriverName(teamName, 1)));
         }
 
         return entries;

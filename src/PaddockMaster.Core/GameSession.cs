@@ -1484,7 +1484,11 @@ public sealed class GameSession
         RaceSimulation race = CreateCurrentSeasonRaceSimulationUnchecked();
 
         IReadOnlyList<RaceCommand> commands = command.Commands ?? Array.Empty<RaceCommand>();
-        IReadOnlyList<RaceResult> results = race.Replay(commands);
+        IReadOnlyList<ScheduledRaceCommand> scheduledCommands =
+            command.ScheduledCommands ?? Array.Empty<ScheduledRaceCommand>();
+        IReadOnlyList<RaceResult> results = scheduledCommands.Count > 0
+            ? race.ReplayScheduled(scheduledCommands)
+            : race.Replay(commands);
         var payrollEvents = new List<GameEvent>();
         CommandResult playerPayroll = Execute(new ApplyDriverPayrollCommand(
             seasonEvent.Id,
@@ -1581,7 +1585,9 @@ public sealed class GameSession
         {
             RaceCompleted = true,
             Results = results,
-            CommandHistory = SeasonEngine.ToRecords(commands)
+            CommandHistory = scheduledCommands.Count > 0
+                ? SeasonEngine.ToRecords(scheduledCommands)
+                : SeasonEngine.ToRecords(commands)
         };
         var calendar = season.Calendar.ToList();
         calendar[season.CurrentEventIndex] = updatedEvent;

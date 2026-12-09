@@ -16,7 +16,8 @@ public sealed record StartSeasonCommand(
     int MaximumFinalDriverPosition = 8) : GameCommand;
 
 public sealed record CompleteCurrentSeasonRaceCommand(
-    IReadOnlyList<RaceCommand>? Commands = null) : GameCommand;
+    IReadOnlyList<RaceCommand>? Commands = null,
+    IReadOnlyList<ScheduledRaceCommand>? ScheduledCommands = null) : GameCommand;
 
 public sealed record AdvanceToNextSeasonEventCommand : GameCommand;
 

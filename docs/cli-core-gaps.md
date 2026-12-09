@@ -1,21 +1,33 @@
 # Pit-wall Core data gaps
 
-The pit-wall CLI consumes these values through its filtered view models. Core
-does not currently expose the data, so the panels display `--` or a placeholder
-instead of calculating or inferring it. The proposed types below are interface
-suggestions, not implemented Core contracts.
+The pit-wall CLI displays simulation values supplied by Core snapshots and
+events. It must not infer unmodeled race data or calculate game rules.
 
-| View-model fields still missing from Core | Panel | Proposed Core type |
+## Available from Core
+
+The live timing panel can show position, driver/team names, total race time,
+last/best lap, gap to leader, interval to the car ahead, tyre compound and age,
+pit-stop count, retired/on-track status, and position change. Pace mode and
+fuel mass, remaining laps, and burn rate are exposed only for the player's
+cars. The car panel displays those own-car values; battle targets can show the
+adjacent opponent and available interval.
+
+Completed races also provide the final classification. Existing race events
+provide basic race commentary when a commentary service is connected.
+
+## Still unavailable from Core
+
+| Missing data | Panel | Notes |
 | --- | --- | --- |
-| `RaceTimingRow`: interval to car ahead, sector timing and class, tyre age, pit status, position delta, battery charge, and pace mode | Timing / leaderboard | `RaceTimingSnapshot` containing per-car timing records |
-| `OwnCarView`: per-corner tyre wear/temperature; fuel mass, remaining laps, and burn rate; battery charge/deployment; power-unit health/temperature; damage; stint plan; driver obedience/mood | Car | `OwnCarTelemetrySnapshot` |
-| `RaceStrategyView`: pit window, next tyre, planned stops, rejoin position, traffic, pit time loss, rival projections, and safety-car pit-time savings | Strategy | `PitStrategyEstimate` |
-| `BattleTargetView`: target relation, interval, closing rate, laps to catch, and pass/defend probability | Battle | `BattleProjection` |
-| Filtered driver-radio and engineer-message events, unread/reply state, and quick options | Radio | `DriverRadioMessage` and `RadioReplyOption` |
-| Air/track temperatures, wind, humidity, wetness, grip, current rain probability, per-lap forecast/confidence, and engineer advice | Weather | `RaceWeatherSnapshot` and `WeatherForecastPoint` |
-| Selected-car latest and last-lap telemetry samples, or per-sector average/top/minimum speeds | Telemetry | `CarTelemetrySample` and `SectorSpeedAggregate` |
-| Incident, safety-car, flag-change, and weather-change events with lap/sector, involved cars, outcomes, damage, penalties, and importance | Race control / commentary | `RaceControlEvent` |
+| Car number and driver/team codes; sector times and timing classes; battery charge | Timing / leaderboard | Do not generate IDs or sector values in the CLI. |
+| Per-corner tyre wear/temperature; battery deployment; power-unit health/temperature; damage; stint plan; driver obedience/mood | Car | Some general tyre-age and fuel values are already available as listed above. |
+| Pit window, next tyre, planned stops, rejoin position, traffic, pit time loss, rival projections, safety-car savings | Strategy | No strategic estimates are currently modeled. |
+| Closing rate, laps to catch, and pass/defend probability | Battle | Only opponent identity and a Core-provided interval can be shown. |
+| Driver-radio messages, unread/reply state, and quick options | Radio | No radio message model exists. |
+| Weather conditions and forecast | Weather | No race weather snapshot exists. |
+| Selected-car telemetry samples or per-sector speed aggregates | Telemetry | Core does not provide these samples. |
+| Detailed incidents, safety-car/flag/weather changes, penalties, and race-control outcomes | Race control / commentary | Only existing Core race events should be rendered. |
 
-Core should expose immutable snapshots/events for these values. The CLI should
-continue to format and display supplied data only; simulation calculations,
-estimates, and event production belong in Core.
+Add these values to Core snapshots/events when their simulation behavior is
+implemented. The CLI should then format and display the supplied data without
+inventing values or duplicating simulation calculations.
