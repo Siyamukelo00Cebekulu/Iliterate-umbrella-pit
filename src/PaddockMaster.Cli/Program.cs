@@ -267,11 +267,19 @@ while (true)
 
     if (choice == "Complete current race")
     {
+        Season season = session.State.Season!;
+        string eventName = season.Calendar[season.CurrentEventIndex].Name;
         CommandResult completed = session.Execute(
             new CompleteCurrentSeasonRaceCommand());
         if (completed.Succeeded)
         {
-            AnsiConsole.MarkupLine("[green]The current race has been added to the championship.[/]");
+            SeasonRaceCompletedEvent raceCompleted = completed.Events
+                .OfType<SeasonRaceCompletedEvent>()
+                .Single();
+            SeasonRaceResultsRenderer.Render(
+                AnsiConsole.Console,
+                eventName,
+                raceCompleted.Results);
         }
         else
         {

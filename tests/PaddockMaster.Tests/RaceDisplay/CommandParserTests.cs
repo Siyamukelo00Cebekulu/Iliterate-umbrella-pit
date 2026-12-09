@@ -1,0 +1,206 @@
+using PaddockMaster.Cli.RaceDisplay;
+using PaddockMaster.Cli.RaceDisplay.Commands;
+using PaddockMaster.Cli.RaceDisplay.Session;
+using PaddockMaster.Core;
+
+namespace PaddockMaster.Tests.RaceDisplay;
+
+public sealed class CommandParserTests
+{
+    [Theory]
+    [InlineData("pit 1 now soft")]
+    [InlineData("pi 2 in 3 h")]
+    [InlineData("pit cancel 1")]
+    [InlineData("pace 2 push")]
+    [InlineData("pa 1 tyresave")]
+    [InlineData("batt 2 balanced")]
+    [InlineData("fuel rich")]
+    [InlineData("attack 1")]
+    [InlineData("defend")]
+    [InlineData("orders letthrough")]
+    [InlineData("radio 2 3")]
+    [InlineData("speed 8")]
+    [InlineData("skip")]
+    public void ParsedCommandCanBeSubmittedToSession(string input)
+    {
+        var session = new FakeRaceSession();
+        CommandParseResult parsed = CommandParser.Parse(input);
+
+        Assert.True(parsed.Succeeded, parsed.Error);
+        Assert.NotNull(parsed.Command);
+        RaceCommandSubmission submission = session.Submit(parsed.Command);
+
+        Assert.Same(parsed.Command, session.SubmittedCommand);
+        Assert.Equal(RaceCommandSubmissionStatus.Queued, submission.Status);
+        Assert.Equal("QUEUED · applies at tick 4", CommandFeedback.Format(submission));
+    }
+
+    [Fact]
+    public void ParserAcceptsCaseInsensitiveUnambiguousPrefixes()
+    {
+        CommandParseResult parsed = CommandParser.Parse("PaCe 2 PuS");
+
+        Assert.Equal(new SetPaceCommand(2, PitWallPaceMode.Push), parsed.Command);
+    }
+
+    [Theory]
+    [InlineData("p", "Ambiguous")]
+    [InlineData("s", "Ambiguous")]
+    [InlineData("pace 3 push", "car number")]
+    [InlineData("radio 1 0", "positive option")]
+    [InlineData("pit in zero hard", "positive whole number")]
+    [InlineData("speed 3", "Unsupported race speed")]
+    [InlineData("pace", "mode is missing")]
+    [InlineData("unknown", "Unknown option")]
+    public void ParserReturnsUsefulErrorsInsteadOfThrowing(string input, string expectedError)
+    {
+        CommandParseResult parsed = CommandParser.Parse(input);
+
+        Assert.False(parsed.Succeeded);
+        Assert.Contains(expectedError, parsed.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.NotNull(parsed.Hint);
+        Assert.Contains("INVALID:", CommandFeedback.Format(parsed));
+    }
+
+    [Theory]
+    [InlineData('1', RaceHotkeyAction.SelectCarOne)]
+    [InlineData('2', RaceHotkeyAction.SelectCarTwo)]
+    [InlineData('p', RaceHotkeyAction.OpenPitPrompt)]
+    [InlineData('+', RaceHotkeyAction.IncreasePace)]
+    [InlineData('-', RaceHotkeyAction.DecreasePace)]
+    [InlineData('b', RaceHotkeyAction.CycleBatteryMode)]
+    [InlineData('f', RaceHotkeyAction.CycleFuelMix)]
+    [InlineData('t', RaceHotkeyAction.OpenTeamOrders)]
+    [InlineData('r', RaceHotkeyAction.ReplyToRadio)]
+    [InlineData('s', RaceHotkeyAction.CycleSpeed)]
+    [InlineData('q', RaceHotkeyAction.SkipToEnd)]
+    public void HotkeyMapRecognizesRaceActions(char key, RaceHotkeyAction expected)
+    {
+        Assert.Equal(
+            expected,
+            HotkeyMap.Map(new ConsoleKeyInfo(key, ConsoleKey.NoName, false, false, false)));
+    }
+
+    [Theory]
+    [InlineData(ConsoleKey.F1, RaceHotkeyAction.FocusPitWall)]
+    [InlineData(ConsoleKey.F2, RaceHotkeyAction.FocusTiming)]
+    [InlineData(ConsoleKey.F3, RaceHotkeyAction.FocusTelemetry)]
+    [InlineData(ConsoleKey.F4, RaceHotkeyAction.FocusStrategy)]
+    [InlineData(ConsoleKey.F5, RaceHotkeyAction.FocusWeather)]
+    [InlineData(ConsoleKey.Tab, RaceHotkeyAction.SwitchFocus)]
+    public void HotkeyMapRecognizesFocusKeys(ConsoleKey key, RaceHotkeyAction expected)
+    {
+        Assert.Equal(
+            expected,
+            HotkeyMap.Map(new ConsoleKeyInfo('\0', key, false, false, false)));
+    }
+
+    [Fact]
+    public void FeedbackAndPendingPitCallAreFormattedForTheStatusLine()
+    {
+        Assert.Equal(
+            "ACCEPTED",
+            CommandFeedback.Format(new RaceCommandSubmission(
+                RaceCommandSubmissionStatus.Accepted)));
+        Assert.Equal(
+            "REJECTED: pit entry already passed",
+            CommandFeedback.Format(new RaceCommandSubmission(
+                RaceCommandSubmissionStatus.Rejected,
+                Reason: "pit entry already passed")));
+        Assert.Equal(
+            "BOX IN 3 · HARD",
+            CommandFeedback.PendingPit(new PitCallCommand(1, 3, PitWallTyre.Hard)));
+        Assert.Equal(
+            "BOX NOW",
+            CommandFeedback.PendingPit(new PitCallCommand(null, 0, null)));
+        Assert.Equal(string.Empty, CommandFeedback.PendingPit(null));
+    }
+
+    [Fact]
+    public void ControllerSubmitsCommandsTracksPendingPitAndHandlesSpeedLocally()
+    {
+        var session = new FakeRaceSession();
+        var controller = new PitWallCommandController(session);
+
+        CommandProcessingResult pit = controller.Process("pit 1 in 3 hard");
+
+        Assert.True(pit.Succeeded);
+        Assert.Equal("QUEUED · applies at tick 4", controller.Feedback);
+        Assert.Equal("BOX IN 3 · HARD", controller.PendingPitIndicator);
+        Assert.Equal(new PitCallCommand(1, 3, PitWallTyre.Hard), session.SubmittedCommand);
+
+        CommandProcessingResult speed = controller.Process("speed 4");
+
+        Assert.True(speed.Succeeded);
+        Assert.Equal(4, controller.SpeedMultiplier);
+        Assert.Equal(
+            new PitCallCommand(1, 3, PitWallTyre.Hard),
+            session.SubmittedCommand);
+
+        CommandProcessingResult cancel = controller.Process("pit cancel 1");
+
+        Assert.True(cancel.Succeeded);
+        Assert.Null(controller.PendingPitIndicator);
+        Assert.Equal(new CancelPitCallCommand(1), session.SubmittedCommand);
+    }
+
+    [Fact]
+    public void RejectedPitCallDoesNotReplaceCurrentPendingCall()
+    {
+        var session = new FakeRaceSession
+        {
+            NextSubmission = new RaceCommandSubmission(
+                RaceCommandSubmissionStatus.Queued,
+                AppliesAtTick: 4)
+        };
+        var controller = new PitWallCommandController(session);
+        controller.Process("pit 1 in 3 hard");
+
+        session.NextSubmission = new RaceCommandSubmission(
+            RaceCommandSubmissionStatus.Rejected,
+            Reason: "pit entry already passed");
+        CommandProcessingResult rejected = controller.Process("pit 2 now soft");
+
+        Assert.False(rejected.Succeeded);
+        Assert.Equal("REJECTED: pit entry already passed", controller.Feedback);
+        Assert.Equal("BOX IN 3 · HARD", controller.PendingPitIndicator);
+    }
+
+    private sealed class FakeRaceSession : IRaceSession
+    {
+        public PitWallCommand? SubmittedCommand { get; private set; }
+
+        public RaceCommandSubmission NextSubmission { get; set; } =
+            new(RaceCommandSubmissionStatus.Queued, AppliesAtTick: 4);
+
+        public bool IsFinished => false;
+
+        public RaceView GetView(Guid teamId)
+        {
+            _ = teamId;
+            return new RaceView(
+                0,
+                20,
+                TimeSpan.Zero,
+                RaceSessionPhase.Racing,
+                RaceFlagState.Green,
+                true);
+        }
+
+        public IReadOnlyList<RaceEvent> DrainEvents()
+        {
+            return Array.Empty<RaceEvent>();
+        }
+
+        public RaceCommandSubmission Submit(PitWallCommand command)
+        {
+            SubmittedCommand = command;
+            return NextSubmission;
+        }
+
+        public void Step()
+        {
+            throw new NotSupportedException();
+        }
+    }
+}

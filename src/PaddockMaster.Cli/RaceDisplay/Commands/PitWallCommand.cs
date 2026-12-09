@@ -1,0 +1,68 @@
+namespace PaddockMaster.Cli.RaceDisplay.Commands;
+
+public abstract record PitWallCommand;
+
+public sealed record PitCallCommand(
+    int? CarNumber,
+    int LapsFromNow,
+    PitWallTyre? Tyre) : PitWallCommand;
+
+public sealed record CancelPitCallCommand(int? CarNumber) : PitWallCommand;
+
+public sealed record SetPaceCommand(int? CarNumber, PitWallPaceMode Mode) : PitWallCommand;
+
+public sealed record SetBatteryCommand(
+    int? CarNumber,
+    BatteryDeploymentMode Mode) : PitWallCommand;
+
+public sealed record SetFuelMixCommand(int? CarNumber, FuelMixMode Mode) : PitWallCommand;
+
+public sealed record BattleCommand(int? CarNumber, bool Attack) : PitWallCommand;
+
+public sealed record SetTeamOrdersCommand(TeamOrder Order) : PitWallCommand;
+
+public sealed record ReplyToRadioCommand(int CarNumber, int OptionNumber) : PitWallCommand;
+
+public sealed record SetRaceSpeedCommand(int Multiplier) : PitWallCommand;
+
+public sealed record SkipToEndCommand : PitWallCommand;
+
+public enum PitWallTyre
+{
+    Soft,
+    Medium,
+    Hard,
+    Intermediate,
+    Wet
+}
+
+public enum PitWallPaceMode
+{
+    Push,
+    Standard,
+    Conserve,
+    TyreSave,
+    FuelSave
+}
+
+public enum BatteryDeploymentMode
+{
+    Harvest,
+    Balanced,
+    Attack,
+    Defend
+}
+
+public enum FuelMixMode
+{
+    Lean,
+    Standard,
+    Rich
+}
+
+public enum TeamOrder
+{
+    Swap,
+    Hold,
+    LetThrough
+}

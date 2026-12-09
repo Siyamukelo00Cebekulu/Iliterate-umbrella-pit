@@ -1,0 +1,454 @@
+using System.Globalization;
+using PaddockMaster.Cli.RaceDisplay.Layouts;
+using Spectre.Console;
+using Spectre.Console.Rendering;
+
+namespace PaddockMaster.Cli.RaceDisplay;
+
+public sealed class PitWallScreenRenderer
+{
+    private const string Placeholder = "Panel will populate as race data becomes available.";
+    private readonly Theme _theme;
+
+    public PitWallScreenRenderer(Theme theme)
+    {
+        _theme = theme;
+    }
+
+    public IRenderable Build(
+        RaceView view,
+        int width,
+        int height,
+        int speedMultiplier = 1)
+    {
+        PitWallLayoutMode mode = PitWallLayoutSelector.Select(width, height);
+        if (mode == PitWallLayoutMode.TooSmall)
+        {
+            return new Panel(new Markup(
+                    _theme.Header("Terminal too small") + Environment.NewLine +
+                    _theme.Muted("Resize to at least 110 columns by 32 rows to view the pit wall.")))
+                .Border(_theme.Border);
+        }
+
+        Layout root = mode == PitWallLayoutMode.Wide
+            ? BuildWideLayout()
+            : BuildStandardLayout();
+        root["Header"].Update(BuildHeader(view, speedMultiplier));
+        UpdatePanels(root, view, mode);
+        root["CommandLine"].Update(BuildCommandLine(view));
+        return root;
+    }
+
+    private Layout BuildWideLayout()
+    {
+        var root = new Layout("Root").SplitRows(
+            new Layout("Header").Size(4),
+            new Layout("Main"),
+            new Layout("Footer").Size(8),
+            new Layout("CommandLine").Size(3));
+        root["Main"].SplitColumns(
+            new Layout("Timing").Ratio(3),
+            new Layout("Right").Ratio(2));
+        root["Right"].SplitRows(
+            new Layout("Car"),
+            new Layout("Strategy"),
+            new Layout("Battle"),
+            new Layout("Weather"));
+        root["Footer"].SplitColumns(
+            new Layout("Telemetry"),
+            new Layout("Commentary"),
+            new Layout("Radio"));
+        return root;
+    }
+
+    private Layout BuildStandardLayout()
+    {
+        var root = new Layout("Root").SplitRows(
+            new Layout("Header").Size(4),
+            new Layout("Main"),
+            new Layout("Footer").Size(8),
+            new Layout("CommandLine").Size(3));
+        root["Main"].SplitRows(
+            new Layout("Timing").Ratio(2),
+            new Layout("Details").Ratio(1));
+        root["Details"].SplitRows(
+            new Layout("Car"),
+            new Layout("Strategy"),
+            new Layout("Weather"));
+        root["Footer"].SplitColumns(
+            new Layout("Telemetry"),
+            new Layout("CommentaryRadio"));
+        root["CommentaryRadio"].SplitRows(
+            new Layout("Commentary"),
+            new Layout("Radio"));
+        return root;
+    }
+
+    private Panel BuildHeader(RaceView view, int speedMultiplier)
+    {
+        string time = view.RaceTime.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
+        string progress = BuildProgressBar(view.CurrentLap, view.TotalLaps);
+        string status = string.Join(
+            "  ",
+            _theme.Header($"LAP {view.CurrentLap}/{view.TotalLaps} {progress}"),
+            _theme.Header(time),
+            _theme.Flag(view.Flag),
+            _theme.Header(view.Phase.ToString().ToUpperInvariant()),
+            _theme.Header($"PIT LANE {(view.PitLaneOpen ? "OPEN" : "CLOSED")}"),
+            _theme.Header($"SPEED {speedMultiplier}x"));
+
+        return new Panel(new Markup(status))
+            .Header(_theme.Header("PADDOCK MASTER - PIT WALL"))
+            .Border(BoxBorder.Double);
+    }
+
+    private void UpdatePanels(Layout root, RaceView view, PitWallLayoutMode mode)
+    {
+        root["Timing"].Update(BuildTimingPanel(
+            view.TimingRows ?? Array.Empty<RaceTimingRow>(),
+            mode));
+        root["Car"].Update(BuildCarPanel(view.OwnCars));
+        root["Strategy"].Update(BuildStrategyPanel(view.Strategy));
+        root["Weather"].Update(BuildPanel("WEATHER", Placeholder));
+        root["Telemetry"].Update(BuildPanel("TELEMETRY", Placeholder));
+        root["Commentary"].Update(BuildPanel("COMMENTARY", Placeholder));
+        root["Radio"].Update(BuildPanel("RADIO", Placeholder));
+
+        if (mode == PitWallLayoutMode.Wide)
+        {
+            root["Battle"].Update(BuildBattlePanel(view.Battles));
+        }
+    }
+
+    private Panel BuildTimingPanel(
+        IReadOnlyList<RaceTimingRow> rows,
+        PitWallLayoutMode mode)
+    {
+        if (rows.Count == 0)
+        {
+            return BuildPanel("TIMING", Placeholder);
+        }
+
+        var table = new Table()
+            .Border(TableBorder.None);
+        if (mode == PitWallLayoutMode.Wide)
+        {
+            table.AddColumn(new TableColumn("P").RightAligned());
+            table.AddColumn(new TableColumn("#").RightAligned());
+            table.AddColumn("DRV");
+            table.AddColumn("TM");
+            table.AddColumn(new TableColumn("GAP").RightAligned());
+            table.AddColumn(new TableColumn("INT").RightAligned());
+            table.AddColumn(new TableColumn("L").RightAligned());
+            table.AddColumn(new TableColumn("B").RightAligned());
+            table.AddColumn("1");
+            table.AddColumn("2");
+            table.AddColumn("3");
+            table.AddColumn("T");
+            table.AddColumn(new TableColumn("A").RightAligned());
+            table.AddColumn(new TableColumn("ST").RightAligned());
+            table.AddColumn("IN");
+            table.AddColumn(new TableColumn("Δ").RightAligned());
+            table.AddColumn(new TableColumn("BAT").RightAligned());
+            table.AddColumn("PC");
+        }
+        else
+        {
+            table.AddColumn(new TableColumn("P").RightAligned());
+            table.AddColumn("DRIVER");
+            table.AddColumn("TEAM");
+            table.AddColumn(new TableColumn("GAP").RightAligned());
+            table.AddColumn(new TableColumn("LAST").RightAligned());
+            table.AddColumn(new TableColumn("BEST").RightAligned());
+            table.AddColumn("T");
+            table.AddColumn(new TableColumn("AGE").RightAligned());
+            table.AddColumn(new TableColumn("ST").RightAligned());
+        }
+
+        foreach (RaceTimingRow row in rows)
+        {
+            string position = row.IsPlayerCar
+                ? $"{_theme.OwnCarMarker}{row.Position}"
+                : row.Position.ToString(CultureInfo.InvariantCulture);
+            string driver = Markup.Escape(row.DriverCode ?? "--");
+            string team = Markup.Escape(row.TeamCode ?? "--");
+            string tyre = Markup.Escape(row.Tyre ?? "--");
+            string age = FormatNumber(row.TyreAge);
+            string stops = FormatNumber(row.PitStops);
+            string pitStatus = FormatPitStatus(row.PitStatus);
+            string paceMode = FormatPaceMode(row.PaceMode);
+
+            if (mode == PitWallLayoutMode.Wide)
+            {
+                table.AddRow(
+                    Markup.Escape(position),
+                    FormatNumber(row.CarNumber),
+                    driver,
+                    team,
+                    FormatValue(row.GapToLeader),
+                    FormatValue(row.IntervalToAhead),
+                    FormatValue(row.LastLap),
+                    FormatValue(row.BestLap),
+                    _theme.Sector(row.Sector1),
+                    _theme.Sector(row.Sector2),
+                    _theme.Sector(row.Sector3),
+                    tyre,
+                    age,
+                    stops,
+                    pitStatus,
+                    FormatSigned(row.PositionDelta),
+                    FormatPercent(row.BatteryPercent),
+                    paceMode);
+            }
+            else
+            {
+                table.AddRow(
+                    Markup.Escape(position),
+                    Markup.Escape(row.DriverName),
+                    Markup.Escape(row.TeamName),
+                    FormatValue(row.GapToLeader),
+                    FormatValue(row.LastLap),
+                    FormatValue(row.BestLap),
+                    tyre,
+                    age,
+                    stops);
+            }
+        }
+
+        return new Panel(table)
+            .Header(_theme.Section("TIMING"))
+            .Border(_theme.Border);
+    }
+
+    private static string BuildProgressBar(int currentLap, int totalLaps)
+    {
+        if (totalLaps <= 0)
+        {
+            return string.Empty;
+        }
+
+        int filled = (int)Math.Round(
+            Math.Clamp(currentLap / (double)totalLaps, 0, 1) * 10,
+            MidpointRounding.AwayFromZero);
+        return $"[{new string('#', filled)}{new string('-', 10 - filled)}]";
+    }
+
+    private static string FormatValue(string? value)
+    {
+        return Markup.Escape(string.IsNullOrWhiteSpace(value) ? "--" : value);
+    }
+
+    private static string FormatNumber(int? value)
+    {
+        return value?.ToString(CultureInfo.InvariantCulture) ?? "--";
+    }
+
+    private static string FormatNumberWithSuffix(int? value, string suffix)
+    {
+        return value is null
+            ? "--"
+            : $"{value.Value.ToString(CultureInfo.InvariantCulture)}{suffix}";
+    }
+
+    private static string FormatPercent(int? value)
+    {
+        return value is null
+            ? "--"
+            : $"{value.Value.ToString(CultureInfo.InvariantCulture)}%";
+    }
+
+    private static string FormatSigned(int? value)
+    {
+        return value is null
+            ? "--"
+            : value.Value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+    }
+
+    private static string FormatPitStatus(string? value)
+    {
+        return value switch
+        {
+            "OnTrack" => "TRACK",
+            "PitIn" => "PIT IN",
+            "InPit" => "IN PIT",
+            "PitOut" => "PIT OUT",
+            _ => FormatValue(value)
+        };
+    }
+
+    private static string FormatPaceMode(string? value)
+    {
+        return value switch
+        {
+            "Neutral" => "STD",
+            "Conserve" => "SAVE",
+            "Push" => "PUSH",
+            _ => FormatValue(value)
+        };
+    }
+
+    private Panel BuildCarPanel(IReadOnlyList<OwnCarView>? cars)
+    {
+        if (cars is null || cars.Count == 0)
+        {
+            return BuildPanel("CAR", Placeholder);
+        }
+
+        var lines = new List<string>();
+        foreach (OwnCarView car in cars)
+        {
+            lines.Add(_theme.Section(Markup.Escape(car.DriverName)));
+            lines.Add(
+                $"TYRE {_theme.Tyre(car.TyreCompound)} {FormatNumberWithSuffix(car.TyreAgeLaps, "L")}  " +
+                $"WEAR {FormatCorners(car.TyreWearPercent, "%")}  " +
+                $"TEMP {FormatCorners(car.TyreTemperatureCelsius, "°C")}");
+            lines.Add(
+                $"FUEL {FormatDouble(car.FuelMassKg, " kg")} / " +
+                $"{FormatDouble(car.FuelLapsRemaining, " laps")}  " +
+                $"BURN {FormatDouble(car.FuelBurnKgPerLap, " kg/lap")}  " +
+                $"MIX {FormatValue(car.FuelMix)}");
+            lines.Add(
+                $"BATTERY {FormatBatteryCharge(car.BatteryChargePercent)} " +
+                $"{FormatValue(car.BatteryDeploymentMode)}  " +
+                $"CLIFF {_theme.Estimate(car.TyreCliffWindow)}  " +
+                $"FUEL MARGIN {_theme.Estimate(car.FuelMarginToFinish)}");
+            lines.Add(
+                $"PACE {FormatPaceMode(car.PaceMode)}  " +
+                $"ENG {FormatPercent(car.EngineHealthPercent)}  " +
+                $"BRK {FormatPercent(car.BrakeHealthPercent)}  " +
+                $"GBX {FormatPercent(car.GearboxHealthPercent)}  " +
+                $"DAMAGE {FormatDouble(car.DamagePercent, "%")}");
+            lines.Add(
+                $"TEMP ENG {FormatDouble(car.EngineTemperatureCelsius, "°C")}  " +
+                $"BRK {FormatDouble(car.BrakeTemperatureCelsius, "°C")}  " +
+                $"GBX {FormatDouble(car.GearboxTemperatureCelsius, "°C")}");
+            lines.Add(
+                $"STINT {FormatValue(car.CurrentStintPlan)}  " +
+                $"ORDERS {FormatValue(car.ObedienceHint)}  " +
+                $"MOOD {FormatValue(car.MoodHint)}");
+        }
+
+        return BuildMarkupPanel("CAR", string.Join(Environment.NewLine, lines));
+    }
+
+    private Panel BuildStrategyPanel(RaceStrategyView? strategy)
+    {
+        if (strategy is null)
+        {
+            return BuildPanel("STRATEGY", Placeholder);
+        }
+
+        var lines = new List<string>
+        {
+            $"WINDOW {_theme.Estimate(strategy.PitWindow)}  " +
+            $"NEXT {_theme.Tyre(strategy.NextTyre)}  STOPS {FormatNumber(strategy.PlannedStops)}",
+            $"BOX NOW {_theme.Estimate(strategy.RejoinPosition)}  " +
+            $"TRAFFIC {FormatValue(strategy.TrafficLevel)}  " +
+            $"TIME LOST {_theme.Estimate(strategy.TimeLostIfPittingNow)}"
+        };
+
+        if (strategy.RivalProjections is { Count: > 0 })
+        {
+            lines.AddRange(strategy.RivalProjections.Select(projection =>
+                $"{Markup.Escape(projection.DriverName)}  " +
+                $"UNDERCUT {_theme.Estimate(projection.Undercut)}  " +
+                $"OVERCUT {_theme.Estimate(projection.Overcut)}"));
+        }
+        else
+        {
+            lines.Add("UNDERCUT --  OVERCUT --");
+        }
+
+        return BuildMarkupPanel("STRATEGY", string.Join(Environment.NewLine, lines));
+    }
+
+    private Panel BuildBattlePanel(IReadOnlyList<BattleTargetView>? battles)
+    {
+        if (battles is null || battles.Count == 0)
+        {
+            return BuildPanel("BATTLE", Placeholder);
+        }
+
+        string[] lines = battles.Select(battle =>
+        {
+            string relation = battle.Relation == BattleTargetRelation.Ahead
+                ? "AHEAD"
+                : "BEHIND";
+            return $"{relation} {Markup.Escape(battle.DriverName)}  " +
+                $"INT {FormatDoubleStringWithUnit(battle.IntervalSeconds, "s")}  " +
+                $"CLOSING {FormatDoubleStringWithUnit(battle.ClosingRateSecondsPerLap, "s/lap")}  " +
+                $"CATCH {_theme.Estimate(battle.LapsToCatch)}  " +
+                $"CHANCE {_theme.Estimate(battle.Probability)}";
+        }).ToArray();
+
+        return BuildMarkupPanel("BATTLE", string.Join(Environment.NewLine, lines));
+    }
+
+    private string FormatCorners(CornerValues? values, string suffix)
+    {
+        if (values is null)
+        {
+            return $"FL -- FR -- RL -- RR --";
+        }
+
+        return $"FL {FormatDouble(values.FrontLeft, suffix)} " +
+            $"FR {FormatDouble(values.FrontRight, suffix)} " +
+            $"RL {FormatDouble(values.RearLeft, suffix)} " +
+            $"RR {FormatDouble(values.RearRight, suffix)}";
+    }
+
+    private string FormatBatteryCharge(int? charge)
+    {
+        if (charge is not (>= 0 and <= 100))
+        {
+            return "--";
+        }
+
+        int filled = (int)Math.Round(charge.Value / 10d, MidpointRounding.AwayFromZero);
+        string bar = _theme.Ascii
+            ? $"{new string('#', filled)}{new string('-', 10 - filled)}"
+            : $"{new string('█', filled)}{new string('░', 10 - filled)}";
+        return $"{bar} {charge.Value.ToString(CultureInfo.InvariantCulture)}%";
+    }
+
+    private static string FormatDouble(double? value, string suffix)
+    {
+        return value is null
+            ? "--"
+            : $"{value.Value.ToString("0.0", CultureInfo.InvariantCulture)}{suffix}";
+    }
+
+    private static string FormatDoubleStringWithUnit(string? value, string suffix)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? "--"
+            : $"{Markup.Escape(value)}{suffix}";
+    }
+
+    private Panel BuildPanel(string title, string body)
+    {
+        return new Panel(new Markup(_theme.Muted(body)))
+            .Header(_theme.Section(title))
+            .Border(_theme.Border);
+    }
+
+    private Panel BuildMarkupPanel(string title, string body)
+    {
+        return new Panel(new Markup(body))
+            .Header(_theme.Section(title))
+            .Border(_theme.Border);
+    }
+
+    private Panel BuildCommandLine(RaceView view)
+    {
+        string status = string.IsNullOrWhiteSpace(view.CommandStatus)
+            ? "Enter command"
+            : view.CommandStatus;
+        string pendingPit = string.IsNullOrWhiteSpace(view.PendingPitCall)
+            ? string.Empty
+            : $"  {_theme.Header(Markup.Escape(view.PendingPitCall))}";
+        string body = $"{_theme.Header(">")} {Markup.Escape(status)}{pendingPit}";
+        return new Panel(new Markup(body))
+            .Border(_theme.Border);
+    }
+}
