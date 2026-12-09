@@ -29,7 +29,14 @@ public sealed record SignDriverCommand(
 
 public sealed record ReleaseDriverCommand(Guid DriverId) : GameCommand;
 
-public sealed record ApplyRecurringCostsCommand : GameCommand;
+public sealed record ApplyRecurringCostsCommand(string? PeriodKey = null) : GameCommand;
+
+internal sealed record ApplyDriverPayrollCommand(
+    Guid EventId,
+    string EventName) : GameCommand;
+
+internal sealed record EvaluateAiSponsorObjectivesCommand(
+    IReadOnlyList<ChampionshipStanding> ConstructorStandings) : GameCommand;
 
 public sealed record ProcessSponsorPaymentsCommand : GameCommand;
 

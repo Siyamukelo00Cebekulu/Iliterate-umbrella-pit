@@ -1,0 +1,359 @@
+using System.Text.Json;
+using PaddockMaster.Core;
+
+namespace PaddockMaster.Tests;
+
+public sealed class AiTeamTests
+{
+    [Fact]
+    public void TeamCreationCreatesPersistentAiRostersWithEquivalentOpeningFinances()
+    {
+        GameSession session = CreateSession(2026);
+        Team[] aiTeams = session.State.AiTeams!.ToArray();
+
+        Assert.Equal(11, aiTeams.Length);
+        Assert.All(aiTeams, team =>
+        {
+            Assert.Equal(10_000_000, team.Budget);
+            Assert.Equal(team.Budget, team.Finances!.Balance);
+            Assert.Equal(2, team.Drivers.Count);
+            Assert.Equal(2, team.DriverContracts!.Count);
+            Assert.All(team.DriverContracts, contract =>
+                Assert.Equal(SeasonEngine.EventCount, contract.RacesRemaining));
+        });
+        Assert.Equal(11, session.Events.OfType<AiTeamCreatedEvent>().Count());
+    }
+
+    [Fact]
+    public void PlayerNameFromContentPoolDoesNotDuplicateALeagueTeam()
+    {
+        GameSession session = GameSession.Create(2026, CreateNamePools());
+
+        Assert.True(session.Execute(new CreateTeamCommand("Team 1")).Succeeded);
+
+        Assert.Equal(
+            session.State.League!.Teams.Count,
+            session.State.League.Teams
+                .Select(team => team.Name)
+                .Distinct(StringComparer.Ordinal)
+                .Count());
+        Assert.Equal(11, session.State.AiTeams!.Count);
+    }
+
+    [Fact]
+    public void AiManagementUsesValidatedCommandsAndRepeatsDeterministically()
+    {
+        GameSession first = CreateSeasonSession(2026);
+        GameSession second = CreateSeasonSession(2026);
+        AiCommandRecord[] firstHistory = first.State.AiCommandHistory!.ToArray();
+
+        Assert.NotEmpty(firstHistory);
+        Assert.Equal(firstHistory, second.State.AiCommandHistory);
+        Assert.All(firstHistory, record => Assert.True(record.Succeeded, record.Error));
+        Assert.Contains(firstHistory, record => record.CommandType == nameof(AllocateRdCommand));
+        Assert.Contains(firstHistory, record => record.CommandType == nameof(StartDevelopmentCommand));
+        Assert.Contains(
+            first.Events.OfType<RdAllocatedEvent>(),
+            gameEvent => first.State.AiTeams!.Any(team => team.Id == gameEvent.TeamId));
+        Assert.Contains(
+            first.Events.OfType<AiCommandExecutedEvent>(),
+            gameEvent => gameEvent.Succeeded);
+    }
+
+    [Fact]
+    public void AiTeamsUseTheirNamedDriversAndRotateThroughTheTwentyCarGrid()
+    {
+        GameSession session = CreateSeasonSession(2026);
+        Team playerTeam = session.State.PlayerTeam!;
+        League league = session.State.League!;
+        Team[] aiTeams = session.State.AiTeams!.ToArray();
+
+        IReadOnlyList<RaceEntry> firstGrid = SeasonEngine.BuildGrid(
+            playerTeam,
+            league,
+            new SeededRandom(17),
+            aiTeams: aiTeams,
+            eventIndex: 0);
+        IReadOnlyList<RaceEntry> secondGrid = SeasonEngine.BuildGrid(
+            playerTeam,
+            league,
+            new SeededRandom(17),
+            aiTeams: aiTeams,
+            eventIndex: 1);
+
+        Assert.Equal(20, firstGrid.Count);
+        Assert.Equal(20, secondGrid.Count);
+        Assert.DoesNotContain(firstGrid, entry => entry.TeamName.StartsWith("Reserve Team"));
+        Assert.Equal(9, firstGrid.Skip(2).Select(entry => entry.TeamName).Distinct().Count());
+        Assert.NotEqual(
+            string.Join(
+                "|",
+                firstGrid.Skip(2).Select(entry => entry.TeamName)
+                    .Distinct().OrderBy(name => name)),
+            string.Join(
+                "|",
+                secondGrid.Skip(2).Select(entry => entry.TeamName)
+                    .Distinct().OrderBy(name => name)));
+        foreach (RaceEntry entry in firstGrid.Skip(2))
+        {
+            Team team = aiTeams.Single(candidate => candidate.Name == entry.TeamName);
+            Assert.Contains(team.Drivers, driver => driver.Name == entry.DriverName);
+        }
+
+        Assert.Contains(
+            session.State.Season!.DriverStandings,
+            standing => aiTeams.SelectMany(team => team.Drivers)
+                .Any(driver => driver.Name == standing.Name));
+    }
+
+    [Fact]
+    public void LowBudgetAiDoesNotMakeUnaffordableCommitmentsOrInvestments()
+    {
+        GameSession session = CreateSession(2026);
+        Team aiTeam = session.State.AiTeams!.First();
+        Team lowBudgetTeam = aiTeam with
+        {
+            Budget = 1_000_000,
+            Finances = aiTeam.Finances! with { Balance = 1_000_000 }
+        };
+
+        IReadOnlyList<GameCommand> commands = AiDecisionEngine.Decide(
+            lowBudgetTeam,
+            session.State.AvailableDrivers!,
+            SeasonEngine.EventCount);
+
+        Assert.Empty(commands);
+    }
+
+    [Fact]
+    public void AiTeamFillsAnOpenSeatThroughTheSharedDriverMarketCommand()
+    {
+        GameSession session = CreateSession(2026);
+        Team[] aiTeams = session.State.AiTeams!.ToArray();
+        Team targetTeam = aiTeams[0];
+        Driver retainedDriver = targetTeam.Drivers[0];
+        Team openSeatTeam = targetTeam with
+        {
+            Drivers = new[] { retainedDriver },
+            DriverContracts = targetTeam.DriverContracts!
+                .Where(contract => contract.DriverId == retainedDriver.Id)
+                .ToArray()
+        };
+        GameState state = session.State with
+        {
+            AiTeams = new[] { openSeatTeam }
+                .Concat(aiTeams.Skip(1))
+                .ToArray()
+        };
+        string path = Path.Combine(
+            Path.GetTempPath(),
+            $"paddock-ai-market-{Guid.NewGuid():N}.json");
+
+        try
+        {
+            GameStore.Save(path, state);
+            GameSession restored = GameStore.Restore(path, CreateNamePools());
+
+            Assert.True(restored.Execute(new StartSeasonCommand(12, 20)).Succeeded);
+
+            Assert.Contains(
+                restored.State.AiCommandHistory!,
+                record => record.TeamId == targetTeam.Id &&
+                    record.CommandType == nameof(SignDriverCommand) &&
+                    record.Succeeded);
+            Assert.Equal(2, restored.State.AiTeams!
+                .Single(team => team.Id == targetTeam.Id)
+                .Drivers.Count);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void AiReplacesAWeakDriverThroughNormalReleaseAndSignCommands()
+    {
+        GameSession session = CreateSession(2026);
+        Team[] aiTeams = session.State.AiTeams!.ToArray();
+        Team targetTeam = aiTeams[0];
+        Driver weakDriver = targetTeam.Drivers[0] with
+        {
+            Pace = 40,
+            Potential = new PotentialRange(40, 52)
+        };
+        Driver retainedDriver = targetTeam.Drivers[1] with
+        {
+            Pace = 70,
+            Potential = new PotentialRange(66, 82)
+        };
+        Driver replacement = new(
+            new Guid("00000000-0000-0000-0000-000000000001"),
+            "Market Leader",
+            95,
+            new PotentialRange(90, 95));
+        Driver[] drivers = { weakDriver, retainedDriver };
+        DriverContract[] contracts = drivers
+            .Select(driver => new DriverContract(
+                driver.Id,
+                DriverContractRules.SuggestedSalaryPerRace(driver.Pace),
+                SeasonEngine.EventCount))
+            .ToArray();
+        Team updatedTarget = targetTeam with
+        {
+            Drivers = drivers,
+            DriverContracts = contracts
+        };
+        GameState state = session.State with
+        {
+            AiTeams = new[] { updatedTarget }
+                .Concat(aiTeams.Skip(1))
+                .ToArray(),
+            AvailableDrivers = session.State.AvailableDrivers!
+                .Append(replacement)
+                .ToArray()
+        };
+        string path = Path.Combine(
+            Path.GetTempPath(),
+            $"paddock-ai-recruit-{Guid.NewGuid():N}.json");
+
+        try
+        {
+            GameStore.Save(path, state);
+            GameSession restored = GameStore.Restore(path, CreateNamePools());
+
+            Assert.True(restored.Execute(new StartSeasonCommand(12, 20)).Succeeded);
+
+            AiCommandRecord[] recruitingActions = restored.State.AiCommandHistory!
+                .Where(record => record.TeamId == targetTeam.Id &&
+                    (record.CommandType == nameof(ReleaseDriverCommand) ||
+                     record.CommandType == nameof(SignDriverCommand)))
+                .ToArray();
+            Assert.Collection(
+                recruitingActions,
+                release =>
+                {
+                    Assert.Equal(nameof(ReleaseDriverCommand), release.CommandType);
+                    Assert.True(release.Succeeded, release.Error);
+                },
+                sign =>
+                {
+                    Assert.Equal(nameof(SignDriverCommand), sign.CommandType);
+                    Assert.True(sign.Succeeded, sign.Error);
+                });
+            Assert.Contains(
+                restored.State.AiTeams!.Single(team => team.Id == targetTeam.Id).Drivers,
+                driver => driver.Id == replacement.Id);
+            Assert.Contains(
+                restored.State.AvailableDrivers!,
+                driver => driver.Id == weakDriver.Id);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void SavingAndLoadingPreservesAiTeamsAndCommandHistory()
+    {
+        GameSession session = CreateSeasonSession(2026);
+        string path = Path.Combine(
+            Path.GetTempPath(),
+            $"paddock-ai-{Guid.NewGuid():N}.json");
+
+        try
+        {
+            GameStore.Save(path, session.State);
+            GameSession restored = GameStore.Restore(path, CreateNamePools());
+
+            Assert.Equal(
+                JsonSerializer.Serialize(session.State.AiTeams),
+                JsonSerializer.Serialize(restored.State.AiTeams));
+            Assert.Equal(
+                session.State.AiCommandHistory,
+                restored.State.AiCommandHistory);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void FullSeasonRunsWithAiTeamsAndSuccessfulValidatedDecisions()
+    {
+        GameSession session = CreateSeasonSession(2026);
+        GameSession replay = CreateSeasonSession(2026);
+
+        for (int eventIndex = 0; eventIndex < SeasonEngine.EventCount; eventIndex++)
+        {
+            Assert.Equal(
+                session.Execute(new CompleteCurrentSeasonRaceCommand()).Succeeded,
+                replay.Execute(new CompleteCurrentSeasonRaceCommand()).Succeeded);
+            if (eventIndex < SeasonEngine.EventCount - 1)
+            {
+                Assert.Equal(
+                    session.Execute(new AdvanceToNextSeasonEventCommand()).Succeeded,
+                    replay.Execute(new AdvanceToNextSeasonEventCommand()).Succeeded);
+            }
+        }
+
+        Assert.All(
+            session.State.AiCommandHistory!,
+            record => Assert.True(record.Succeeded, record.Error));
+        Assert.Contains(
+            session.State.Season!.DriverStandings,
+            standing => standing.Points > 0 &&
+                session.State.AiTeams!.Any(team => team.Name == standing.TeamName));
+        Assert.Contains(
+            session.State.Season.ConstructorStandings,
+            standing => standing.Points > 0 &&
+                session.State.AiTeams!.Any(team => team.Name == standing.TeamName));
+        Assert.Contains(
+            session.Events.OfType<SponsorPaidEvent>(),
+            gameEvent => session.State.AiTeams!.Any(team => team.Id == gameEvent.TeamId));
+        Assert.Contains(
+            session.State.AiTeams!,
+            team => (team.ComponentUpgrades?.Count ?? 0) > 0);
+        Assert.Contains(
+            session.State.AiTeams!.SelectMany(team =>
+                new CarRatingResolver().Resolve(team).Power.Modifiers
+                    .Concat(new CarRatingResolver().Resolve(team).Aero.Modifiers)
+                    .Concat(new CarRatingResolver().Resolve(team).Reliability.Modifiers)),
+            modifier => modifier.Source.StartsWith("R&D:", StringComparison.Ordinal));
+        Assert.Equal(
+            session.State.AiCommandHistory,
+            replay.State.AiCommandHistory);
+        Assert.Equal(
+            JsonSerializer.Serialize(session.State.AiTeams),
+            JsonSerializer.Serialize(replay.State.AiTeams));
+        Assert.Equal(
+            JsonSerializer.Serialize(session.State.Season),
+            JsonSerializer.Serialize(replay.State.Season));
+    }
+
+    private static GameSession CreateSession(int seed)
+    {
+        GameSession session = GameSession.Create(seed, CreateNamePools());
+        Assert.True(session.Execute(new CreateTeamCommand("Northstar")).Succeeded);
+        Assert.True(session.Execute(
+            new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
+        return session;
+    }
+
+    private static GameSession CreateSeasonSession(int seed)
+    {
+        GameSession session = CreateSession(seed);
+        Assert.True(session.Execute(new StartSeasonCommand(12, 20)).Succeeded);
+        return session;
+    }
+
+    private static NamePools CreateNamePools()
+    {
+        return new NamePools(
+            Enumerable.Range(1, 12).Select(index => $"Team {index}").ToArray(),
+            Enumerable.Range(1, 20).Select(index => $"Driver {index}").ToArray(),
+            Enumerable.Range(1, 4).Select(index => $"Staff {index}").ToArray());
+    }
+}

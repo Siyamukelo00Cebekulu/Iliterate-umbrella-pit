@@ -177,11 +177,14 @@ public sealed class GameSession
             GetMaximumContractRaces());
     }
 
-    private GameSession(GameState state, NamePools namePools)
+    private GameSession(
+        GameState state,
+        NamePools namePools,
+        SeededRandom? random = null)
     {
         State = state;
         _namePools = namePools;
-        _random = new SeededRandom(state.RandomState);
+        _random = random ?? new SeededRandom(state.RandomState);
     }
 
     public static GameSession Create(int seed, NamePools namePools)
@@ -209,6 +212,9 @@ public sealed class GameSession
             AdvancePhaseCommand advancePhase => ExecuteAdvancePhase(advancePhase),
             AllocateRdCommand allocateRd => ExecuteAllocateRd(allocateRd),
             ApplyRecurringCostsCommand recurring => ExecuteRecurringCosts(recurring),
+            ApplyDriverPayrollCommand payroll => ExecuteApplyDriverPayroll(payroll),
+            EvaluateAiSponsorObjectivesCommand sponsorObjectives =>
+                ExecuteEvaluateAiSponsorObjectives(sponsorObjectives),
             ProcessSponsorPaymentsCommand sponsors => ExecuteSponsorPayments(sponsors),
             UpgradeFacilityCommand upgradeFacility => ExecuteUpgradeFacility(upgradeFacility),
             StartDevelopmentCommand startDevelopment => ExecuteStartDevelopment(startDevelopment),
@@ -359,12 +365,18 @@ public sealed class GameSession
             },
             DriverContracts: driverContracts);
 
+        Team[] aiTeams = generated.League.Teams
+            .Where(leagueTeam => leagueTeam.Name != team.Name)
+            .Select(CreateAiTeam)
+            .ToArray();
         State = State with
         {
             RandomState = _random.State,
             PlayerTeam = team,
             League = generated.League,
-            AvailableDrivers = availableDrivers
+            AvailableDrivers = availableDrivers,
+            AiTeams = aiTeams,
+            AiCommandHistory = Array.Empty<AiCommandRecord>()
         };
 
         var createdEvent = new TeamCreatedEvent(
@@ -372,7 +384,121 @@ public sealed class GameSession
             team.Id,
             team.Name);
         _events.Add(createdEvent);
-        return new CommandResult(true, null, new[] { createdEvent });
+        var creationEvents = new List<GameEvent> { createdEvent };
+        foreach (Team aiTeam in aiTeams)
+        {
+            var aiCreatedEvent = new AiTeamCreatedEvent(
+                DateTimeOffset.UtcNow,
+                aiTeam.Id,
+                aiTeam.Name);
+            _events.Add(aiCreatedEvent);
+            creationEvents.Add(aiCreatedEvent);
+        }
+
+        return new CommandResult(true, null, creationEvents);
+    }
+
+    private Team CreateAiTeam(LeagueTeam leagueTeam)
+    {
+        const int initialBudget = 10_000_000;
+        var drivers = Enumerable.Range(1, 2)
+            .Select(index =>
+            {
+                int pace = Math.Clamp(
+                    leagueTeam.Strength + _random.NextInt(-7, 8),
+                    40,
+                    95);
+                return new Driver(
+                    _random.NextGuid(),
+                    $"{leagueTeam.Name} Driver {index}",
+                    pace,
+                    new PotentialRange(
+                        Math.Max(40, pace - 4),
+                        Math.Min(95, pace + 12)));
+            })
+            .ToArray();
+        var contracts = drivers
+            .Select(driver => new DriverContract(
+                driver.Id,
+                DriverContractRules.SuggestedSalaryPerRace(driver.Pace),
+                SeasonEngine.EventCount))
+            .ToArray();
+        int engineerRating = Math.Clamp(
+            leagueTeam.Strength + _random.NextInt(-10, 11),
+            30,
+            90);
+        int strategistRating = Math.Clamp(
+            leagueTeam.Strength + _random.NextInt(-10, 11),
+            30,
+            90);
+        var staff = new[]
+        {
+            new Staff(
+                _random.NextGuid(),
+                $"{leagueTeam.Name} Chief Engineer",
+                "Chief Engineer",
+                engineerRating,
+                engineerRating,
+                Math.Max(0, engineerRating - 10),
+                Math.Max(0, engineerRating - 5)),
+            new Staff(
+                _random.NextGuid(),
+                $"{leagueTeam.Name} Race Strategist",
+                "Race Strategist",
+                strategistRating,
+                Math.Max(0, strategistRating - 10),
+                strategistRating,
+                Math.Max(0, strategistRating - 5))
+        };
+        return new Team(
+            leagueTeam.Id,
+            leagueTeam.Name,
+            initialBudget,
+            drivers,
+            staff,
+            new Car(
+                leagueTeam.Strength,
+                leagueTeam.Strength,
+                leagueTeam.Strength),
+            new[]
+            {
+                new Facility("Factory", 1),
+                new Facility("Wind Tunnel", 1)
+            },
+            Finances: new FinancialState(
+                initialBudget,
+                new[]
+                {
+                    new FinancialTransaction(
+                        _random.NextGuid(),
+                        TransactionKind.Income,
+                        initialBudget,
+                        "Starting budget",
+                        "Initial team funding")
+                }),
+            Sponsors: new[]
+            {
+                new SponsorAgreement(
+                    _random.NextGuid(),
+                    $"{leagueTeam.Name} Sponsor",
+                    750_000,
+                    "Finish in the top 8",
+                    8,
+                    false,
+                    false)
+            },
+            Objectives: new[]
+            {
+                new MeasurableObjective(
+                    _random.NextGuid(),
+                    "Championship objective",
+                    ObjectiveType.ConstructorsPosition,
+                    8,
+                    12,
+                    false,
+                    false)
+            },
+            DriverContracts: contracts);
     }
 
     private CommandResult ExecuteAdvancePhase(AdvancePhaseCommand command)
@@ -489,19 +615,12 @@ public sealed class GameSession
 
     private CommandResult ExecuteRecurringCosts(ApplyRecurringCostsCommand command)
     {
-        return ExecuteRecurringCosts(command, $"General recurring costs");
-    }
-
-    private CommandResult ExecuteRecurringCosts(
-        ApplyRecurringCostsCommand command,
-        string periodKey)
-    {
-        _ = command;
         if (State.PlayerTeam is null)
         {
             return new CommandResult(false, "Create a team before applying costs.", Array.Empty<GameEvent>());
         }
 
+        string periodKey = command.PeriodKey ?? "General recurring costs";
         FinancialState finances = State.PlayerTeam.Finances ??
             new FinancialState(State.PlayerTeam.Budget, Array.Empty<FinancialTransaction>());
 
@@ -630,6 +749,60 @@ public sealed class GameSession
         }
 
         return new CommandResult(true, null, events);
+    }
+
+    private CommandResult ExecuteEvaluateAiSponsorObjectives(
+        EvaluateAiSponsorObjectivesCommand command)
+    {
+        if (State.PlayerTeam is null)
+        {
+            return new CommandResult(
+                false,
+                "Create a team before evaluating sponsor objectives.",
+                Array.Empty<GameEvent>());
+        }
+
+        Team team = State.PlayerTeam;
+        var sponsors = team.Sponsors?.ToArray();
+        if (sponsors is null || sponsors.Length == 0)
+        {
+            return new CommandResult(true, null, Array.Empty<GameEvent>());
+        }
+
+        int teamPosition = 1 + command.ConstructorStandings
+            .TakeWhile(standing => standing.TeamName != team.Name)
+            .Count();
+        var events = new List<GameEvent>();
+        for (int index = 0; index < sponsors.Length; index++)
+        {
+            SponsorAgreement sponsor = sponsors[index];
+            bool objectiveMet = teamPosition <= sponsor.MinimumPosition;
+            if (sponsor.ObjectiveMet == objectiveMet)
+            {
+                continue;
+            }
+
+            sponsors[index] = sponsor with { ObjectiveMet = objectiveMet };
+            events.Add(new SponsorObjectiveUpdatedEvent(
+                DateTimeOffset.UtcNow,
+                team.Id,
+                sponsor.Id,
+                teamPosition,
+                objectiveMet));
+        }
+
+        State = State with
+        {
+            PlayerTeam = team with { Sponsors = sponsors }
+        };
+        _events.AddRange(events);
+
+        CommandResult paymentResult = Execute(new ProcessSponsorPaymentsCommand());
+        events.AddRange(paymentResult.Events);
+        return new CommandResult(
+            paymentResult.Succeeded,
+            paymentResult.Error,
+            events);
     }
 
     private CommandResult ExecuteSignDriver(SignDriverCommand command)
@@ -1031,29 +1204,12 @@ public sealed class GameSession
 
     private static IReadOnlyList<DriverContract> GetDriverContracts(Team team)
     {
-        return team.DriverContracts ??
-            team.Drivers
-                .Select(driver => new DriverContract(
-                    driver.Id,
-                    DriverContractRules.SuggestedSalaryPerRace(driver.Pace),
-                    SeasonEngine.EventCount))
-                .ToArray();
+        return DriverContractRules.GetContracts(team);
     }
 
     private static bool HasValidDriverLineup(Team? team)
     {
-        if (team is null || team.Drivers.Count != 2)
-        {
-            return false;
-        }
-
-        IReadOnlyList<DriverContract> contracts = GetDriverContracts(team);
-        Guid[] driverIds = team.Drivers.Select(driver => driver.Id).ToArray();
-        return contracts.Count == 2 &&
-            contracts.All(contract =>
-                contract.RacesRemaining > 0 &&
-                driverIds.Contains(contract.DriverId)) &&
-            contracts.Select(contract => contract.DriverId).Distinct().Count() == 2;
+        return DriverContractRules.HasValidLineup(team);
     }
 
     private int GetMaximumContractRaces()
@@ -1143,7 +1299,8 @@ public sealed class GameSession
             command.MaximumFinalDriverPosition,
             command.ConstructorsTargetPosition,
             State.PlayerTeam.Name,
-            State.PlayerTeam);
+            State.PlayerTeam,
+            State.AiTeams);
         State = State with
         {
             Season = season,
@@ -1155,7 +1312,11 @@ public sealed class GameSession
             season.Id,
             season.Calendar.Count);
         _events.Add(startedEvent);
-        return new CommandResult(true, null, new[] { startedEvent });
+        IReadOnlyList<GameEvent> aiEvents = RunAiManagementTurn();
+        return new CommandResult(
+            true,
+            null,
+            new[] { startedEvent }.Concat(aiEvents).ToArray());
     }
 
     private CommandResult ExecuteRunPractice(RunPracticeCommand command)
@@ -1284,7 +1445,9 @@ public sealed class GameSession
             State.PlayerTeam,
             State.League,
             new SeededRandom(seasonEvent.Seed),
-            seasonEvent.Practice);
+            seasonEvent.Practice,
+            State.AiTeams,
+            season.CurrentEventIndex);
         var race = new RaceSimulation(
             grid,
             seasonEvent.LapCount,
@@ -1294,7 +1457,24 @@ public sealed class GameSession
 
         IReadOnlyList<RaceCommand> commands = command.Commands ?? Array.Empty<RaceCommand>();
         IReadOnlyList<RaceResult> results = race.Replay(commands);
-        IReadOnlyList<GameEvent> payrollEvents = ApplyDriverPayroll(seasonEvent);
+        var payrollEvents = new List<GameEvent>();
+        CommandResult playerPayroll = Execute(new ApplyDriverPayrollCommand(
+            seasonEvent.Id,
+            seasonEvent.Name));
+        if (!playerPayroll.Succeeded)
+        {
+            return playerPayroll;
+        }
+        payrollEvents.AddRange(playerPayroll.Events);
+
+        foreach (Team aiTeam in (State.AiTeams ?? Array.Empty<Team>()).ToArray())
+        {
+            CommandResult aiPayroll = ExecuteAiTeamCommand(
+                aiTeam.Id,
+                new ApplyDriverPayrollCommand(seasonEvent.Id, seasonEvent.Name),
+                season.CurrentEventIndex);
+            payrollEvents.AddRange(aiPayroll.Events);
+        }
 
         (IReadOnlyList<ChampionshipStanding> drivers,
             IReadOnlyList<ChampionshipStanding> constructors) =
@@ -1302,6 +1482,15 @@ public sealed class GameSession
                 season.DriverStandings,
                 season.ConstructorStandings,
                 results);
+
+        foreach (Team aiTeam in (State.AiTeams ?? Array.Empty<Team>()).ToArray())
+        {
+            CommandResult aiSponsorResult = ExecuteAiTeamCommand(
+                aiTeam.Id,
+                new EvaluateAiSponsorObjectivesCommand(constructors),
+                season.CurrentEventIndex);
+            payrollEvents.AddRange(aiSponsorResult.Events);
+        }
 
         int constructorPosition = 1 +
             constructors.TakeWhile(standing =>
@@ -1444,7 +1633,39 @@ public sealed class GameSession
                     .ToArray());
     }
 
-    private IReadOnlyList<GameEvent> ApplyDriverPayroll(SeasonEvent seasonEvent)
+    private CommandResult ExecuteApplyDriverPayroll(ApplyDriverPayrollCommand command)
+    {
+        if (State.PlayerTeam is null || State.Season is null)
+        {
+            return new CommandResult(
+                false,
+                "A team and active season are required to process driver payroll.",
+                Array.Empty<GameEvent>());
+        }
+
+        if (State.Season.CurrentEventIndex >= State.Season.Calendar.Count)
+        {
+            return new CommandResult(
+                false,
+                "There is no active season event for driver payroll.",
+                Array.Empty<GameEvent>());
+        }
+
+        SeasonEvent seasonEvent = State.Season.Calendar[State.Season.CurrentEventIndex];
+        if (seasonEvent.Id != command.EventId ||
+            seasonEvent.Name != command.EventName ||
+            seasonEvent.RaceCompleted)
+        {
+            return new CommandResult(
+                false,
+                "Driver payroll must match the active, uncompleted season event.",
+                Array.Empty<GameEvent>());
+        }
+
+        return ApplyDriverPayroll(seasonEvent);
+    }
+
+    private CommandResult ApplyDriverPayroll(SeasonEvent seasonEvent)
     {
         Team team = State.PlayerTeam!;
         IReadOnlyList<DriverContract> contracts = GetDriverContracts(team);
@@ -1514,7 +1735,106 @@ public sealed class GameSession
             _events.Add(gameEvent);
         }
 
-        return payrollEvents;
+        return new CommandResult(true, null, payrollEvents);
+    }
+
+    private IReadOnlyList<GameEvent> RunAiManagementTurn()
+    {
+        if (State.Season is null || State.AiTeams is null)
+        {
+            return Array.Empty<GameEvent>();
+        }
+
+        var events = new List<GameEvent>();
+        int eventIndex = State.Season.CurrentEventIndex;
+        int maximumContractRaces = GetMaximumContractRaces();
+        foreach (Team team in State.AiTeams.ToArray())
+        {
+            IReadOnlyList<GameCommand> commands = AiDecisionEngine.Decide(
+                team,
+                State.AvailableDrivers ?? Array.Empty<Driver>(),
+                maximumContractRaces);
+            foreach (GameCommand command in commands)
+            {
+                CommandResult result = ExecuteAiTeamCommand(
+                    team.Id,
+                    command,
+                    eventIndex);
+                events.AddRange(result.Events);
+            }
+        }
+
+        return events;
+    }
+
+    private CommandResult ExecuteAiTeamCommand(
+        Guid teamId,
+        GameCommand command,
+        int eventIndex)
+    {
+        Team? aiTeam = State.AiTeams?.FirstOrDefault(team => team.Id == teamId);
+        if (aiTeam is null)
+        {
+            return new CommandResult(
+                false,
+                $"AI team {teamId} does not exist.",
+                Array.Empty<GameEvent>());
+        }
+
+        GameState scopedState = State with
+        {
+            PlayerTeam = aiTeam,
+            Phase = GamePhase.Management
+        };
+        var scopedSession = new GameSession(
+            scopedState,
+            _namePools,
+            new SeededRandom(State.RandomState));
+        CommandResult commandResult = scopedSession.Execute(command);
+
+        Team updatedTeam = scopedSession.State.PlayerTeam ?? aiTeam;
+        Team[] updatedAiTeams = State.AiTeams!
+            .Select(team => team.Id == teamId ? updatedTeam : team)
+            .ToArray();
+        string arguments = System.Text.Json.JsonSerializer.Serialize(
+            command,
+            command.GetType());
+        var record = new AiCommandRecord(
+            eventIndex,
+            teamId,
+            aiTeam.Name,
+            command.GetType().Name,
+            arguments,
+            commandResult.Succeeded,
+            commandResult.Error);
+        var recordedEvent = new AiCommandExecutedEvent(
+            DateTimeOffset.UtcNow,
+            teamId,
+            aiTeam.Name,
+            command.GetType().Name,
+            arguments,
+            commandResult.Succeeded,
+            commandResult.Error);
+
+        _random.AdvanceState(scopedSession.State.RandomState);
+        State = State with
+        {
+            RandomState = scopedSession.State.RandomState,
+            AiTeams = updatedAiTeams,
+            AiCommandHistory = (State.AiCommandHistory ??
+                    Array.Empty<AiCommandRecord>())
+                .Append(record)
+                .ToArray(),
+            AvailableDrivers = scopedSession.State.AvailableDrivers,
+            Season = scopedSession.State.Season
+        };
+
+        _events.AddRange(commandResult.Events);
+        _events.Add(recordedEvent);
+        return new CommandResult(
+            commandResult.Succeeded,
+            commandResult.Error,
+            commandResult.Events.Append<GameEvent>(recordedEvent).ToArray());
     }
 
     private CommandResult ExecuteAdvanceSeasonEvent()
@@ -1562,11 +1882,27 @@ public sealed class GameSession
         int newIndex = previousIndex + 1;
         string raceKey = $"Race weekend {previousIndex + 1}";
         CommandResult recurring = ExecuteRecurringCosts(
-            new ApplyRecurringCostsCommand(),
-            raceKey);
+            new ApplyRecurringCostsCommand(raceKey));
         if (!recurring.Succeeded)
         {
             return recurring;
+        }
+
+        var transitionEvents = new List<GameEvent>(recurring.Events);
+        foreach (Team aiTeam in (State.AiTeams ?? Array.Empty<Team>()).ToArray())
+        {
+            CommandResult aiRecurring = ExecuteAiTeamCommand(
+                aiTeam.Id,
+                new ApplyRecurringCostsCommand(raceKey),
+                previousIndex);
+            transitionEvents.AddRange(aiRecurring.Events);
+            if (!aiRecurring.Succeeded)
+            {
+                return new CommandResult(
+                    false,
+                    $"Recurring costs could not be applied for AI team {aiTeam.Name}: {aiRecurring.Error}",
+                    transitionEvents);
+            }
         }
 
         State = State with
@@ -1581,6 +1917,8 @@ public sealed class GameSession
             previousIndex,
             newIndex);
         _events.Add(advancedEvent);
-        return new CommandResult(true, null, new[] { advancedEvent });
+        transitionEvents.Add(advancedEvent);
+        transitionEvents.AddRange(RunAiManagementTurn());
+        return new CommandResult(true, null, transitionEvents);
     }
 }

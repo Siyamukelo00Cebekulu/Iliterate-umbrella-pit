@@ -1,0 +1,66 @@
+flowchart LR
+    subgraph Clients["Clients and verification"]
+        CLI["CLI Program"]
+        Dashboard["DashboardRenderer"]
+        RaceViewer["RaceViewer"]
+        Harness["Harness Program"]
+        Tests["Automated tests"]
+        ResultsDB[("Harness SQLite results")]
+    end
+
+    subgraph Core["PaddockMaster.Core"]
+        Content["ContentLoader<br/>NamePools"]
+        Commands["GameCommand types"]
+        Session["GameSession<br/>command dispatcher"]
+        State["GameState<br/>Team, League, Season"]
+        Events["GameEvent results"]
+        PRNG["SeededRandom"]
+        League["LeagueGenerator"]
+        AI["AiDecisionEngine"]
+        Season["SeasonEngine<br/>calendar, grid, standings"]
+        Ratings["CarRatingResolver"]
+        EntryBuilder["PlayerRaceEntryBuilder"]
+        Race["RaceSimulation"]
+        Snapshot["GameSnapshot DTOs"]
+        Store["GameStore<br/>JSON save and restore"]
+        HarnessGrid["HarnessRaceEntryBuilder"]
+    end
+
+    CLI -->|"loads content"| Content
+    Content -->|"NamePools"| Session
+    CLI --> Dashboard
+    CLI --> RaceViewer
+    CLI -->|"Execute(command)"| Commands
+    Commands -->|"validated dispatch"| Session
+    Session -->|"reads and updates"| State
+    Session -->|"returns command result"| Events
+    Session -->|"owns seeded random state"| PRNG
+    PRNG -->|"deterministic generation"| League
+    League -->|"generated league"| State
+
+    Session -->|"GetSnapshot()"| Snapshot
+    State -->|"read-only projection"| Snapshot
+    Snapshot --> Dashboard
+    Events -->|"action feedback"| CLI
+    CLI -->|"save current state"| Store
+    Store -->|"serialize / restore"| State
+
+    Session -->|"supplies season inputs"| Season
+    Season -->|"calendar, grid, scored standings"| Session
+    Session -->|"builds event grid and passes its seed"| Race
+    Season -->|"builds player and AI entries"| EntryBuilder
+    State -->|"team and car data"| Ratings
+    Ratings -->|"resolved ratings"| EntryBuilder
+    EntryBuilder -->|"race entries"| Race
+    Race -->|"results"| Session
+    Session -->|"apply results to standings"| Season
+
+    Session -->|"requests deterministic decisions"| AI
+    AI -->|"normal game commands"| Commands
+
+    RaceViewer -->|"demo race"| HarnessGrid
+    Harness -->|"batch races"| HarnessGrid
+    HarnessGrid --> Race
+    Harness -->|"persist aggregate results"| ResultsDB
+    Tests -->|"verify core behavior and determinism"| Session
+    Tests -->|"verify race rules"| Race

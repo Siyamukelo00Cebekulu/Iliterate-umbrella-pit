@@ -121,6 +121,15 @@ public sealed record LeagueTeam(
 public sealed record League(
     IReadOnlyList<LeagueTeam> Teams);
 
+public sealed record AiCommandRecord(
+    int EventIndex,
+    Guid TeamId,
+    string TeamName,
+    string CommandType,
+    string Arguments,
+    bool Succeeded,
+    string? Error);
+
 public enum GamePhase
 {
     TeamCreation,
@@ -136,4 +145,6 @@ public sealed record GameState(
     Team? PlayerTeam,
     League? League,
     Season? Season = null,
-    IReadOnlyList<Driver>? AvailableDrivers = null);
+    IReadOnlyList<Driver>? AvailableDrivers = null,
+    IReadOnlyList<Team>? AiTeams = null,
+    IReadOnlyList<AiCommandRecord>? AiCommandHistory = null);

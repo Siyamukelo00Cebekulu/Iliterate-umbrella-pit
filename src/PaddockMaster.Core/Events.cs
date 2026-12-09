@@ -7,6 +7,20 @@ public sealed record TeamCreatedEvent(
     Guid TeamId,
     string TeamName) : GameEvent(OccurredAt);
 
+public sealed record AiTeamCreatedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    string TeamName) : GameEvent(OccurredAt);
+
+public sealed record AiCommandExecutedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    string TeamName,
+    string CommandType,
+    string Arguments,
+    bool Succeeded,
+    string? Error) : GameEvent(OccurredAt);
+
 public sealed record PhaseChangedEvent(
     DateTimeOffset OccurredAt,
     GamePhase From,
@@ -85,6 +99,13 @@ public sealed record SponsorPaidEvent(
     Guid TeamId,
     Guid SponsorId,
     int Amount) : GameEvent(OccurredAt);
+
+public sealed record SponsorObjectiveUpdatedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid SponsorId,
+    int TeamPosition,
+    bool ObjectiveMet) : GameEvent(OccurredAt);
 
 public sealed record SponsorWithheldEvent(
     DateTimeOffset OccurredAt,

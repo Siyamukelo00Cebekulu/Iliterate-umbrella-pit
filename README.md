@@ -62,6 +62,17 @@ when each race completes. Releasing a driver costs 50% of their remaining contra
 wages. The game prevents season/race entry without two active driver contracts, and
 expired drivers return to the market.
 
+## Milestone 7 initial AI teams
+
+League opponents now have persistent teams, contracted driver lineups, finances,
+staff, facilities, and sponsor agreements. At each race weekend, a deterministic policy
+can recruit from the shared market, protect a cash reserve, allocate R&D to the weakest
+car rating, and start or advance component development. These decisions run through
+the same commands and validation as player actions and are persisted in an inspectable
+AI command history. AI teams pay recurring and driver costs, can earn objective-based
+sponsor payments, and take part in the 20-car grid; the opponent entries rotate across
+events so all league teams can participate during a season.
+
 ## Milestone 2 dashboard
 
 The CLI starts with the team-creation flow, saves the game, and opens a Spectre.Console
@@ -73,3 +84,4 @@ tables, and status values use color to make key information easier to scan.
 - TUI evaluation: [docs/milestone-2-tui-evaluation.md](docs/milestone-2-tui-evaluation.md)
 - Engine spike: [docs/milestone-2-engine-spike.md](docs/milestone-2-engine-spike.md)
 - WebGL feasibility: [docs/milestone-2-webgl-feasibility.md](docs/milestone-2-webgl-feasibility.md)
+- Code interaction diagram: [docs/code-interactions.mmd](docs/code-interactions.mmd)

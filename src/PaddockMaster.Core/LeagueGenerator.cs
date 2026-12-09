@@ -18,7 +18,12 @@ public sealed class LeagueGenerator
             new(random.NextGuid(), playerTeamName, 50)
         };
 
-        var availableNames = _pools.Teams.ToList();
+        var availableNames = _pools.Teams
+            .Where(name => !string.Equals(
+                name,
+                playerTeamName,
+                StringComparison.Ordinal))
+            .ToList();
         while (teams.Count < 12)
         {
             int index = random.NextInt(0, availableNames.Count);

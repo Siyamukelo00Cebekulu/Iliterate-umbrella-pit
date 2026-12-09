@@ -14,7 +14,8 @@ public static class SeasonEngine
         int maximumFinalDriverPosition,
         int constructorsTargetPosition,
         string playerTeamName,
-        Team? playerTeam = null)
+        Team? playerTeam = null,
+        IReadOnlyList<Team>? aiTeams = null)
     {
         string[] names =
         {
@@ -35,20 +36,25 @@ public static class SeasonEngine
         var driverStandings = league.Teams
             .SelectMany(team =>
             {
-                if (team.Name == playerTeamName && playerTeam is not null)
+                Team? roster = team.Name == playerTeamName
+                    ? playerTeam
+                    : aiTeams?.FirstOrDefault(candidate => candidate.Id == team.Id);
+                string[] driverNames = roster?.Drivers
+                    .Take(2)
+                    .Select(driver => driver.Name)
+                    .ToArray() ?? Array.Empty<string>();
+                if (driverNames.Length > 0)
                 {
-                    var names = playerTeam.Drivers
-                        .Take(2)
-                        .Select(driver => driver.Name)
-                        .ToArray();
-                    if (names.Length > 0)
-                    {
-                        return names.Select(name => new ChampionshipStanding(
-                            name,
-                            team.Name,
-                            0,
-                            0));
-                    }
+                    return driverNames.Select(name => new ChampionshipStanding(
+                        name,
+                        team.Name,
+                        0,
+                        0));
+                }
+
+                if (roster is not null)
+                {
+                    return Array.Empty<ChampionshipStanding>();
                 }
 
                 return Enumerable.Range(1, 2)
@@ -81,8 +87,15 @@ public static class SeasonEngine
         Team playerTeam,
         League league,
         SeededRandom random,
-        PracticeResult? practice = null)
+        PracticeResult? practice = null,
+        IReadOnlyList<Team>? aiTeams = null,
+        int eventIndex = 0)
     {
+        if (eventIndex < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(eventIndex));
+        }
+
         var entries = new List<RaceEntry>();
         RaceEntry firstPlayerEntry = PlayerRaceEntryBuilder.Build(playerTeam) with
         {
@@ -105,20 +118,45 @@ public static class SeasonEngine
                 : PracticeEngine.ApplyTo(secondPlayerEntry, practice));
         }
 
-        foreach (LeagueTeam team in league.Teams.Where(team => team.Name != playerTeam.Name))
+        LeagueTeam[] opponents = league.Teams
+            .Where(team => team.Name != playerTeam.Name)
+            .ToArray();
+        IEnumerable<LeagueTeam> selectedOpponents = opponents;
+        if (aiTeams is not null && opponents.Length > 0)
         {
-            int rating = team.Strength;
-            entries.Add(new RaceEntry(
-                team.Name,
-                rating,
-                rating,
-                random.NextInt(65, 96),
-                random.NextInt(55, 82),
-                TyreCompound.Medium,
-                GetOpponentDriverName(team.Name, 1)));
+            int selectedCount = Math.Min(9, opponents.Length);
+            int startIndex = (int)(((long)eventIndex * selectedCount) % opponents.Length);
+            selectedOpponents = Enumerable.Range(0, opponents.Length)
+                .Select(offset => opponents[(startIndex + offset) % opponents.Length]);
+        }
 
-            if (entries.Count < 20)
+        foreach (LeagueTeam team in selectedOpponents)
+        {
+            Team? aiTeam = aiTeams?.FirstOrDefault(candidate => candidate.Id == team.Id);
+            if (aiTeam is not null)
             {
+                if (!DriverContractRules.HasValidLineup(aiTeam))
+                {
+                    continue;
+                }
+
+                RaceEntry aiEntry = PlayerRaceEntryBuilder.Build(aiTeam);
+                foreach (Driver driver in aiTeam.Drivers.Take(2))
+                {
+                    entries.Add(aiEntry with
+                    {
+                        DriverPace = driver.Pace,
+                        DriverName = driver.Name
+                    });
+                    if (entries.Count >= 20)
+                    {
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                int rating = team.Strength;
                 entries.Add(new RaceEntry(
                     team.Name,
                     rating,
@@ -126,7 +164,19 @@ public static class SeasonEngine
                     random.NextInt(65, 96),
                     random.NextInt(55, 82),
                     TyreCompound.Medium,
-                    GetOpponentDriverName(team.Name, 2)));
+                    GetOpponentDriverName(team.Name, 1)));
+
+                if (entries.Count < 20)
+                {
+                    entries.Add(new RaceEntry(
+                        team.Name,
+                        rating,
+                        rating,
+                        random.NextInt(65, 96),
+                        random.NextInt(55, 82),
+                        TyreCompound.Medium,
+                        GetOpponentDriverName(team.Name, 2)));
+                }
             }
 
             if (entries.Count >= 20)
