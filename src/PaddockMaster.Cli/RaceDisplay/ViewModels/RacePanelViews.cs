@@ -76,3 +76,26 @@ public enum EstimateConfidence
     Medium,
     High
 }
+
+// TODO(core): Add filtered driver-radio and race-control message events with reply options.
+public sealed record RadioPanelView(
+    int UnreadCount,
+    IReadOnlyList<RadioMessageView> Messages);
+
+public sealed record RadioMessageView(
+    int? Lap,
+    string? Time,
+    RadioMessageType Type,
+    string Sender,
+    string Recipient,
+    string Text,
+    bool IsUnread,
+    bool NeedsReply,
+    IReadOnlyList<string>? QuickOptions);
+
+public enum RadioMessageType
+{
+    Driver,
+    Engineer,
+    RaceControl
+}

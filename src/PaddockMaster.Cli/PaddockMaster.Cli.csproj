@@ -11,6 +11,9 @@
     <Content Include="..\..\content\name-pools.json" Link="content\name-pools.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="..\..\content\commentary.json" Link="content\commentary.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>

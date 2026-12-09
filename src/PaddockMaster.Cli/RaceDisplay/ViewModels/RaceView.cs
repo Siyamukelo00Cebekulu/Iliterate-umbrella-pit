@@ -1,3 +1,5 @@
+using PaddockMaster.Cli.RaceDisplay.Commentary;
+
 namespace PaddockMaster.Cli.RaceDisplay;
 
 public enum RaceSessionPhase
@@ -31,7 +33,9 @@ public sealed record RaceView(
     RaceStrategyView? Strategy = null,
     IReadOnlyList<BattleTargetView>? Battles = null,
     string? CommandStatus = null,
-    string? PendingPitCall = null);
+    string? PendingPitCall = null,
+    IReadOnlyList<CommentaryLine>? Commentary = null,
+    RadioPanelView? Radio = null);
 
 // TODO(core): Add sector, interval, tyre-age, pit, battery, and pace timing data to the filtered race snapshot.
 public sealed record RaceTimingRow(

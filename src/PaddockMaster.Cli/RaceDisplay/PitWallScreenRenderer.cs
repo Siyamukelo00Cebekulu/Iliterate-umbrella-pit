@@ -111,8 +111,8 @@ public sealed class PitWallScreenRenderer
         root["Strategy"].Update(BuildStrategyPanel(view.Strategy));
         root["Weather"].Update(BuildPanel("WEATHER", Placeholder));
         root["Telemetry"].Update(BuildPanel("TELEMETRY", Placeholder));
-        root["Commentary"].Update(BuildPanel("COMMENTARY", Placeholder));
-        root["Radio"].Update(BuildPanel("RADIO", Placeholder));
+        root["Commentary"].Update(BuildCommentaryPanel(view.Commentary));
+        root["Radio"].Update(BuildRadioPanel(view.Radio));
 
         if (mode == PitWallLayoutMode.Wide)
         {
@@ -382,6 +382,69 @@ public sealed class PitWallScreenRenderer
         }).ToArray();
 
         return BuildMarkupPanel("BATTLE", string.Join(Environment.NewLine, lines));
+    }
+
+    private Panel BuildCommentaryPanel(IReadOnlyList<Commentary.CommentaryLine>? commentary)
+    {
+        if (commentary is null)
+        {
+            return BuildPanel("COMMENTARY", Placeholder);
+        }
+
+        if (commentary.Count == 0)
+        {
+            return BuildPanel("COMMENTARY", "No commentary yet.");
+        }
+
+        string[] lines = commentary
+            .TakeLast(5)
+            .Select(line =>
+            {
+                string lap = line.Lap is int value
+                    ? $"L{value}"
+                    : "--";
+                return $"{lap} {Markup.Escape(line.Text)}";
+            })
+            .ToArray();
+
+        return BuildMarkupPanel("COMMENTARY", string.Join(Environment.NewLine, lines));
+    }
+
+    private Panel BuildRadioPanel(RadioPanelView? radio)
+    {
+        if (radio is null)
+        {
+            return BuildPanel("RADIO", Placeholder);
+        }
+
+        string title = $"RADIO · {radio.UnreadCount} UNREAD";
+        if (radio.Messages.Count == 0)
+        {
+            return BuildPanel(title, "No radio messages.");
+        }
+
+        RadioMessageView message = radio.Messages[^1];
+        string lap = message.Lap is int value ? $"L{value}" : "--";
+        string time = string.IsNullOrWhiteSpace(message.Time)
+            ? "--:--"
+            : Markup.Escape(message.Time);
+        string unread = message.IsUnread ? "*" : string.Empty;
+        string reply = message.NeedsReply
+            ? $" {Markup.Escape("[reply]")}"
+            : string.Empty;
+        var lines = new List<string>
+        {
+            $"{lap} {time} {unread}{_theme.RadioTag(message.Type)} " +
+            $"{Markup.Escape(message.Sender)} > {Markup.Escape(message.Recipient)}{reply}",
+            Markup.Escape(message.Text)
+        };
+        if (message.NeedsReply && message.QuickOptions is { Count: > 0 })
+        {
+            lines.AddRange(message.QuickOptions.Select((option, index) =>
+                $"{index + 1} {Markup.Escape(option)}"));
+        }
+
+        return BuildMarkupPanel(title, string.Join(Environment.NewLine, lines));
     }
 
     private string FormatCorners(CornerValues? values, string suffix)

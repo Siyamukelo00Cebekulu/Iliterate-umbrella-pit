@@ -79,6 +79,30 @@ public sealed class Theme
         return NoColor ? display : $"[dim]{display}[/]";
     }
 
+    public string RadioTag(RadioMessageType type)
+    {
+        string label = type switch
+        {
+            RadioMessageType.Driver => "DRV",
+            RadioMessageType.Engineer => "ENG",
+            RadioMessageType.RaceControl => "CTRL",
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+        };
+        if (NoColor)
+        {
+            return label;
+        }
+
+        string color = type switch
+        {
+            RadioMessageType.Driver => "cyan",
+            RadioMessageType.Engineer => "green",
+            RadioMessageType.RaceControl => "yellow",
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+        };
+        return $"[{color}]{label}[/]";
+    }
+
     public string Sector(SectorTiming? sector)
     {
         if (sector is null)

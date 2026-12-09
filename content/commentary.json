@@ -1,0 +1,30 @@
+{
+  "RaceStartedEvent": [
+    { "text": "The field is away: {entryCount} cars, {lapCount} laps.", "importance": 3 },
+    { "text": "Lights out for {entryCount} cars. {lapCount} laps ahead.", "importance": 3 }
+  ],
+  "LapCompletedEvent": [
+    { "text": "Lap {lap} complete; {leader} leads.", "importance": 1 },
+    { "text": "End of lap {lap}. {leader} is at the front.", "importance": 1 }
+  ],
+  "PitCompletedEvent": [
+    { "text": "{team} completed a stop for {tyre} tyres.", "importance": 3 },
+    { "text": "Stop complete: {team} leaves on {tyre}.", "importance": 3 }
+  ],
+  "PaceChangedEvent": [
+    { "text": "{team} switches to {pace} pace.", "importance": 2 },
+    { "text": "{pace} pace selected for {team}.", "importance": 2 }
+  ],
+  "MechanicalFailureEvent": [
+    { "text": "Mechanical failure for {team} on lap {lap}.", "importance": 5 },
+    { "text": "{team} is out with a mechanical issue on lap {lap}.", "importance": 5 }
+  ],
+  "OvertakeEvent": [
+    { "text": "{challenger} passes {overtaken} on lap {lap}.", "importance": 4 },
+    { "text": "Position change: {challenger} ahead of {overtaken}, lap {lap}.", "importance": 4 }
+  ],
+  "RaceFinishedEvent": [
+    { "text": "The race is finished. {winner} takes the win.", "importance": 5 },
+    { "text": "Chequered flag: {winner} wins the race.", "importance": 5 }
+  ]
+}
