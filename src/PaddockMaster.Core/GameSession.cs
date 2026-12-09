@@ -10,6 +10,20 @@ public sealed class GameSession
 
     public IReadOnlyList<GameEvent> Events => _events;
 
+    /// <summary>
+    /// Creates and starts the current event's deterministic race without changing game state.
+    /// </summary>
+    public RaceSimulation CreateCurrentSeasonRaceSimulation()
+    {
+        string? validationError = GetCurrentSeasonRaceValidationError();
+        if (validationError is not null)
+        {
+            throw new InvalidOperationException(validationError);
+        }
+
+        return CreateCurrentSeasonRaceSimulationUnchecked();
+    }
+
     public ResolvedCarRatings ExplainCarRatings()
     {
         if (State.PlayerTeam is null)
@@ -1398,52 +1412,51 @@ public sealed class GameSession
         return new CommandResult(true, null, new[] { completedEvent });
     }
 
-    private CommandResult ExecuteCompleteCurrentRace(
-        CompleteCurrentSeasonRaceCommand command)
+    private string? GetCurrentSeasonRaceValidationError()
     {
         if (State.Season is null)
         {
-            return new CommandResult(false, "Start a season before completing a race.", Array.Empty<GameEvent>());
+            return "Start a season before completing a race.";
         }
 
         if (State.PlayerTeam is null || State.League is null)
         {
-            return new CommandResult(false, "The team and league are required.", Array.Empty<GameEvent>());
+            return "The team and league are required.";
         }
 
         Season season = State.Season;
         if (season.Outcome != SeasonOutcome.InProgress)
         {
-            return new CommandResult(false, "The season is already complete.", Array.Empty<GameEvent>());
+            return "The season is already complete.";
         }
 
         if (season.CurrentEventIndex >= season.Calendar.Count)
         {
-            return new CommandResult(false, "There are no remaining season events.", Array.Empty<GameEvent>());
+            return "There are no remaining season events.";
         }
 
-        SeasonEvent seasonEvent = season.Calendar[season.CurrentEventIndex];
-        if (seasonEvent.RaceCompleted)
+        if (season.Calendar[season.CurrentEventIndex].RaceCompleted)
         {
-            return new CommandResult(false, "This race has already contributed to the championship.", Array.Empty<GameEvent>());
+            return "This race has already contributed to the championship.";
         }
 
         if (State.Phase != GamePhase.RaceWeekend)
         {
-            return new CommandResult(false, "A season race can only be completed during RaceWeekend.", Array.Empty<GameEvent>());
+            return "A season race can only be completed during RaceWeekend.";
         }
 
-        if (!HasValidDriverLineup(State.PlayerTeam))
-        {
-            return new CommandResult(
-                false,
-                "A race requires two drivers with active contracts.",
-                Array.Empty<GameEvent>());
-        }
+        return HasValidDriverLineup(State.PlayerTeam)
+            ? null
+            : "A race requires two drivers with active contracts.";
+    }
 
+    private RaceSimulation CreateCurrentSeasonRaceSimulationUnchecked()
+    {
+        Season season = State.Season!;
+        SeasonEvent seasonEvent = season.Calendar[season.CurrentEventIndex];
         IReadOnlyList<RaceEntry> grid = SeasonEngine.BuildGrid(
-            State.PlayerTeam,
-            State.League,
+            State.PlayerTeam!,
+            State.League!,
             new SeededRandom(seasonEvent.Seed),
             seasonEvent.Practice,
             State.AiTeams,
@@ -1454,6 +1467,21 @@ public sealed class GameSession
             seasonEvent.Seed);
         race.RunQualifying();
         race.Start();
+        return race;
+    }
+
+    private CommandResult ExecuteCompleteCurrentRace(
+        CompleteCurrentSeasonRaceCommand command)
+    {
+        string? validationError = GetCurrentSeasonRaceValidationError();
+        if (validationError is not null)
+        {
+            return new CommandResult(false, validationError, Array.Empty<GameEvent>());
+        }
+
+        Season season = State.Season!;
+        SeasonEvent seasonEvent = season.Calendar[season.CurrentEventIndex];
+        RaceSimulation race = CreateCurrentSeasonRaceSimulationUnchecked();
 
         IReadOnlyList<RaceCommand> commands = command.Commands ?? Array.Empty<RaceCommand>();
         IReadOnlyList<RaceResult> results = race.Replay(commands);
@@ -1494,11 +1522,11 @@ public sealed class GameSession
 
         int constructorPosition = 1 +
             constructors.TakeWhile(standing =>
-                standing.TeamName != State.PlayerTeam.Name).Count();
+                standing.TeamName != State.PlayerTeam!.Name).Count();
         bool finalEvent =
             season.CurrentEventIndex == season.Calendar.Count - 1;
 
-        var objectives = State.PlayerTeam.Objectives?
+        var objectives = State.PlayerTeam!.Objectives?
             .Select(objective =>
             {
                 int currentPosition = objective.Type == ObjectiveType.ConstructorsPosition

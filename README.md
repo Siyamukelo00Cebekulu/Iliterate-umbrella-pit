@@ -11,8 +11,21 @@ Paddock Master is a deterministic motorsport management simulation built increme
 
 ## Run
 
+From Windows Command Prompt or PowerShell, start the game with:
+
 ```powershell
-dotnet run --project src/PaddockMaster.Cli/PaddockMaster.Cli.csproj -- --seed 2026 --name "Northstar Racing" --save save.json
+.\run.cmd
+```
+
+The launcher forwards optional CLI arguments, for example:
+
+```powershell
+.\run.cmd --seed 2026 --name "Northstar Racing" --save save.json
+```
+
+To run the other project tasks directly:
+
+```powershell
 dotnet run --project src/PaddockMaster.Harness/PaddockMaster.Harness.csproj
 dotnet test PaddockMaster.sln
 ```
@@ -21,7 +34,9 @@ dotnet test PaddockMaster.sln
 
 The Core now provides deterministic qualifying, a 20-entry stepping race, tyre and fuel
 models, mechanical failures, overtaking, race commands, event output, and command replay.
-The CLI dashboard includes a demo race viewer with selectable simulation speed.
+The CLI dashboard includes a live pit-wall display for demo races and season races.
+Season results are recorded through the normal game command after the displayed
+simulation finishes; stopping the display early leaves the season unchanged.
 
 ## Milestone 4 vertical slice
 

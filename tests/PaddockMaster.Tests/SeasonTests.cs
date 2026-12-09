@@ -166,6 +166,26 @@ public sealed class SeasonTests
     }
 
     [Fact]
+    public void DisplayedSeasonRaceMatchesRecordedChampionshipResults()
+    {
+        GameSession session = CreateSeasonSession();
+        int initialEventCount = session.Events.Count;
+        RaceSimulation displayedRace = session.CreateCurrentSeasonRaceSimulation();
+
+        Assert.Equal(initialEventCount, session.Events.Count);
+        Assert.False(session.State.Season!.Calendar[0].RaceCompleted);
+        displayedRace.RunToEnd();
+
+        CommandResult completed = session.Execute(
+            new CompleteCurrentSeasonRaceCommand());
+
+        Assert.True(completed.Succeeded);
+        SeasonRaceCompletedEvent recordedRace = Assert.Single(
+            completed.Events.OfType<SeasonRaceCompletedEvent>());
+        Assert.Equal(displayedRace.GetResults(), recordedRace.Results);
+    }
+
+    [Fact]
     public void CannotAdvancePastFinalEvent()
     {
         GameSession session = CreateSeasonSession();

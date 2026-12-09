@@ -1,5 +1,6 @@
 using PaddockMaster.Cli;
 using PaddockMaster.Cli.RaceDisplay;
+using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Core;
 using Spectre.Console;
 
@@ -276,22 +277,63 @@ while (true)
     {
         Season season = session.State.Season!;
         string eventName = season.Calendar[season.CurrentEventIndex].Name;
-        CommandResult completed = session.Execute(
-            new CompleteCurrentSeasonRaceCommand());
-        if (completed.Succeeded)
+        RaceSimulation race;
+        try
         {
-            SeasonRaceCompletedEvent raceCompleted = completed.Events
-                .OfType<SeasonRaceCompletedEvent>()
-                .Single();
-            SeasonRaceResultsRenderer.Render(
-                AnsiConsole.Console,
-                eventName,
-                raceCompleted.Results);
+            race = session.CreateCurrentSeasonRaceSimulation();
+        }
+        catch (InvalidOperationException exception)
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]{Markup.Escape(exception.Message)}[/]");
+            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
+            continue;
+        }
+
+        int speedMultiplier = NavigationPrompt.PromptRaceSpeed(AnsiConsole.Console);
+        Guid playerTeamId = session.State.PlayerTeam!.Id;
+        string playerTeamName = session.State.PlayerTeam.Name;
+        var raceDisplaySession = new RaceSimulationSession(
+            race,
+            playerTeamId,
+            playerTeamName);
+        var raceHost = new PitWallScreenHost(
+            AnsiConsole.Console,
+            raceDisplaySession,
+            playerTeamId,
+            displayOptions.CreateTheme());
+        await raceHost.RunUntilInterruptedAsync(speedMultiplier);
+
+        if (raceDisplaySession.IsFinished)
+        {
+            CommandResult completed = session.Execute(
+                new CompleteCurrentSeasonRaceCommand());
+            if (completed.Succeeded)
+            {
+                SeasonRaceCompletedEvent raceCompleted = completed.Events
+                    .OfType<SeasonRaceCompletedEvent>()
+                    .Single();
+                if (!race.GetResults().SequenceEqual(raceCompleted.Results))
+                {
+                    throw new InvalidOperationException(
+                        "Displayed race results differ from the recorded championship results.");
+                }
+
+                SeasonRaceResultsRenderer.Render(
+                    AnsiConsole.Console,
+                    eventName,
+                    raceCompleted.Results);
+            }
+            else
+            {
+                AnsiConsole.MarkupLine(
+                    $"[yellow]{Markup.Escape(completed.Error ?? "Unable to record race results.")}[/]");
+            }
         }
         else
         {
             AnsiConsole.MarkupLine(
-                $"[yellow]{Markup.Escape(completed.Error ?? "Unable to complete race.")}[/]");
+                "[yellow]Race display stopped before the finish; results were not recorded.[/]");
         }
 
         _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
@@ -482,19 +524,13 @@ while (true)
 
     if (choice == "Run demo race")
     {
-        string speed = AnsiConsole.Prompt(
-            new SelectionPrompt<string>()
-                .Title("Simulation speed")
-                .AddChoices("Fast", "Normal", "Slow"));
-        int delay = speed switch
-        {
-            "Fast" => 25,
-            "Slow" => 300,
-            _ => 100
-        };
-
+        int speedMultiplier = NavigationPrompt.PromptRaceSpeed(AnsiConsole.Console);
         var raceViewer = new RaceViewer();
-        raceViewer.Run(20, delay);
+        await raceViewer.RunAsync(
+            20,
+            seed,
+            speedMultiplier,
+            displayOptions.CreateTheme());
         _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Return to navigation?");
         continue;
     }

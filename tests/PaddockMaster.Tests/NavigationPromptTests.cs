@@ -27,4 +27,16 @@ public sealed class NavigationPromptTests
 
         Assert.False(choice);
     }
+
+    [Fact]
+    public void PromptRaceSpeedUsesArrowKeySelection()
+    {
+        var console = new TestConsole().Interactive();
+        console.Input.PushKey(ConsoleKey.DownArrow);
+        console.Input.PushKey(ConsoleKey.Enter);
+
+        int speed = NavigationPrompt.PromptRaceSpeed(console);
+
+        Assert.Equal(2, speed);
+    }
 }

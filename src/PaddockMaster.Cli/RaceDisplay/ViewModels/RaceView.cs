@@ -25,7 +25,7 @@ public enum RaceFlagState
 public sealed record RaceView(
     int CurrentLap,
     int TotalLaps,
-    TimeSpan RaceTime,
+    TimeSpan? RaceTime,
     RaceSessionPhase Phase,
     RaceFlagState Flag,
     bool PitLaneOpen,
@@ -72,7 +72,8 @@ public sealed record RaceTimingRow(
     int? BatteryPercent,
     string? PaceMode,
     bool IsPlayerCar,
-    string? TeamCode = null);
+    string? TeamCode = null,
+    string? TotalTime = null);
 
 public sealed record SectorTiming(string Time, SectorTimingClass Class);
 

@@ -192,7 +192,9 @@ public sealed class PitWallScreenRenderer
 
     private Panel BuildHeader(RaceView view, int speedMultiplier)
     {
-        string time = view.RaceTime.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
+        string time = view.RaceTime?.ToString(
+            @"hh\:mm\:ss",
+            CultureInfo.InvariantCulture) ?? "--:--:--";
         string progress = BuildProgressBar(view.CurrentLap, view.TotalLaps);
         string status = string.Join(
             "  ",
@@ -244,6 +246,7 @@ public sealed class PitWallScreenRenderer
             table.AddColumn(new TableColumn("#").RightAligned());
             table.AddColumn("DRV");
             table.AddColumn("TM");
+            table.AddColumn(new TableColumn("TIME").RightAligned());
             table.AddColumn(new TableColumn("GAP").RightAligned());
             table.AddColumn(new TableColumn("INT").RightAligned());
             table.AddColumn(new TableColumn("L").RightAligned());
@@ -264,6 +267,7 @@ public sealed class PitWallScreenRenderer
             table.AddColumn(new TableColumn("P").RightAligned());
             table.AddColumn("DRIVER");
             table.AddColumn("TEAM");
+            table.AddColumn(new TableColumn("TIME").RightAligned());
             table.AddColumn(new TableColumn("GAP").RightAligned());
             table.AddColumn(new TableColumn("LAST").RightAligned());
             table.AddColumn(new TableColumn("BEST").RightAligned());
@@ -292,6 +296,7 @@ public sealed class PitWallScreenRenderer
                     FormatNumber(row.CarNumber),
                     driver,
                     team,
+                    FormatValue(row.TotalTime),
                     FormatValue(row.GapToLeader),
                     FormatValue(row.IntervalToAhead),
                     FormatValue(row.LastLap),
@@ -313,6 +318,7 @@ public sealed class PitWallScreenRenderer
                     Markup.Escape(position),
                     Markup.Escape(row.DriverName),
                     Markup.Escape(row.TeamName),
+                    FormatValue(row.TotalTime),
                     FormatValue(row.GapToLeader),
                     FormatValue(row.LastLap),
                     FormatValue(row.BestLap),
