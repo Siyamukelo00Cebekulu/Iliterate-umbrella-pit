@@ -724,3 +724,10 @@ If development time becomes constrained, defer features in this order:
 3. Further depth in staff, facilities, and sponsor systems.
 
 Do not sacrifice the core season loop, financial constraints, R&D consequences, or AI team participation to implement optional depth prematurely.
+
+<!-- mermaid-ai-skills:start -->
+## Mermaid Diagrams
+
+When the user asks to create, edit, or visualize a diagram, follow the
+instructions in `.github/instructions/mermaid.instructions.md`.
+<!-- mermaid-ai-skills:end -->
