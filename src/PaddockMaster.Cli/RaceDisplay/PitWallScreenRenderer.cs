@@ -457,15 +457,16 @@ public sealed class PitWallScreenRenderer
         {
             $"WINDOW {_theme.Estimate(strategy.PitWindow)}  " +
             $"NEXT {_theme.Tyre(strategy.NextTyre)}  STOPS {FormatNumber(strategy.PlannedStops)}",
-            $"BOX NOW {_theme.Estimate(strategy.RejoinPosition)}  " +
+            $"REJOIN {_theme.Estimate(strategy.RejoinPosition)}  " +
             $"TRAFFIC {FormatValue(strategy.TrafficLevel)}  " +
-            $"TIME LOST {_theme.Estimate(strategy.TimeLostIfPittingNow)}"
+            $"PIT DELTA {_theme.Estimate(strategy.TimeLostIfPittingNow)}"
         };
 
         if (!string.IsNullOrWhiteSpace(strategy.Recommendation))
         {
             lines.Add($"ENGINEER {Markup.Escape(strategy.Recommendation)}");
         }
+        lines.Add("DETERMINISTIC MODEL | positive rival deltas favor your car");
 
         if (strategy.RivalProjections is { Count: > 0 })
         {
@@ -550,25 +551,27 @@ public sealed class PitWallScreenRenderer
             return BuildPanel(title, "No radio messages.");
         }
 
-        RadioMessageView message = radio.Messages[^1];
-        string lap = message.Lap is int value ? $"L{value}" : "--";
-        string time = string.IsNullOrWhiteSpace(message.Time)
-            ? "--:--"
-            : Markup.Escape(message.Time);
-        string unread = message.IsUnread ? "*" : string.Empty;
-        string reply = message.NeedsReply
-            ? $" {Markup.Escape("[reply]")}"
-            : string.Empty;
-        var lines = new List<string>
+        var lines = new List<string>();
+        RadioMessageView[] recentMessages = radio.Messages.TakeLast(4).ToArray();
+        foreach (RadioMessageView message in recentMessages)
         {
-            $"{lap} {time} {unread}{_theme.RadioTag(message.Type)} " +
-            $"{Markup.Escape(message.Sender)} > {Markup.Escape(message.Recipient)}{reply}",
-            Markup.Escape(message.Text)
-        };
-        if (message.NeedsReply && message.QuickOptions is { Count: > 0 })
-        {
-            lines.AddRange(message.QuickOptions.Select((option, index) =>
-                $"{index + 1} {Markup.Escape(option)}"));
+            string lap = message.Lap is int value ? $"L{value}" : "--";
+            string time = string.IsNullOrWhiteSpace(message.Time)
+                ? "--:--"
+                : Markup.Escape(message.Time);
+            string unread = message.IsUnread ? "*" : string.Empty;
+            string reply = message.NeedsReply
+                ? $" {Markup.Escape("[reply]")}"
+                : string.Empty;
+            lines.Add(
+                $"{lap} {time} {unread}{_theme.RadioTag(message.Type)} " +
+                $"{Markup.Escape(message.Sender)} > {Markup.Escape(message.Recipient)}{reply}");
+            lines.Add(Markup.Escape(message.Text));
+            if (message.NeedsReply && message.QuickOptions is { Count: > 0 })
+            {
+                lines.AddRange(message.QuickOptions.Select((option, index) =>
+                    $"{index + 1} {Markup.Escape(option)}"));
+            }
         }
 
         return BuildMarkupPanel(title, string.Join(Environment.NewLine, lines));
@@ -705,6 +708,14 @@ public sealed class PitWallScreenRenderer
             lines.Add("SPEED TRACE --");
             lines.Add("No vehicle telemetry samples are available from the current simulation.");
         }
+        if (telemetry.LastLapSectors is not null)
+        {
+            lines.Add(FormatSectorSpeedAggregate("S1", telemetry.LastLapSectors.Sector1));
+            lines.Add(FormatSectorSpeedAggregate("S2", telemetry.LastLapSectors.Sector2));
+            lines.Add(FormatSectorSpeedAggregate("S3", telemetry.LastLapSectors.Sector3));
+        }
+
+        lines.Add("DETERMINISTIC MODEL | sector estimates, not track sensor data");
 
         return BuildMarkupPanel("TELEMETRY", string.Join(Environment.NewLine, lines));
     }

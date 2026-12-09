@@ -125,6 +125,74 @@ public sealed class RaceSimulationTests
         Assert.True(efficientTime < conservativeTime);
     }
 
+    [Fact]
+    public void StrategyProjectionsAreStableForTheSameRaceState()
+    {
+        RaceEntry[] entries = CreateEntries();
+        entries[0] = entries[0] with { Reliability = 100, DriverName = "Driver 1" };
+        var first = new RaceSimulation(entries, 20, 91);
+        var second = new RaceSimulation(entries, 20, 91);
+        first.RunQualifying();
+        second.RunQualifying();
+        first.Start();
+        second.Start();
+        first.Step();
+        second.Step();
+
+        RaceStrategyProjectionSnapshot projection =
+            Assert.Single(first.GetStrategyProjections("Team 1"));
+        RaceStrategyProjectionSnapshot replayed =
+            Assert.Single(second.GetStrategyProjections("Team 1"));
+
+        Assert.Equal(projection with { RivalProjections = Array.Empty<RivalPitProjectionSnapshot>() },
+            replayed with { RivalProjections = Array.Empty<RivalPitProjectionSnapshot>() });
+        Assert.Equal(projection.RivalProjections, replayed.RivalProjections);
+        Assert.InRange(projection.PlannedStops, 0, 1);
+        Assert.True(projection.ProjectedFinishTimeSeconds > 0);
+        Assert.True(double.IsFinite(projection.TimeDeltaPittingNextLapSeconds));
+        if (projection.PitWindowStartLap is int start &&
+            projection.PitWindowEndLap is int end)
+        {
+            Assert.True(start <= end);
+        }
+    }
+
+    [Fact]
+    public void PlayerTelemetryContainsDeterministicSectorSamples()
+    {
+        RaceEntry[] entries = CreateEntries();
+        entries[0] = entries[0] with { Reliability = 100 };
+        var first = new RaceSimulation(entries, 3, 92);
+        var second = new RaceSimulation(entries, 3, 92);
+        first.RunQualifying();
+        second.RunQualifying();
+        first.Start();
+        second.Start();
+        first.Step();
+        second.Step();
+
+        RaceTelemetrySample[] samples = first.GetSnapshot("Team 1")
+            .Cars!
+            .Single(car => car.TeamName == "Team 1")
+            .TelemetrySamples!
+            .ToArray();
+        RaceTelemetrySample[] replayed = second.GetSnapshot("Team 1")
+            .Cars!
+            .Single(car => car.TeamName == "Team 1")
+            .TelemetrySamples!
+            .ToArray();
+
+        Assert.Equal(new[] { 1, 2, 3 }, samples.Select(sample => sample.Sector));
+        Assert.Equal(samples, replayed);
+        Assert.All(samples, sample =>
+        {
+            Assert.InRange(sample.SpeedKph, 50, 400);
+            Assert.InRange(sample.Gear, 1, 8);
+            Assert.InRange(sample.ThrottlePercent, 0, 100);
+            Assert.InRange(sample.BrakePercent, 0, 100);
+        });
+    }
+
     private static RaceSimulation CreateRace(int seed)
     {
         return new RaceSimulation(CreateEntries(), 20, seed);

@@ -47,7 +47,9 @@ if (!created.Succeeded)
 
 GameStore.Save(savePath, session.State);
 
-var renderer = new DashboardRenderer();
+var renderer = new DashboardRenderer(
+    displayOptions.CreateTheme(),
+    AnsiConsole.Console);
 DashboardSection selectedSection = DashboardSection.Overview;
 DashboardSection[] dashboardSections = Enum.GetValues<DashboardSection>();
 Dictionary<string, DashboardSection> sectionChoices = dashboardSections

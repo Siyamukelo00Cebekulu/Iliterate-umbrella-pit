@@ -8,6 +8,12 @@ namespace PaddockMaster.Cli.RaceDisplay.Session;
 
 public sealed class RaceSimulationSession : IRaceSession
 {
+    private sealed record RadioHistoryEntry(
+        int CarNumber,
+        RadioMessageView Message,
+        IReadOnlyList<PitWallCommand?> Actions,
+        string StrategyKey);
+
     private readonly object _sync = new();
     private readonly RaceSimulation _simulation;
     private readonly Guid _playerTeamId;
@@ -17,6 +23,8 @@ public sealed class RaceSimulationSession : IRaceSession
     private readonly CommentaryService? _commentaryService;
     private readonly CommentaryContext _commentaryContext;
     private readonly List<ScheduledRaceCommand> _pendingPitCalls = new();
+    private readonly List<RadioHistoryEntry> _radioHistory = new();
+    private readonly HashSet<int> _fuelAdviceActiveCars = new();
     private int _drainedEventCount;
 
     public RaceSimulationSession(
@@ -80,6 +88,13 @@ public sealed class RaceSimulationSession : IRaceSession
                 .ToArray();
             IReadOnlyList<RaceFuelAdvice> fuelAdvice =
                 RaceStrategyAdvisor.GetFuelAdvice(snapshot, _playerTeamName, _totalLaps);
+            RaceStrategyProjectionSnapshot[] strategyProjections =
+                _simulation.GetStrategyProjections(_playerTeamName).ToArray();
+            RaceStrategyProjectionSnapshot? strategyProjection = ownCars
+                .Select(car => strategyProjections.FirstOrDefault(projection =>
+                    string.Equals(projection.DriverName, car.DriverName, StringComparison.Ordinal)))
+                .FirstOrDefault(projection => projection is not null);
+            EnsureRadioAdvice(snapshot.CurrentLap, ownCars, strategyProjections, fuelAdvice);
             IReadOnlyList<RaceTimingRow> timingRows = cars
                 .Select(ToTimingRow)
                 .ToArray();
@@ -112,30 +127,18 @@ public sealed class RaceSimulationSession : IRaceSession
                 TimingRows: timingRows,
                 OwnCars: ownCars.Select(ToOwnCarView).ToArray(),
                 Telemetry: CreateTelemetryView(ownCars),
-                Strategy: new RaceStrategyView(
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    Recommendation: fuelAdvice.LastOrDefault()?.Message),
+                Strategy: ToStrategyView(
+                    strategyProjection,
+                    strategyProjection is null
+                        ? null
+                        : fuelAdvice.FirstOrDefault(advice =>
+                            string.Equals(
+                                advice.DriverName,
+                                strategyProjection.DriverName,
+                                StringComparison.Ordinal))?.Message),
                 Battles: BuildBattles(cars, ownCars),
                 Commentary: _commentaryService?.History,
-                Radio: new RadioPanelView(
-                    fuelAdvice.Count,
-                    fuelAdvice.Select(advice => new RadioMessageView(
-                        snapshot.CurrentLap,
-                        null,
-                        RadioMessageType.Engineer,
-                        "Chief Engineer",
-                        advice.DriverName,
-                        advice.Message,
-                        IsUnread: true,
-                        NeedsReply: true,
-                        QuickOptions: new[] { "Box next lap", "Conserve pace" }))
-                        .ToArray()),
+                Radio: BuildRadioPanel(),
                 Classification: classification);
         }
     }
@@ -149,6 +152,7 @@ public sealed class RaceSimulationSession : IRaceSession
                 .ToArray();
             _drainedEventCount += events.Count;
             ProcessCommentary(events);
+            ProcessRadioEvents(events);
             return events;
         }
     }
@@ -231,6 +235,7 @@ public sealed class RaceSimulationSession : IRaceSession
 
     private static OwnCarView ToOwnCarView(RaceCarSnapshot car)
     {
+        RaceTelemetrySample? latestTelemetry = car.TelemetrySamples?.LastOrDefault();
         return new OwnCarView(
         DriverName: car.DriverName ?? "Unknown driver",
         TyreCompound: car.Tyre,
@@ -247,8 +252,8 @@ public sealed class RaceSimulationSession : IRaceSession
         EngineHealthPercent: null,
         BrakeHealthPercent: null,
         GearboxHealthPercent: null,
-        EngineTemperatureCelsius: null,
-        BrakeTemperatureCelsius: null,
+        EngineTemperatureCelsius: latestTelemetry?.EngineTemperatureCelsius,
+        BrakeTemperatureCelsius: latestTelemetry?.BrakeTemperatureCelsius,
         GearboxTemperatureCelsius: null,
         DamagePercent: null,
         CurrentStintPlan: null,
@@ -262,24 +267,275 @@ public sealed class RaceSimulationSession : IRaceSession
         IReadOnlyList<RaceCarSnapshot> ownCars)
     {
         RaceCarSnapshot? selectedCar = ownCars.FirstOrDefault();
-        if (selectedCar?.LapTimes is not { Count: > 0 } lapTimes)
+        RaceTelemetrySample[] allTelemetry = selectedCar?.TelemetrySamples?.ToArray() ??
+            Array.Empty<RaceTelemetrySample>();
+        if (allTelemetry.Length == 0)
         {
             return new TelemetryView(null, Array.Empty<TelemetrySampleView>(), null);
         }
 
-        TelemetrySampleView[] samples = lapTimes
-            .Select(lapTime => new TelemetrySampleView(
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                lapTime))
+        int latestLap = allTelemetry[^1].Lap;
+        TelemetrySampleView[] samples = allTelemetry
+            .Where(sample => sample.Lap == latestLap)
+            .Select(sample => new TelemetrySampleView(
+                sample.SpeedKph,
+                sample.Gear,
+                sample.RpmThousands,
+                sample.ThrottlePercent,
+                sample.BrakePercent,
+                sample.EngineTemperatureCelsius,
+                sample.BrakeTemperatureCelsius,
+                sample.TyreTemperatureCelsius,
+                sample.LapTimeSeconds,
+                sample.Sector))
             .ToArray();
-        return new TelemetryView(samples[^1], samples, null);
+        RaceTelemetrySample[] latestLapSamples = allTelemetry
+            .Where(sample => sample.Lap == latestLap)
+            .ToArray();
+        SectorSpeedAggregate? Aggregate(int sector)
+        {
+            double[] speeds = latestLapSamples
+                .Where(sample => sample.Sector == sector)
+                .Select(sample => sample.SpeedKph)
+                .ToArray();
+            return speeds.Length == 0
+                ? null
+                : new SectorSpeedAggregate(speeds.Average(), speeds.Max(), speeds.Min());
+        }
+
+        return new TelemetryView(
+            samples[^1],
+            samples,
+            new SectorTelemetryView(Aggregate(1), Aggregate(2), Aggregate(3)));
+    }
+
+    private static RaceStrategyView ToStrategyView(
+        RaceStrategyProjectionSnapshot? projection,
+        string? fuelAdvice)
+    {
+        if (projection is null)
+        {
+            return new RaceStrategyView(
+                null, null, null, null, null, null, null,
+                Recommendation: fuelAdvice);
+        }
+
+        string pitWindow = projection.PitWindowStartLap is int start &&
+            projection.PitWindowEndLap is int end
+                ? start == end ? $"L{start}" : $"L{start}-L{end}"
+                : "No stop";
+        string timeDelta = $"{projection.TimeDeltaPittingNextLapSeconds:+0.0;-0.0;0.0}s";
+        string? rejoin = projection.RejoinPosition is int position
+            ? $"P{position}"
+            : null;
+        string traffic = projection.CarsWithinTwoSecondsAtRejoin == 0
+            ? "Clear"
+            : $"{projection.CarsWithinTwoSecondsAtRejoin} cars within 2.0s";
+
+        return new RaceStrategyView(
+            new EstimatedValueView(pitWindow, null, null, IsExact: true),
+            projection.RecommendedTyre,
+            projection.PlannedStops,
+            rejoin is null
+                ? null
+                : new EstimatedValueView(rejoin, null, null, IsExact: true),
+            traffic,
+            new EstimatedValueView(timeDelta, null, null, IsExact: true),
+            projection.RivalProjections
+                .Select(rival => new RivalPitProjectionView(
+                    rival.DriverName,
+                    new EstimatedValueView(
+                        $"{rival.UndercutAdvantageSeconds:+0.0;-0.0;0.0}s",
+                        null,
+                        null,
+                        IsExact: true),
+                    new EstimatedValueView(
+                        $"{rival.OvercutAdvantageSeconds:+0.0;-0.0;0.0}s",
+                        null,
+                        null,
+                        IsExact: true)))
+                .ToArray(),
+            Recommendation: fuelAdvice ?? projection.Recommendation);
+    }
+
+    private void EnsureRadioAdvice(
+        int currentLap,
+        IReadOnlyList<RaceCarSnapshot> ownCars,
+        IReadOnlyList<RaceStrategyProjectionSnapshot> projections,
+        IReadOnlyList<RaceFuelAdvice> fuelAdvice)
+    {
+        var activeFuelAdviceCars = new HashSet<int>();
+        foreach (RaceCarSnapshot car in ownCars)
+        {
+            int carNumber = Array.FindIndex(
+                _playerDriverNames,
+                name => string.Equals(name, car.DriverName, StringComparison.Ordinal)) + 1;
+            if (carNumber < 1)
+            {
+                continue;
+            }
+
+            RaceStrategyProjectionSnapshot? projection = projections.FirstOrDefault(item =>
+                string.Equals(item.DriverName, car.DriverName, StringComparison.Ordinal));
+            RaceFuelAdvice? fuel = fuelAdvice.FirstOrDefault(item =>
+                string.Equals(item.DriverName, car.DriverName, StringComparison.Ordinal));
+            bool newFuelAdvice = fuel is not null &&
+                !_fuelAdviceActiveCars.Contains(carNumber);
+            if (fuel is not null)
+            {
+                activeFuelAdviceCars.Add(carNumber);
+            }
+            if (fuel is not null && !newFuelAdvice)
+            {
+                continue;
+            }
+            if (_radioHistory.Any(entry =>
+                entry.CarNumber == carNumber && entry.Message.NeedsReply))
+            {
+                continue;
+            }
+
+            bool pitWindowOpensNextLap = projection is not null &&
+                projection.PlannedStops > 0 &&
+                projection.PitWindowStartLap <= currentLap + 1 &&
+                projection.PitWindowEndLap >= currentLap + 1;
+            bool paceChangeRecommended = projection is not null &&
+                projection.CurrentPaceMode != projection.RecommendedPaceMode;
+            if (fuel is null && !pitWindowOpensNextLap && !paceChangeRecommended)
+            {
+                continue;
+            }
+
+            string key = fuel is not null
+                ? $"fuel-{carNumber}-{currentLap}"
+                : $"strategy-{carNumber}-{projection!.PitWindowStartLap}-" +
+                  $"{projection.PitWindowEndLap}-{projection.RecommendedPaceMode}";
+            if (_radioHistory.Any(message =>
+                message.CarNumber == carNumber &&
+                string.Equals(message.StrategyKey, key, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            var options = new List<(string Label, PitWallCommand? Action)>();
+            if (fuel is not null || pitWindowOpensNextLap)
+            {
+                TyreCompound tyre = projection?.RecommendedTyre ?? TyreCompound.Medium;
+                options.Add((
+                    $"Box next lap ({tyre})",
+                    new PitCallCommand(carNumber, 0, ToPitWallTyre(tyre))));
+            }
+
+            CorePaceMode? paceRecommendation = fuel is not null
+                ? CorePaceMode.Conserve
+                : projection?.RecommendedPaceMode;
+            if (projection is not null &&
+                paceRecommendation is CorePaceMode recommendedMode &&
+                projection.CurrentPaceMode != recommendedMode)
+            {
+                PitWallPaceMode pace = ToPitWallPaceMode(recommendedMode);
+                options.Add((
+                    $"Set {recommendedMode} pace",
+                    new SetPaceCommand(carNumber, pace)));
+            }
+
+            options.Add(("Stay out", null));
+            string advice = fuel?.Message ?? projection!.Recommendation;
+            string text = $"{advice} Reply to accept a call; no action is taken without your response.";
+            AppendRadioMessage(
+                carNumber,
+                currentLap,
+                RadioMessageType.Engineer,
+                "Chief Engineer",
+                car.DriverName ?? "Driver",
+                text,
+                needsReply: true,
+                options.Select(option => option.Label).ToArray(),
+                options.Select(option => option.Action).ToArray(),
+                key);
+        }
+
+        _fuelAdviceActiveCars.RemoveWhere(carNumber =>
+            !activeFuelAdviceCars.Contains(carNumber));
+        foreach (int carNumber in activeFuelAdviceCars)
+        {
+            _fuelAdviceActiveCars.Add(carNumber);
+        }
+    }
+
+    private RadioPanelView BuildRadioPanel()
+    {
+        RadioMessageView[] messages = _radioHistory
+            .Select(entry => entry.Message)
+            .ToArray();
+        int unread = messages.Count(message => message.IsUnread);
+        for (int index = 0; index < _radioHistory.Count; index++)
+        {
+            RadioHistoryEntry entry = _radioHistory[index];
+            if (entry.Message.IsUnread)
+            {
+                _radioHistory[index] = entry with
+                {
+                    Message = entry.Message with { IsUnread = false }
+                };
+            }
+        }
+
+        return new RadioPanelView(unread, messages);
+    }
+
+    private void AppendRadioMessage(
+        int carNumber,
+        int lap,
+        RadioMessageType type,
+        string sender,
+        string recipient,
+        string text,
+        bool needsReply,
+        IReadOnlyList<string>? quickOptions,
+        IReadOnlyList<PitWallCommand?>? actions,
+        string strategyKey)
+    {
+        _radioHistory.Add(new RadioHistoryEntry(
+            carNumber,
+            new RadioMessageView(
+                lap,
+                null,
+                type,
+                sender,
+                recipient,
+                text,
+                IsUnread: true,
+                NeedsReply: needsReply,
+                quickOptions),
+            actions ?? Array.Empty<PitWallCommand?>(),
+            strategyKey));
+        if (_radioHistory.Count > 40)
+        {
+            _radioHistory.RemoveRange(0, _radioHistory.Count - 40);
+        }
+    }
+
+    private static PitWallTyre ToPitWallTyre(TyreCompound tyre)
+    {
+        return tyre switch
+        {
+            TyreCompound.Soft => PitWallTyre.Soft,
+            TyreCompound.Medium => PitWallTyre.Medium,
+            TyreCompound.Hard => PitWallTyre.Hard,
+            _ => throw new ArgumentOutOfRangeException(nameof(tyre), tyre, null)
+        };
+    }
+
+    private static PitWallPaceMode ToPitWallPaceMode(CorePaceMode paceMode)
+    {
+        return paceMode switch
+        {
+            CorePaceMode.Conserve => PitWallPaceMode.Conserve,
+            CorePaceMode.Neutral => PitWallPaceMode.Standard,
+            CorePaceMode.Push => PitWallPaceMode.Push,
+            _ => throw new ArgumentOutOfRangeException(nameof(paceMode), paceMode, null)
+        };
     }
 
     private static IReadOnlyList<BattleTargetView> BuildBattles(
@@ -348,6 +604,18 @@ public sealed class RaceSimulationSession : IRaceSession
             return Reject("There are no race ticks remaining for this command.");
         }
 
+        MarkRadioRequestsHandled(command.CarNumber);
+        AppendRadioMessage(
+            command.CarNumber ?? 1,
+            _simulation.GetSnapshot().CurrentLap,
+            RadioMessageType.Engineer,
+            "Chief Engineer",
+            driverName ?? "Team",
+            $"Pace call queued for lap {tick}: {mode}.",
+            needsReply: false,
+            quickOptions: null,
+            actions: null,
+            strategyKey: $"pace-call-{tick}-{driverName}-{mode}");
         return new RaceCommandSubmission(
             RaceCommandSubmissionStatus.Queued,
             tick);
@@ -384,7 +652,35 @@ public sealed class RaceSimulationSession : IRaceSession
         }
 
         _pendingPitCalls.Add(queued!);
+        MarkRadioRequestsHandled(command.CarNumber);
+        AppendRadioMessage(
+            command.CarNumber ?? 1,
+            currentLap,
+            RadioMessageType.Engineer,
+            "Chief Engineer",
+            driverName ?? "Team",
+            $"Pit call queued for lap {tick}.",
+            needsReply: false,
+            quickOptions: null,
+            actions: null,
+            strategyKey: $"pit-call-{tick}-{driverName}");
         return new RaceCommandSubmission(RaceCommandSubmissionStatus.Queued, tick);
+    }
+
+    private void MarkRadioRequestsHandled(int? carNumber)
+    {
+        for (int index = 0; index < _radioHistory.Count; index++)
+        {
+            RadioHistoryEntry entry = _radioHistory[index];
+            if (entry.Message.NeedsReply &&
+                (carNumber is null || entry.CarNumber == carNumber.Value))
+            {
+                _radioHistory[index] = entry with
+                {
+                    Message = entry.Message with { IsUnread = false, NeedsReply = false }
+                };
+            }
+        }
     }
 
     private RaceCommandSubmission CancelPitCall(CancelPitCallCommand command)
@@ -421,26 +717,73 @@ public sealed class RaceSimulationSession : IRaceSession
         }
 
         RaceSimulationSnapshot snapshot = _simulation.GetSnapshot(_playerTeamName);
-        string driverName = _playerDriverNames[command.CarNumber - 1];
-        RaceFuelAdvice? advice = RaceStrategyAdvisor
-            .GetFuelAdvice(snapshot, _playerTeamName, _totalLaps)
-            .FirstOrDefault(candidate => candidate.DriverName == driverName);
-        if (advice is null)
+        RaceCarSnapshot[] ownCars = snapshot.Cars?
+            .Where(car => string.Equals(
+                car.TeamName,
+                _playerTeamName,
+                StringComparison.Ordinal))
+            .ToArray() ?? Array.Empty<RaceCarSnapshot>();
+        EnsureRadioAdvice(
+            snapshot.CurrentLap,
+            ownCars,
+            _simulation.GetStrategyProjections(_playerTeamName),
+            RaceStrategyAdvisor.GetFuelAdvice(snapshot, _playerTeamName, _totalLaps));
+
+        int historyIndex = _radioHistory.FindLastIndex(entry =>
+            entry.CarNumber == command.CarNumber && entry.Message.NeedsReply);
+        if (historyIndex < 0)
         {
             return Reject("There is no active radio recommendation for that car.");
         }
 
-        return command.OptionNumber switch
+        RadioHistoryEntry entry = _radioHistory[historyIndex];
+        if (command.OptionNumber < 1 ||
+            command.OptionNumber > entry.Actions.Count)
         {
-            1 => SubmitPitCall(new PitCallCommand(
-                command.CarNumber,
-                0,
-                PitWallTyre.Medium)),
-            2 => SubmitPace(new SetPaceCommand(
-                command.CarNumber,
-                PitWallPaceMode.Conserve)),
-            _ => Reject("That radio reply option is not available.")
+            return Reject("That radio reply option is not available.");
+        }
+
+        PitWallCommand? action = entry.Actions[command.OptionNumber - 1];
+        RaceCommandSubmission result = action switch
+        {
+            null => new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted),
+            PitCallCommand pit => SubmitPitCall(pit),
+            SetPaceCommand pace => SubmitPace(pace),
+            _ => Reject("That radio reply action is not supported.")
         };
+        if (result.Status == RaceCommandSubmissionStatus.Rejected)
+        {
+            return result;
+        }
+
+        historyIndex = _radioHistory.FindLastIndex(item =>
+            string.Equals(item.StrategyKey, entry.StrategyKey, StringComparison.Ordinal));
+        if (historyIndex >= 0)
+        {
+            _radioHistory[historyIndex] = entry with
+            {
+                Message = entry.Message with { IsUnread = false, NeedsReply = false }
+            };
+        }
+        string replyText = action switch
+        {
+            null => "Copy. We will stay out.",
+            PitCallCommand => "Copy. Box call received.",
+            SetPaceCommand pace => $"Copy. Switching to {pace.Mode} pace.",
+            _ => "Copy."
+        };
+        AppendRadioMessage(
+            command.CarNumber,
+            _simulation.GetSnapshot().CurrentLap,
+            RadioMessageType.Driver,
+            _playerDriverNames[command.CarNumber - 1],
+            "Chief Engineer",
+            replyText,
+            needsReply: false,
+            quickOptions: null,
+            actions: null,
+            strategyKey: $"radio-reply-{command.CarNumber}-{_radioHistory.Count}");
+        return result;
     }
 
     private RaceCommandSubmission SkipToEnd()
@@ -516,6 +859,63 @@ public sealed class RaceSimulationSession : IRaceSession
         {
             _commentaryService.ProcessTick(tickEvents, _commentaryContext);
         }
+    }
+
+    private void ProcessRadioEvents(IReadOnlyList<RaceEvent> events)
+    {
+        int lap = _simulation.GetSnapshot().CurrentLap;
+        foreach (RaceEvent raceEvent in events)
+        {
+            switch (raceEvent)
+            {
+                case PitCompletedEvent pit when string.Equals(
+                    pit.TeamName,
+                    _playerTeamName,
+                    StringComparison.Ordinal):
+                {
+                    int carNumber = FindCarNumber(pit.DriverName);
+                    AppendRadioMessage(
+                        carNumber,
+                        lap,
+                        RadioMessageType.Driver,
+                        pit.DriverName ?? "Driver",
+                        "Chief Engineer",
+                        $"Box complete. Running {pit.Tyre} tyres.",
+                        needsReply: false,
+                        quickOptions: null,
+                        actions: null,
+                        strategyKey: $"pit-complete-{carNumber}-{lap}");
+                    break;
+                }
+                case PaceChangedEvent pace when string.Equals(
+                    pace.TeamName,
+                    _playerTeamName,
+                    StringComparison.Ordinal):
+                {
+                    int carNumber = FindCarNumber(pace.DriverName);
+                    AppendRadioMessage(
+                        carNumber,
+                        lap,
+                        RadioMessageType.Driver,
+                        pace.DriverName ?? "Driver",
+                        "Chief Engineer",
+                        $"Copy. {pace.PaceMode} pace is active.",
+                        needsReply: false,
+                        quickOptions: null,
+                        actions: null,
+                        strategyKey: $"pace-applied-{carNumber}-{lap}-{pace.PaceMode}");
+                    break;
+                }
+            }
+        }
+    }
+
+    private int FindCarNumber(string? driverName)
+    {
+        int index = Array.FindIndex(
+            _playerDriverNames,
+            name => string.Equals(name, driverName, StringComparison.Ordinal));
+        return index < 0 ? 1 : index + 1;
     }
 
     private static RaceCommandSubmission Reject(string reason)

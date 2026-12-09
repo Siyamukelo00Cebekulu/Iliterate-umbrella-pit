@@ -2,7 +2,7 @@ using PaddockMaster.Core;
 
 namespace PaddockMaster.Cli.RaceDisplay;
 
-// TODO(core): Expose own-car tyre, fuel, battery, power-unit, damage, and driver-state telemetry.
+// TODO(core): Expose per-corner tyre wear, battery, power-unit health, damage, and driver-state telemetry.
 public sealed record OwnCarView(
     string DriverName,
     TyreCompound? TyreCompound,
@@ -35,7 +35,6 @@ public sealed record CornerValues(
     double? RearLeft,
     double? RearRight);
 
-// TODO(core): Expose pit windows, rejoin/traffic projections, time loss, and undercut/overcut estimates.
 public sealed record RaceStrategyView(
     EstimatedValueView? PitWindow,
     TyreCompound? NextTyre,
@@ -70,7 +69,8 @@ public enum BattleTargetRelation
 public sealed record EstimatedValueView(
     string? Value,
     string? Range,
-    EstimateConfidence? Confidence);
+    EstimateConfidence? Confidence,
+    bool IsExact = false);
 
 public enum EstimateConfidence
 {
@@ -79,7 +79,6 @@ public enum EstimateConfidence
     High
 }
 
-// TODO(core): Add filtered driver-radio and race-control message events with reply options.
 public sealed record RadioPanelView(
     int UnreadCount,
     IReadOnlyList<RadioMessageView> Messages);
@@ -128,7 +127,6 @@ public enum TrackWetness
     Wet
 }
 
-// TODO(core): Provide selected-car telemetry samples or per-sector speed aggregates.
 public sealed record TelemetryView(
     TelemetrySampleView? LatestSample,
     IReadOnlyList<TelemetrySampleView>? LastLapSamples,
@@ -143,7 +141,8 @@ public sealed record TelemetrySampleView(
     double? EngineTemperatureCelsius,
     double? BrakeTemperatureCelsius,
     double? TyreTemperatureCelsius,
-    double? LapTimeSeconds = null);
+    double? LapTimeSeconds = null,
+    int? Sector = null);
 
 public sealed record SectorTelemetryView(
     SectorSpeedAggregate? Sector1,

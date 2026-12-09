@@ -76,9 +76,18 @@ public sealed class Theme
 
     public string Estimate(EstimatedValueView? estimate)
     {
-        if (estimate is null ||
-            string.IsNullOrWhiteSpace(estimate.Value) ||
-            string.IsNullOrWhiteSpace(estimate.Range) ||
+        if (estimate is null || string.IsNullOrWhiteSpace(estimate.Value))
+        {
+            return "--";
+        }
+
+        string value = Spectre.Console.Markup.Escape(estimate.Value);
+        if (estimate.IsExact)
+        {
+            return NoColor ? value : $"[dim]{value}[/]";
+        }
+
+        if (string.IsNullOrWhiteSpace(estimate.Range) ||
             estimate.Confidence is null)
         {
             return "--";

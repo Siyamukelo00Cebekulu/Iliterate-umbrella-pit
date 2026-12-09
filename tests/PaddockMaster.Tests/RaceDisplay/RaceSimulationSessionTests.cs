@@ -39,6 +39,9 @@ public sealed class RaceSimulationSessionTests
         Assert.Equal(100d, ownCar.FuelMassKg);
         Assert.NotNull(ownCar.FuelLapsRemaining);
         Assert.Equal("Neutral", ownCar.PaceMode);
+        Assert.True(initial.Strategy!.PitWindow!.IsExact);
+        Assert.NotNull(initial.Strategy.TimeLostIfPittingNow);
+        Assert.Contains("Best modeled pace", initial.Strategy.Recommendation);
         Assert.Null(initialRows.First(row => !row.IsPlayerCar).PaceMode);
         Assert.NotNull(initialRows.First(row => !row.IsPlayerCar).TotalTime);
         RaceCarSnapshot rivalSnapshot = simulation
@@ -56,7 +59,10 @@ public sealed class RaceSimulationSessionTests
         Assert.NotNull(ownRow.LastLap);
         Assert.NotNull(ownRow.BestLap);
         Assert.NotNull(oneLap.Telemetry!.LatestSample!.LapTimeSeconds);
-        Assert.Single(oneLap.Telemetry.LastLapSamples!);
+        Assert.Equal(3, oneLap.Telemetry.LastLapSamples!.Count);
+        Assert.All(oneLap.Telemetry.LastLapSamples, sample =>
+            Assert.NotNull(sample.SpeedKph));
+        Assert.NotNull(oneLap.Telemetry.LastLapSectors!.Sector1);
 
         session.Step();
         RaceView finished = session.GetView(playerTeamId);
@@ -151,7 +157,11 @@ public sealed class RaceSimulationSessionTests
         RadioMessageView message = Assert.Single(initial.Radio!.Messages);
         Assert.Equal(RadioMessageType.Engineer, message.Type);
         Assert.Contains("Fuel range", message.Text);
-        Assert.Equal(new[] { "Box next lap", "Conserve pace" }, message.QuickOptions);
+        Assert.Contains(
+            message.QuickOptions!,
+            option => option.StartsWith("Box next lap", StringComparison.Ordinal));
+        Assert.Contains("Set Conserve pace", message.QuickOptions!);
+        Assert.Contains("Stay out", message.QuickOptions!);
         Assert.Contains("Fuel range", initial.Strategy!.Recommendation);
 
         RaceCommandSubmission submission = session.Submit(
@@ -164,7 +174,12 @@ public sealed class RaceSimulationSessionTests
         Assert.Equal(
             "Conserve",
             Assert.Single(session.GetView(playerTeamId).OwnCars!).PaceMode);
-        Assert.Empty(session.GetView(playerTeamId).Radio!.Messages);
+        RadioMessageView[] history = session.GetView(playerTeamId).Radio!.Messages.ToArray();
+        Assert.NotEmpty(history);
+        RadioMessageView nextAdvice = Assert.Single(
+            history.Where(message => message.NeedsReply));
+        Assert.Contains("Best modeled pace: Push", nextAdvice.Text);
+        Assert.Contains("Set Push pace", nextAdvice.QuickOptions!);
     }
 
     [Fact]
@@ -196,6 +211,10 @@ public sealed class RaceSimulationSessionTests
             .Cars!.Single(car => car.TeamName == playerTeamName);
         Assert.Equal(1, playerCar.PitStops);
         Assert.Contains(session.DrainEvents(), raceEvent => raceEvent is PitCompletedEvent);
+        Assert.Contains(
+            session.GetView(playerTeamId).Radio!.Messages,
+            message => message.Type == RadioMessageType.Driver &&
+                message.Text.StartsWith("Box complete", StringComparison.Ordinal));
     }
 
     [Fact]

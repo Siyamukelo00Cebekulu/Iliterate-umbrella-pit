@@ -1,4 +1,5 @@
 using PaddockMaster.Core;
+using PaddockMaster.Cli.RaceDisplay;
 using Spectre.Console;
 
 namespace PaddockMaster.Cli;
@@ -20,18 +21,34 @@ public enum DashboardSection
 
 public sealed class DashboardRenderer
 {
+    private readonly Theme _theme;
+    private readonly IAnsiConsole _console;
+
+    public DashboardRenderer(Theme? theme = null, IAnsiConsole? console = null)
+    {
+        _theme = theme ?? new Theme();
+        _console = console ?? AnsiConsole.Console;
+    }
+
     public void Render(GameSnapshot snapshot, DashboardSection section)
     {
-        AnsiConsole.Write(
-            new Rule("[bold cyan]PADDOCK MASTER[/]")
-                .RuleStyle(Color.Cyan));
+        if (_theme.Ascii)
+        {
+            _console.MarkupLine(_theme.Header("=== PADDOCK MASTER ==="));
+        }
+        else
+        {
+            _console.Write(
+                new Rule(_theme.Header("PADDOCK MASTER"))
+                    .RuleStyle(Color.Cyan));
+        }
 
-        AnsiConsole.MarkupLine(
-            $"[bold cyan]== {GetSectionTitle(section)} ==[/]");
+        _console.MarkupLine(
+            _theme.Header($"== {GetSectionTitle(section)} =="));
 
         if (snapshot.Team is null)
         {
-            AnsiConsole.MarkupLine("[yellow]No team has been created yet.[/]");
+            _console.MarkupLine("[yellow]No team has been created yet.[/]");
             return;
         }
 
@@ -94,7 +111,7 @@ public sealed class DashboardRenderer
         };
     }
 
-    private static void RenderOverview(GameSnapshot snapshot)
+    private void RenderOverview(GameSnapshot snapshot)
     {
         TeamSnapshot team = snapshot.Team!;
         string seasonProgress = snapshot.Season is null
@@ -122,26 +139,26 @@ public sealed class DashboardRenderer
                 $"Facilities: [bold]{team.Facilities.Count}[/]"))
         {
             Header = new PanelHeader("Team"),
-            Border = BoxBorder.Rounded
+            Border = _theme.Border
         };
 
-        AnsiConsole.Write(overview);
+        _console.Write(overview);
 
         if (team.Finances?.Bankrupt == true)
         {
-            AnsiConsole.MarkupLine("[bold red]The team is bankrupt.[/]");
+            _console.MarkupLine("[bold red]The team is bankrupt.[/]");
         }
 
         if (team.DevelopmentProject is not null)
         {
-            AnsiConsole.MarkupLine(
+            _console.MarkupLine(
                 $"[bold yellow]Active development:[/] " +
                 $"{Escape(team.DevelopmentProject.Component)} " +
                 $"([cyan]{team.DevelopmentProject.Progress}%[/])");
         }
     }
 
-    private static void RenderDrivers(TeamSnapshot team)
+    private void RenderDrivers(TeamSnapshot team)
     {
         var table = CreateTable(
             "Driver", "Pace", "Potential range", "Salary / race", "Races left", "Release fee");
@@ -161,13 +178,13 @@ public sealed class DashboardRenderer
         WriteTable(table, "Driver lineup and contracts");
     }
 
-    private static void RenderDriverMarket(
+    private void RenderDriverMarket(
         IReadOnlyList<DriverMarketSnapshot>? market,
         int maximumContractRaces)
     {
         if (market is null || market.Count == 0)
         {
-            AnsiConsole.MarkupLine("[grey]No drivers are currently available in the market.[/]");
+            _console.MarkupLine("[grey]No drivers are currently available in the market.[/]");
             return;
         }
 
@@ -185,7 +202,7 @@ public sealed class DashboardRenderer
         WriteTable(table, $"Available drivers | Maximum contract: {maximumContractRaces} races");
     }
 
-    private static void RenderStaff(TeamSnapshot team)
+    private void RenderStaff(TeamSnapshot team)
     {
         var table = CreateTable(
             "Staff member", "Role", "Rating", "Engineering", "Strategy", "Development");
@@ -203,7 +220,7 @@ public sealed class DashboardRenderer
         WriteTable(table, "Team staff");
     }
 
-    private static void RenderCar(CarSnapshot car)
+    private void RenderCar(CarSnapshot car)
     {
         var table = CreateTable("Rating", "Value", "Breakdown");
         table.AddRow(
@@ -221,7 +238,7 @@ public sealed class DashboardRenderer
         WriteTable(table, "Car ratings and modifiers");
     }
 
-    private static void RenderFacilities(TeamSnapshot team)
+    private void RenderFacilities(TeamSnapshot team)
     {
         var table = CreateTable("Facility", "Level", "Next upgrade");
         foreach (FacilitySnapshot facility in team.Facilities)
@@ -235,30 +252,30 @@ public sealed class DashboardRenderer
         WriteTable(table, "Facilities");
     }
 
-    private static void RenderDevelopment(TeamSnapshot team)
+    private void RenderDevelopment(TeamSnapshot team)
     {
         if (team.DevelopmentProject is null)
         {
-            AnsiConsole.MarkupLine("[grey]No component development project is active.[/]");
+            _console.MarkupLine("[grey]No component development project is active.[/]");
             return;
         }
 
-        AnsiConsole.Write(
+        _console.Write(
             new Panel(
                 new Markup(
                     $"Component: [bold cyan]{Escape(team.DevelopmentProject.Component)}[/]\n" +
                     $"Progress: [bold green]{team.DevelopmentProject.Progress}%[/]"))
             {
                 Header = new PanelHeader("Active project"),
-                Border = BoxBorder.Rounded
+                Border = _theme.Border
             });
     }
 
-    private static void RenderFinances(FinanceSnapshot? finances)
+    private void RenderFinances(FinanceSnapshot? finances)
     {
         if (finances is null)
         {
-            AnsiConsole.MarkupLine("[grey]Financial information is not available.[/]");
+            _console.MarkupLine("[grey]Financial information is not available.[/]");
             return;
         }
 
@@ -282,15 +299,15 @@ public sealed class DashboardRenderer
             $"Recent transactions | Balance: [{balanceColor}]{finances.Balance:C0}[/]");
         if (finances.Bankrupt)
         {
-            AnsiConsole.MarkupLine("[bold red]Bankruptcy conditions have been met.[/]");
+            _console.MarkupLine("[bold red]Bankruptcy conditions have been met.[/]");
         }
     }
 
-    private static void RenderSponsors(IReadOnlyList<SponsorSnapshot>? sponsors)
+    private void RenderSponsors(IReadOnlyList<SponsorSnapshot>? sponsors)
     {
         if (sponsors is null || sponsors.Count == 0)
         {
-            AnsiConsole.MarkupLine("[grey]There are no active sponsor agreements.[/]");
+            _console.MarkupLine("[grey]There are no active sponsor agreements.[/]");
             return;
         }
 
@@ -312,11 +329,11 @@ public sealed class DashboardRenderer
         WriteTable(table, "Sponsor agreements");
     }
 
-    private static void RenderObjectives(IReadOnlyList<ObjectiveSnapshot>? objectives)
+    private void RenderObjectives(IReadOnlyList<ObjectiveSnapshot>? objectives)
     {
         if (objectives is null || objectives.Count == 0)
         {
-            AnsiConsole.MarkupLine("[grey]There are no active team objectives.[/]");
+            _console.MarkupLine("[grey]There are no active team objectives.[/]");
             return;
         }
 
@@ -336,11 +353,11 @@ public sealed class DashboardRenderer
         WriteTable(table, "Team objectives");
     }
 
-    private static void RenderChampionship(SeasonSnapshot? season)
+    private void RenderChampionship(SeasonSnapshot? season)
     {
         if (season is null)
         {
-            AnsiConsole.MarkupLine("[grey]A season has not started yet.[/]");
+            _console.MarkupLine("[grey]A season has not started yet.[/]");
             return;
         }
 
@@ -348,7 +365,7 @@ public sealed class DashboardRenderer
             ? $"Event {season.CurrentEventIndex + 1}/{season.Calendar.Count}: " +
               Escape(season.Calendar[season.CurrentEventIndex].Name)
             : "Season complete";
-        AnsiConsole.MarkupLine($"[bold yellow]{eventStatus}[/]");
+        _console.MarkupLine($"[bold yellow]{eventStatus}[/]");
 
         var driverTable = CreateTable("Rank", "Driver", "Team", "Points", "Wins");
         AddRankedStandings(driverTable, season.DriverStandings, useDriverName: true);
@@ -363,7 +380,7 @@ public sealed class DashboardRenderer
         if (season.Outcome != SeasonOutcome.InProgress)
         {
             string outcomeColor = season.Outcome == SeasonOutcome.Won ? "green" : "red";
-            AnsiConsole.MarkupLine(
+            _console.MarkupLine(
                 $"[bold {outcomeColor}]{season.Outcome}[/]: " +
                 $"{Markup.Escape(season.OutcomeExplanation ?? string.Empty)}");
         }
@@ -403,9 +420,11 @@ public sealed class DashboardRenderer
         }
     }
 
-    private static Table CreateTable(params string[] headers)
+    private Table CreateTable(params string[] headers)
     {
-        var table = new Table().Border(TableBorder.Rounded).BorderColor(Color.Blue);
+        var table = new Table()
+            .Border(_theme.Ascii ? TableBorder.Ascii : TableBorder.Rounded)
+            .BorderColor(_theme.NoColor ? Color.Grey : Color.Blue);
         foreach (string header in headers)
         {
             table.AddColumn($"[bold cyan]{header}[/]");
@@ -414,13 +433,13 @@ public sealed class DashboardRenderer
         return table;
     }
 
-    private static void WriteTable(Table table, string title)
+    private void WriteTable(Table table, string title)
     {
-        AnsiConsole.Write(
+        _console.Write(
             new Panel(table)
                 .Header($"[bold yellow]{title}[/]")
-                .Border(BoxBorder.Rounded)
-                .BorderColor(Color.Blue));
+                .Border(_theme.Border)
+                .BorderColor(_theme.NoColor ? Color.Grey : Color.Blue));
     }
 
     private static string Escape(string value)

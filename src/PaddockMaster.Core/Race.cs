@@ -82,7 +82,42 @@ public sealed record RaceCarSnapshot(
     double? FuelMassKg,
     double? FuelLapsRemaining,
     double? FuelBurnKgPerLap,
-    IReadOnlyList<double>? LapTimes = null);
+    IReadOnlyList<double>? LapTimes = null,
+    IReadOnlyList<RaceTelemetrySample>? TelemetrySamples = null);
+
+public sealed record RaceTelemetrySample(
+    int Lap,
+    int Sector,
+    double SpeedKph,
+    int Gear,
+    double RpmThousands,
+    int ThrottlePercent,
+    int BrakePercent,
+    double EngineTemperatureCelsius,
+    double BrakeTemperatureCelsius,
+    double TyreTemperatureCelsius,
+    double? LapTimeSeconds);
+
+public sealed record RaceStrategyProjectionSnapshot(
+    string DriverName,
+    PaceMode CurrentPaceMode,
+    PaceMode RecommendedPaceMode,
+    int? RecommendedPitLap,
+    int? PitWindowStartLap,
+    int? PitWindowEndLap,
+    TyreCompound? RecommendedTyre,
+    int PlannedStops,
+    double ProjectedFinishTimeSeconds,
+    double TimeDeltaPittingNextLapSeconds,
+    int? RejoinPosition,
+    int CarsWithinTwoSecondsAtRejoin,
+    IReadOnlyList<RivalPitProjectionSnapshot> RivalProjections,
+    string Recommendation);
+
+public sealed record RivalPitProjectionSnapshot(
+    string DriverName,
+    double UndercutAdvantageSeconds,
+    double OvercutAdvantageSeconds);
 
 public abstract record RaceEvent;
 
@@ -90,9 +125,15 @@ public sealed record RaceStartedEvent(int LapCount, int EntryCount) : RaceEvent;
 
 public sealed record LapCompletedEvent(int Lap, IReadOnlyList<string> OrderedTeamNames) : RaceEvent;
 
-public sealed record PitCompletedEvent(string TeamName, TyreCompound Tyre) : RaceEvent;
+public sealed record PitCompletedEvent(
+    string TeamName,
+    TyreCompound Tyre,
+    string? DriverName = null) : RaceEvent;
 
-public sealed record PaceChangedEvent(string TeamName, PaceMode PaceMode) : RaceEvent;
+public sealed record PaceChangedEvent(
+    string TeamName,
+    PaceMode PaceMode,
+    string? DriverName = null) : RaceEvent;
 
 public sealed record MechanicalFailureEvent(string TeamName, int Lap) : RaceEvent;
 
