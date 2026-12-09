@@ -84,6 +84,28 @@ public sealed class PitWallScreenHost
         });
     }
 
+    public async Task RunUntilInterruptedAsync(int speedMultiplier = 1)
+    {
+        using var cancellation = new CancellationTokenSource();
+        ConsoleCancelEventHandler cancelHandler = (_, eventArgs) =>
+        {
+            eventArgs.Cancel = true;
+            cancellation.Cancel();
+        };
+        Console.CancelKeyPress += cancelHandler;
+        try
+        {
+            await RunAsync(speedMultiplier, cancellation.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            Console.CancelKeyPress -= cancelHandler;
+        }
+    }
+
     private IRenderable BuildCurrentFrame(int speedMultiplier)
     {
         RaceView view = _raceSession.GetView(_playerTeamId) with

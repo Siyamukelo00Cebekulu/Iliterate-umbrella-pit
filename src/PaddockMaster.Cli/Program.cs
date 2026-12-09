@@ -1,6 +1,13 @@
 using PaddockMaster.Cli;
+using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Core;
 using Spectre.Console;
+
+PitWallDisplayOptions displayOptions = PitWallDisplayOptions.Parse(args);
+if (displayOptions.NoColor)
+{
+    AnsiConsole.Console = displayOptions.CreateConsole();
+}
 
 int seed = 2026;
 string teamName = "Northstar Racing";

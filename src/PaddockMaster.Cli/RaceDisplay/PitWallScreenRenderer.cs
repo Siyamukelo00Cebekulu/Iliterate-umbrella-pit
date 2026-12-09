@@ -255,7 +255,7 @@ public sealed class PitWallScreenRenderer
             table.AddColumn(new TableColumn("A").RightAligned());
             table.AddColumn(new TableColumn("ST").RightAligned());
             table.AddColumn("IN");
-            table.AddColumn(new TableColumn("Δ").RightAligned());
+            table.AddColumn(new TableColumn(_theme.Ascii ? "DELTA" : "Δ").RightAligned());
             table.AddColumn(new TableColumn("BAT").RightAligned());
             table.AddColumn("PC");
         }
@@ -408,7 +408,7 @@ public sealed class PitWallScreenRenderer
             lines.Add(
                 $"TYRE {_theme.Tyre(car.TyreCompound)} {FormatNumberWithSuffix(car.TyreAgeLaps, "L")}  " +
                 $"WEAR {FormatCorners(car.TyreWearPercent, "%")}  " +
-                $"TEMP {FormatCorners(car.TyreTemperatureCelsius, "°C")}");
+                $"TEMP {FormatCorners(car.TyreTemperatureCelsius, TemperatureUnit)}");
             lines.Add(
                 $"FUEL {FormatDouble(car.FuelMassKg, " kg")} / " +
                 $"{FormatDouble(car.FuelLapsRemaining, " laps")}  " +
@@ -426,9 +426,9 @@ public sealed class PitWallScreenRenderer
                 $"GBX {FormatPercent(car.GearboxHealthPercent)}  " +
                 $"DAMAGE {FormatDouble(car.DamagePercent, "%")}");
             lines.Add(
-                $"TEMP ENG {FormatDouble(car.EngineTemperatureCelsius, "°C")}  " +
-                $"BRK {FormatDouble(car.BrakeTemperatureCelsius, "°C")}  " +
-                $"GBX {FormatDouble(car.GearboxTemperatureCelsius, "°C")}");
+                $"TEMP ENG {FormatDouble(car.EngineTemperatureCelsius, TemperatureUnit)}  " +
+                $"BRK {FormatDouble(car.BrakeTemperatureCelsius, TemperatureUnit)}  " +
+                $"GBX {FormatDouble(car.GearboxTemperatureCelsius, TemperatureUnit)}");
             lines.Add(
                 $"STINT {FormatValue(car.CurrentStintPlan)}  " +
                 $"ORDERS {FormatValue(car.ObedienceHint)}  " +
@@ -532,7 +532,8 @@ public sealed class PitWallScreenRenderer
             return BuildPanel("RADIO", Placeholder);
         }
 
-        string title = $"RADIO · {radio.UnreadCount} UNREAD";
+        string separator = _theme.Ascii ? " | " : " · ";
+        string title = $"RADIO{separator}{radio.UnreadCount} UNREAD";
         if (radio.Messages.Count == 0)
         {
             return BuildPanel(title, "No radio messages.");
@@ -582,8 +583,8 @@ public sealed class PitWallScreenRenderer
         else
         {
             lines.Add(
-                $"AIR {FormatDouble(weather.AirTemperatureCelsius, "°C")}  " +
-                $"TRACK {FormatDouble(weather.TrackTemperatureCelsius, "°C")}  " +
+                $"AIR {FormatDouble(weather.AirTemperatureCelsius, TemperatureUnit)}  " +
+                $"TRACK {FormatDouble(weather.TrackTemperatureCelsius, TemperatureUnit)}  " +
                 $"WIND {FormatDouble(weather.WindSpeedKph, " km/h")} " +
                 $"{FormatMarkupValue(weather.WindDirection)}  " +
                 $"HUM {FormatPercent(weather.HumidityPercent)}");
@@ -659,9 +660,9 @@ public sealed class PitWallScreenRenderer
             $"{FormatPercent(sample?.ThrottlePercent)}  " +
             $"BRK {_theme.PercentBar(sample?.BrakePercent)} " +
             $"{FormatPercent(sample?.BrakePercent)}",
-            $"TEMP ENG {FormatDouble(sample?.EngineTemperatureCelsius, "°C")}  " +
-            $"BRK {FormatDouble(sample?.BrakeTemperatureCelsius, "°C")}  " +
-            $"TYRE {FormatDouble(sample?.TyreTemperatureCelsius, "°C")}"
+            $"TEMP ENG {FormatDouble(sample?.EngineTemperatureCelsius, TemperatureUnit)}  " +
+            $"BRK {FormatDouble(sample?.BrakeTemperatureCelsius, TemperatureUnit)}  " +
+            $"TYRE {FormatDouble(sample?.TyreTemperatureCelsius, TemperatureUnit)}"
         };
 
         TelemetrySampleView[] samples = telemetry.LastLapSamples?.ToArray() ??
@@ -698,12 +699,15 @@ public sealed class PitWallScreenRenderer
 
     private string FormatHeaderWeather(WeatherView? weather)
     {
+        string temperatureUnit = _theme.Ascii ? "C" : "°";
         return weather is null
             ? "AIR -- TRK -- RAIN --"
-            : $"AIR {FormatDouble(weather.AirTemperatureCelsius, "°")} " +
-              $"TRK {FormatDouble(weather.TrackTemperatureCelsius, "°")} " +
+            : $"AIR {FormatDouble(weather.AirTemperatureCelsius, temperatureUnit)} " +
+              $"TRK {FormatDouble(weather.TrackTemperatureCelsius, temperatureUnit)} " +
               $"RAIN {FormatPercent(weather.RainProbabilityPercent)}";
     }
+
+    private string TemperatureUnit => _theme.Ascii ? " C" : "°C";
 
     private static string FormatConfidence(EstimateConfidence? confidence)
     {
@@ -777,9 +781,15 @@ public sealed class PitWallScreenRenderer
         string status = string.IsNullOrWhiteSpace(view.CommandStatus)
             ? "Enter command"
             : view.CommandStatus;
+        if (_theme.Ascii)
+        {
+            status = status.Replace('·', '-').Replace('±', '+');
+        }
         string pendingPit = string.IsNullOrWhiteSpace(view.PendingPitCall)
             ? string.Empty
-            : $"  {_theme.Header(Markup.Escape(view.PendingPitCall))}";
+            : $"  {_theme.Header(Markup.Escape(_theme.Ascii
+                ? view.PendingPitCall.Replace('·', '-')
+                : view.PendingPitCall))}";
         string body = $"{_theme.Header(">")} {Markup.Escape(status)}{pendingPit}";
         return new Panel(new Markup(body))
             .Border(_theme.Border);

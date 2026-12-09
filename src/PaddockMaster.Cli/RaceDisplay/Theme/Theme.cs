@@ -85,8 +85,9 @@ public sealed class Theme
         }
 
         string confidence = estimate.Confidence.Value.ToString().ToLowerInvariant();
+        string rangeSeparator = Ascii ? "+/-" : "±";
         string display = Spectre.Console.Markup.Escape(
-            $"~{estimate.Value} (±{estimate.Range}, {confidence})");
+            $"~{estimate.Value} ({rangeSeparator}{estimate.Range}, {confidence})");
         return NoColor ? display : $"[dim]{display}[/]";
     }
 
