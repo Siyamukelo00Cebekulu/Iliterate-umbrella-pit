@@ -9,6 +9,7 @@ public sealed class PitWallCommandController
     private int _speedMultiplier = 1;
     private string? _feedback;
     private PitCallCommand? _pendingPitCall;
+    private int? _pendingPitApplyAtTick;
 
     public PitWallCommandController(IRaceSession session)
     {
@@ -89,10 +90,12 @@ public sealed class PitWallCommandController
                 if (command is PitCallCommand pitCall)
                 {
                     _pendingPitCall = pitCall;
+                    _pendingPitApplyAtTick = submission.AppliesAtTick;
                 }
                 else if (command is CancelPitCallCommand)
                 {
                     _pendingPitCall = null;
+                    _pendingPitApplyAtTick = null;
                 }
             }
         }
@@ -106,6 +109,19 @@ public sealed class PitWallCommandController
         lock (_sync)
         {
             _speedMultiplier = speedMultiplier;
+        }
+    }
+
+    public void UpdateCurrentLap(int currentLap)
+    {
+        lock (_sync)
+        {
+            if (_pendingPitApplyAtTick is int applyAtTick &&
+                currentLap >= applyAtTick)
+            {
+                _pendingPitCall = null;
+                _pendingPitApplyAtTick = null;
+            }
         }
     }
 }

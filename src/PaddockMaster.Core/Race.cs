@@ -81,7 +81,8 @@ public sealed record RaceCarSnapshot(
     PaceMode? PaceMode,
     double? FuelMassKg,
     double? FuelLapsRemaining,
-    double? FuelBurnKgPerLap);
+    double? FuelBurnKgPerLap,
+    IReadOnlyList<double>? LapTimes = null);
 
 public abstract record RaceEvent;
 

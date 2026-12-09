@@ -44,7 +44,8 @@ public sealed record RaceStrategyView(
     string? TrafficLevel,
     EstimatedValueView? TimeLostIfPittingNow,
     IReadOnlyList<RivalPitProjectionView>? RivalProjections,
-    EstimatedValueView? SafetyCarPitTimeSaved = null);
+    EstimatedValueView? SafetyCarPitTimeSaved = null,
+    string? Recommendation = null);
 
 public sealed record RivalPitProjectionView(
     string DriverName,
@@ -141,7 +142,8 @@ public sealed record TelemetrySampleView(
     int? BrakePercent,
     double? EngineTemperatureCelsius,
     double? BrakeTemperatureCelsius,
-    double? TyreTemperatureCelsius);
+    double? TyreTemperatureCelsius,
+    double? LapTimeSeconds = null);
 
 public sealed record SectorTelemetryView(
     SectorSpeedAggregate? Sector1,

@@ -470,12 +470,24 @@ while (true)
         GameSnapshot marketSnapshot = session.GetSnapshot();
         IReadOnlyList<DriverMarketSnapshot> availableDrivers =
             marketSnapshot.DriverMarket ?? Array.Empty<DriverMarketSnapshot>();
+        Dictionary<string, DriverMarketSnapshot> driverChoices = availableDrivers
+            .ToDictionary(
+                driver =>
+                    $"{driver.Name} | Pace {driver.Pace} | " +
+                    $"Potential {driver.Potential.Minimum}-{driver.Potential.Maximum} | " +
+                    $"{driver.SuggestedSalaryPerRace:C0}/race",
+                driver => driver);
         string driverName = AnsiConsole.Prompt(
             new SelectionPrompt<string>()
                 .Title("Choose a driver to sign")
-                .AddChoices(availableDrivers.Select(driver => driver.Name)));
-        DriverMarketSnapshot candidate = availableDrivers.Single(
-            driver => driver.Name == driverName);
+                .PageSize(12)
+                .AddChoices(driverChoices.Keys));
+        DriverMarketSnapshot candidate = driverChoices[driverName];
+        AnsiConsole.MarkupLine(
+            $"[bold]{Markup.Escape(candidate.Name)}[/] | " +
+            $"Pace [green]{candidate.Pace}[/] | " +
+            $"Potential [yellow]{candidate.Potential.Minimum}-{candidate.Potential.Maximum}[/] | " +
+            $"Suggested salary [green]{candidate.SuggestedSalaryPerRace:C0}/race[/]");
         int salaryPerRace = AnsiConsole.Prompt(
             new TextPrompt<int>(
                     $"Salary per race (suggested {candidate.SuggestedSalaryPerRace:C0}):")
@@ -517,6 +529,11 @@ while (true)
             ? $"[green]Released {Markup.Escape(contract.DriverName)}[/] for " +
               $"{contract.ReleaseFee:C0}."
             : $"[yellow]{Markup.Escape(result.Error ?? "Unable to release driver.")}[/]");
+        if (result.Succeeded && session.State.PlayerTeam!.Drivers.Count < 2)
+        {
+            AnsiConsole.MarkupLine(
+                "[yellow]Sign a replacement driver before starting or continuing to a race weekend.[/]");
+        }
         _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         continue;
     }

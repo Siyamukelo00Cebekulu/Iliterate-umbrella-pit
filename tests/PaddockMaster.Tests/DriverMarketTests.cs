@@ -203,6 +203,9 @@ public sealed class DriverMarketTests
         CommandResult enterRace = session.Execute(
             new AdvancePhaseCommand(GamePhase.RaceWeekend));
         Assert.False(enterRace.Succeeded);
+        CommandResult continueSeason = session.Execute(
+            new AdvancePhaseCommand(GamePhase.BetweenRaces));
+        Assert.False(continueSeason.Succeeded);
         Assert.False(session.Execute(
             new CompleteCurrentSeasonRaceCommand()).Succeeded);
     }

@@ -557,6 +557,16 @@ public sealed class GameSession
                 Array.Empty<GameEvent>());
         }
 
+        if (managementToBetweenRaces &&
+            State.Season is not null &&
+            !HasValidDriverLineup(State.PlayerTeam))
+        {
+            return new CommandResult(
+                false,
+                "Sign a replacement driver before continuing the season.",
+                Array.Empty<GameEvent>());
+        }
+
         if (command.TargetPhase == State.Phase)
         {
             return new CommandResult(false, "The game is already in that phase.", Array.Empty<GameEvent>());

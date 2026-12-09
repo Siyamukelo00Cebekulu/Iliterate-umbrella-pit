@@ -19,8 +19,7 @@ public sealed class RacePacer
                 "Race speed must be 1x, 2x, 4x, or 8x.");
         }
 
-        return TimeSpan.FromTicks(
-            TimeSpan.FromSeconds(10).Ticks / 3 / speedMultiplier);
+        return TimeSpan.FromTicks(TimeSpan.TicksPerSecond / speedMultiplier);
     }
 
     public async Task RunAsync(

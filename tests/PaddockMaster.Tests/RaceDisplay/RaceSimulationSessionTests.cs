@@ -55,6 +55,8 @@ public sealed class RaceSimulationSessionTests
         RaceTimingRow ownRow = oneLap.TimingRows!.Single(row => row.IsPlayerCar);
         Assert.NotNull(ownRow.LastLap);
         Assert.NotNull(ownRow.BestLap);
+        Assert.NotNull(oneLap.Telemetry!.LatestSample!.LapTimeSeconds);
+        Assert.Single(oneLap.Telemetry.LastLapSamples!);
 
         session.Step();
         RaceView finished = session.GetView(playerTeamId);
@@ -125,6 +127,75 @@ public sealed class RaceSimulationSessionTests
 
         OwnCarView ownCar = Assert.Single(session.GetView(playerTeamId).OwnCars!);
         Assert.Equal("Push", ownCar.PaceMode);
+    }
+
+    [Fact]
+    public void FuelStrategyRadioOffersActionsThatQueueRealRaceCommands()
+    {
+        const string playerTeamName = "Team 1";
+        const int seed = 78;
+        RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(seed).ToArray();
+        RaceEntry playerEntry = entries.Single(entry => entry.TeamName == playerTeamName);
+        Guid playerTeamId = Guid.NewGuid();
+        var simulation = new RaceSimulation(entries, 40, seed);
+        simulation.RunQualifying();
+        simulation.Start();
+        var session = new RaceSimulationSession(
+            simulation,
+            playerTeamId,
+            playerTeamName,
+            new[] { playerEntry.DriverName! });
+
+        RaceView initial = session.GetView(playerTeamId);
+
+        RadioMessageView message = Assert.Single(initial.Radio!.Messages);
+        Assert.Equal(RadioMessageType.Engineer, message.Type);
+        Assert.Contains("Fuel range", message.Text);
+        Assert.Equal(new[] { "Box next lap", "Conserve pace" }, message.QuickOptions);
+        Assert.Contains("Fuel range", initial.Strategy!.Recommendation);
+
+        RaceCommandSubmission submission = session.Submit(
+            new ReplyToRadioCommand(1, 2));
+        Assert.Equal(RaceCommandSubmissionStatus.Queued, submission.Status);
+        Assert.Equal(1, submission.AppliesAtTick);
+
+        session.Step();
+
+        Assert.Equal(
+            "Conserve",
+            Assert.Single(session.GetView(playerTeamId).OwnCars!).PaceMode);
+        Assert.Empty(session.GetView(playerTeamId).Radio!.Messages);
+    }
+
+    [Fact]
+    public void RadioBoxReplySchedulesAndExecutesAPitStop()
+    {
+        const string playerTeamName = "Team 1";
+        const int seed = 79;
+        RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(seed).ToArray();
+        RaceEntry playerEntry = entries.Single(entry => entry.TeamName == playerTeamName);
+        Guid playerTeamId = Guid.NewGuid();
+        var simulation = new RaceSimulation(entries, 40, seed);
+        simulation.RunQualifying();
+        simulation.Start();
+        var session = new RaceSimulationSession(
+            simulation,
+            playerTeamId,
+            playerTeamName,
+            new[] { playerEntry.DriverName! });
+
+        RaceCommandSubmission submission = session.Submit(
+            new ReplyToRadioCommand(1, 1));
+
+        Assert.Equal(RaceCommandSubmissionStatus.Queued, submission.Status);
+        Assert.Contains(session.CommandHistory, command =>
+            command.Command is PitCommand &&
+            command.ApplyAtTick == 1);
+        session.Step();
+        RaceCarSnapshot playerCar = simulation.GetSnapshot(playerTeamName)
+            .Cars!.Single(car => car.TeamName == playerTeamName);
+        Assert.Equal(1, playerCar.PitStops);
+        Assert.Contains(session.DrainEvents(), raceEvent => raceEvent is PitCompletedEvent);
     }
 
     [Fact]

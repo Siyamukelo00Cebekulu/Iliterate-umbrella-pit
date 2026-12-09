@@ -8,6 +8,18 @@ namespace PaddockMaster.Tests.RaceDisplay;
 public sealed class RacePacerTests
 {
     [Theory]
+    [InlineData(1, 1000)]
+    [InlineData(2, 500)]
+    [InlineData(4, 250)]
+    [InlineData(8, 125)]
+    public void GetTickIntervalKeepsTheRaceResponsive(int speedMultiplier, int milliseconds)
+    {
+        Assert.Equal(
+            TimeSpan.FromMilliseconds(milliseconds),
+            RacePacer.GetTickInterval(speedMultiplier));
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(4)]

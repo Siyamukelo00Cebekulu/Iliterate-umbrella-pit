@@ -87,12 +87,14 @@ public sealed class PitWallScreenHost
             Task inputTask = _keyInput.ReadKeysAsync(
                 input.Writer,
                 runCancellation.Token);
+            int refreshRequested = 0;
             Task raceTask = _pacer.RunAsync(
                 _raceSession,
                 () => _commandController.SpeedMultiplier,
                 () =>
                 {
                     _raceSession.DrainEvents();
+                    Interlocked.Exchange(ref refreshRequested, 1);
                 },
                 runCancellation.Token);
 
@@ -100,13 +102,19 @@ public sealed class PitWallScreenHost
             {
                 while (!_raceSession.IsFinished)
                 {
+                    bool refresh = Interlocked.Exchange(ref refreshRequested, 0) != 0;
                     while (input.Reader.TryRead(out ConsoleKeyInfo key))
                     {
                         HandleInput(key);
+                        refresh = true;
                     }
 
-                    context.UpdateTarget(BuildCurrentFrame(
-                        _commandController.SpeedMultiplier));
+                    if (refresh)
+                    {
+                        context.UpdateTarget(BuildCurrentFrame(
+                            _commandController.SpeedMultiplier));
+                    }
+
                     if (raceTask.IsCompleted)
                     {
                         await raceTask.ConfigureAwait(false);
@@ -120,7 +128,7 @@ public sealed class PitWallScreenHost
                     }
 
                     await Task.Delay(
-                        TimeSpan.FromMilliseconds(100),
+                        TimeSpan.FromMilliseconds(50),
                         runCancellation.Token).ConfigureAwait(false);
                 }
 
@@ -180,7 +188,9 @@ public sealed class PitWallScreenHost
 
     private IRenderable BuildCurrentFrame(int speedMultiplier)
     {
-        RaceView view = _raceSession.GetView(_playerTeamId) with
+        RaceView currentView = _raceSession.GetView(_playerTeamId);
+        _commandController.UpdateCurrentLap(currentView.CurrentLap);
+        RaceView view = currentView with
         {
             CommandStatus = _commandController.Feedback,
             PendingPitCall = _commandController.PendingPitIndicator,

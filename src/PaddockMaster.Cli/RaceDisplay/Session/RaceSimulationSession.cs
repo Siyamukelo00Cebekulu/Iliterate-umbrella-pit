@@ -78,6 +78,8 @@ public sealed class RaceSimulationSession : IRaceSession
                     _playerTeamName,
                     StringComparison.Ordinal))
                 .ToArray();
+            IReadOnlyList<RaceFuelAdvice> fuelAdvice =
+                RaceStrategyAdvisor.GetFuelAdvice(snapshot, _playerTeamName, _totalLaps);
             IReadOnlyList<RaceTimingRow> timingRows = cars
                 .Select(ToTimingRow)
                 .ToArray();
@@ -109,8 +111,31 @@ public sealed class RaceSimulationSession : IRaceSession
                 false,
                 TimingRows: timingRows,
                 OwnCars: ownCars.Select(ToOwnCarView).ToArray(),
+                Telemetry: CreateTelemetryView(ownCars),
+                Strategy: new RaceStrategyView(
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    Recommendation: fuelAdvice.LastOrDefault()?.Message),
                 Battles: BuildBattles(cars, ownCars),
                 Commentary: _commentaryService?.History,
+                Radio: new RadioPanelView(
+                    fuelAdvice.Count,
+                    fuelAdvice.Select(advice => new RadioMessageView(
+                        snapshot.CurrentLap,
+                        null,
+                        RadioMessageType.Engineer,
+                        "Chief Engineer",
+                        advice.DriverName,
+                        advice.Message,
+                        IsUnread: true,
+                        NeedsReply: true,
+                        QuickOptions: new[] { "Box next lap", "Conserve pace" }))
+                        .ToArray()),
                 Classification: classification);
         }
     }
@@ -144,6 +169,7 @@ public sealed class RaceSimulationSession : IRaceSession
                 SetPaceCommand pace => SubmitPace(pace),
                 PitCallCommand pit => SubmitPitCall(pit),
                 CancelPitCallCommand cancel => CancelPitCall(cancel),
+                ReplyToRadioCommand reply => ReplyToRadio(reply),
                 SkipToEndCommand => SkipToEnd(),
                 _ => Reject(
                     "This command is not supported by the current race simulation.")
@@ -230,6 +256,30 @@ public sealed class RaceSimulationSession : IRaceSession
         MoodHint: null,
         TyreCliffWindow: null,
         FuelMarginToFinish: null);
+    }
+
+    private static TelemetryView CreateTelemetryView(
+        IReadOnlyList<RaceCarSnapshot> ownCars)
+    {
+        RaceCarSnapshot? selectedCar = ownCars.FirstOrDefault();
+        if (selectedCar?.LapTimes is not { Count: > 0 } lapTimes)
+        {
+            return new TelemetryView(null, Array.Empty<TelemetrySampleView>(), null);
+        }
+
+        TelemetrySampleView[] samples = lapTimes
+            .Select(lapTime => new TelemetrySampleView(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                lapTime))
+            .ToArray();
+        return new TelemetryView(samples[^1], samples, null);
     }
 
     private static IReadOnlyList<BattleTargetView> BuildBattles(
@@ -360,6 +410,37 @@ public sealed class RaceSimulationSession : IRaceSession
         }
 
         return new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted);
+    }
+
+    private RaceCommandSubmission ReplyToRadio(ReplyToRadioCommand command)
+    {
+        if (command.CarNumber is < 1 or > 2 ||
+            command.CarNumber > _playerDriverNames.Length)
+        {
+            return Reject($"Car {command.CarNumber} is not available for the player team.");
+        }
+
+        RaceSimulationSnapshot snapshot = _simulation.GetSnapshot(_playerTeamName);
+        string driverName = _playerDriverNames[command.CarNumber - 1];
+        RaceFuelAdvice? advice = RaceStrategyAdvisor
+            .GetFuelAdvice(snapshot, _playerTeamName, _totalLaps)
+            .FirstOrDefault(candidate => candidate.DriverName == driverName);
+        if (advice is null)
+        {
+            return Reject("There is no active radio recommendation for that car.");
+        }
+
+        return command.OptionNumber switch
+        {
+            1 => SubmitPitCall(new PitCallCommand(
+                command.CarNumber,
+                0,
+                PitWallTyre.Medium)),
+            2 => SubmitPace(new SetPaceCommand(
+                command.CarNumber,
+                PitWallPaceMode.Conserve)),
+            _ => Reject("That radio reply option is not available.")
+        };
     }
 
     private RaceCommandSubmission SkipToEnd()

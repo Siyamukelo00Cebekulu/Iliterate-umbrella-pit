@@ -32,7 +32,7 @@ public sealed class CommandParserTests
 
         Assert.Same(parsed.Command, session.SubmittedCommand);
         Assert.Equal(RaceCommandSubmissionStatus.Queued, submission.Status);
-        Assert.Equal("QUEUED · applies at tick 4", CommandFeedback.Format(submission));
+        Assert.Equal("QUEUED · applies on lap 4", CommandFeedback.Format(submission));
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class CommandParserTests
             "BOX IN 3 · HARD",
             CommandFeedback.PendingPit(new PitCallCommand(1, 3, PitWallTyre.Hard)));
         Assert.Equal(
-            "BOX NOW",
+            "BOX NEXT LAP",
             CommandFeedback.PendingPit(new PitCallCommand(null, 0, null)));
         Assert.Equal(string.Empty, CommandFeedback.PendingPit(null));
     }
@@ -125,7 +125,7 @@ public sealed class CommandParserTests
         CommandProcessingResult pit = controller.Process("pit 1 in 3 hard");
 
         Assert.True(pit.Succeeded);
-        Assert.Equal("QUEUED · applies at tick 4", controller.Feedback);
+        Assert.Equal("QUEUED · applies on lap 4", controller.Feedback);
         Assert.Equal("BOX IN 3 · HARD", controller.PendingPitIndicator);
         Assert.Equal(new PitCallCommand(1, 3, PitWallTyre.Hard), session.SubmittedCommand);
 
@@ -142,6 +142,20 @@ public sealed class CommandParserTests
         Assert.True(cancel.Succeeded);
         Assert.Null(controller.PendingPitIndicator);
         Assert.Equal(new CancelPitCallCommand(1), session.SubmittedCommand);
+    }
+
+    [Fact]
+    public void ControllerClearsPendingPitIndicatorAfterItsScheduledLap()
+    {
+        var session = new FakeRaceSession();
+        var controller = new PitWallCommandController(session);
+        controller.Process("pit 1 in 3 hard");
+
+        controller.UpdateCurrentLap(3);
+        Assert.Equal("BOX IN 3 · HARD", controller.PendingPitIndicator);
+
+        controller.UpdateCurrentLap(4);
+        Assert.Null(controller.PendingPitIndicator);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using PaddockMaster.Cli.RaceDisplay;
+using PaddockMaster.Cli.RaceDisplay.Layouts;
 using PaddockMaster.Core;
 using Spectre.Console.Testing;
 
@@ -157,6 +158,38 @@ public sealed class RaceControlWeatherTelemetryTests
 
         Assert.Contains("S1 AVG 220.0 km/h", console.Output);
         Assert.Contains("TOP 287.0 km/h", console.Output);
+        Assert.DoesNotContain("SPEED TRACE", console.Output);
+    }
+
+    [Fact]
+    public void TelemetryCanRenderRecordedLapTimesWithoutInventingVehicleSamples()
+    {
+        var console = new TestConsole()
+            .Width(220)
+            .Height(70);
+        var view = CreateRaceView() with
+        {
+            Telemetry = new TelemetryView(
+                new TelemetrySampleView(
+                    null, null, null, null, null, null, null, null, 89.9),
+                new[]
+                {
+                    new TelemetrySampleView(
+                        null, null, null, null, null, null, null, null, 90.2),
+                    new TelemetrySampleView(
+                        null, null, null, null, null, null, null, null, 89.9)
+                },
+                null)
+        };
+
+        console.Write(new PitWallScreenRenderer(new Theme(noColor: true)).Build(
+            view,
+            console.Profile.Width,
+            console.Profile.Height,
+            focus: PitWallScreenFocus.Telemetry));
+
+        Assert.Contains("LAST LAP 1:29.900", console.Output);
+        Assert.Contains("LAP TIME TRACE", console.Output);
         Assert.DoesNotContain("SPEED TRACE", console.Output);
     }
 

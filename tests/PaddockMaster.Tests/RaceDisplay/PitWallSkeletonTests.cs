@@ -122,7 +122,7 @@ public sealed class PitWallSkeletonTests
             .Height(50);
         var host = new PitWallScreenHost(
             console,
-            new FakeRaceSession(CreateSampleView()),
+            new FakeRaceSession(CreateSampleView() with { CurrentLap = 0 }),
             Guid.NewGuid(),
             new Theme(noColor: true));
 

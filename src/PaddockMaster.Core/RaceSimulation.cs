@@ -21,6 +21,7 @@ public sealed class RaceSimulation
         public int StartingPosition { get; set; }
         public double? LastLapTime { get; set; }
         public double? BestLapTime { get; set; }
+        public List<double> LapTimes { get; } = new();
         public PaceMode PaceMode { get; set; } = PaceMode.Neutral;
         public bool Retired { get; set; }
         public bool FailedThisLap { get; set; }
@@ -184,6 +185,7 @@ public sealed class RaceSimulation
             runtime.BestLapTime = runtime.BestLapTime is double bestLapTime
                 ? Math.Min(bestLapTime, lapTime)
                 : lapTime;
+            runtime.LapTimes.Add(Math.Round(lapTime, 3));
             runtime.Fuel = Math.Max(0, runtime.Fuel - FuelPerLap(runtime.PaceMode));
             runtime.TyreAge++;
         }
@@ -363,7 +365,8 @@ public sealed class RaceSimulation
                 isPlayerCar ? runtime.PaceMode : null,
                 isPlayerCar ? Math.Round(runtime.Fuel, 2) : null,
                 isPlayerCar ? Math.Round(runtime.Fuel / fuelBurn, 2) : null,
-                isPlayerCar ? fuelBurn : null);
+                isPlayerCar ? fuelBurn : null,
+                isPlayerCar ? runtime.LapTimes.TakeLast(20).ToArray() : null);
         }
 
         return snapshots;
