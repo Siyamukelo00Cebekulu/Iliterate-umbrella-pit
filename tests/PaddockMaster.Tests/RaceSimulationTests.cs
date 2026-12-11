@@ -240,6 +240,76 @@ public sealed class RaceSimulationTests
             () => race.QueueCommand(new SetPaceModeCommand(PaceMode.Push), 7));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(2026)]
+    public void EveryReportedOvertakeChangesTheRunningOrder(int seed)
+    {
+        var race = new RaceSimulation(
+            HarnessRaceEntryBuilder.CreateBalancedGrid(seed),
+            30,
+            seed);
+        race.RunQualifying();
+        race.Start();
+        int overtakes = 0;
+
+        while (race.Status != RaceStatus.Finished)
+        {
+            int eventCount = race.Events.Count;
+            race.Step();
+            string[] after = RunningOrder(race);
+            RaceEvent[] stepEvents = race.Events.Skip(eventCount).ToArray();
+            // A pit stop at the line can legitimately drop a car back again.
+            HashSet<string> pitted = stepEvents
+                .OfType<PitCompletedEvent>()
+                .Select(pit => pit.TeamName)
+                .ToHashSet();
+            foreach (OvertakeEvent overtake in stepEvents.OfType<OvertakeEvent>())
+            {
+                overtakes++;
+                if (pitted.Contains(overtake.ChallengerTeamName))
+                {
+                    continue;
+                }
+
+                Assert.True(
+                    Array.IndexOf(after, overtake.ChallengerTeamName) <
+                        Array.IndexOf(after, overtake.OvertakenTeamName),
+                    $"{overtake.ChallengerTeamName} did not get ahead of {overtake.OvertakenTeamName}.");
+            }
+        }
+
+        Assert.InRange(overtakes, 1, 200);
+    }
+
+    [Fact]
+    public void LapTimesStillAddUpAfterOvertakes()
+    {
+        RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(1)
+            .Select(entry => entry with { Reliability = 100 })
+            .ToArray();
+        // Snapshots keep the last 20 lap times, so keep the race within that.
+        var race = new RaceSimulation(entries, 20, 1);
+        race.RunToEnd();
+        Assert.NotEmpty(race.Events.OfType<OvertakeEvent>());
+
+        foreach (RaceEntry entry in entries)
+        {
+            RaceCarSnapshot car = race.GetSnapshot(entry.TeamName).Cars!
+                .Single(snapshot => snapshot.TeamName == entry.TeamName);
+            Assert.Equal(car.TotalTimeSeconds, car.LapTimes!.Sum(), 1);
+        }
+    }
+
+    private static string[] RunningOrder(RaceSimulation race)
+    {
+        return race.GetSnapshot().Cars!
+            .Where(car => !car.Retired)
+            .Select(car => car.TeamName)
+            .ToArray();
+    }
+
     private static RaceSimulation CreateRace(int seed)
     {
         return new RaceSimulation(CreateEntries(), 20, seed);

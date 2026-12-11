@@ -5,6 +5,8 @@ public sealed class RaceSimulation
     public const int SectorsPerLap = 3;
     private const double PitLossSeconds = 20;
     private const double MinimumLapTimeSeconds = 58;
+    private const double OvertakeWindowSeconds = 1.0;
+    private const double OvertakeTimeLossSeconds = 0.25;
     private static readonly double[] SectorDistancesKm = { 1.5, 2.0, 1.5 };
     private static readonly double[] SectorTimeFractions = { 0.30, 0.42, 0.28 };
 
@@ -231,21 +233,26 @@ public sealed class RaceSimulation
                 lap,
                 sectorIndex,
                 sectorTime,
-                lapComplete ? runtime.CurrentLapTime : null));
+                lapTime: null));
             if (runtime.TelemetrySamples.Count > 60)
             {
                 runtime.TelemetrySamples.RemoveRange(
                     0,
                     runtime.TelemetrySamples.Count - 60);
             }
+        }
 
-            if (lapComplete)
+        // Passes happen on track, so resolve them before lap times are banked
+        // and before pit stops drop cars back at the line.
+        ApplyOvertakes(lap);
+        if (lapComplete)
+        {
+            foreach (RuntimeEntry runtime in _runtime.Where(runtime => !runtime.Retired))
             {
                 CompleteLap(runtime);
             }
         }
 
-        ApplyOvertakes(lap);
         _currentTick++;
 
         if (lapComplete)
@@ -285,6 +292,14 @@ public sealed class RaceSimulation
             ? Math.Min(bestLapTime, lapTime)
             : lapTime;
         runtime.LapTimes.Add(Math.Round(lapTime, 3));
+        if (runtime.TelemetrySamples.Count > 0)
+        {
+            runtime.TelemetrySamples[^1] = runtime.TelemetrySamples[^1] with
+            {
+                LapTimeSeconds = Math.Round(lapTime, 3)
+            };
+        }
+
         runtime.TyreAge++;
         runtime.CurrentLapTime = 0;
 
@@ -875,34 +890,53 @@ public sealed class RaceSimulation
         };
     }
 
+    /// <summary>
+    /// Lets each car attack the car directly ahead when it is within
+    /// <see cref="OvertakeWindowSeconds"/>. A successful pass always changes the
+    /// running order: the challenger takes the defender's race time and the
+    /// defender drops behind it, losing <see cref="OvertakeTimeLossSeconds"/>.
+    /// An event is only recorded for a pass that actually happened.
+    /// </summary>
     private void ApplyOvertakes(int lap)
     {
-        RuntimeEntry[] active = OrderedRuntimes();
-        for (int index = 1; index < active.Length; index++)
+        RuntimeEntry[] running = OrderedRuntimes()
+            .Where(runtime => !runtime.Retired)
+            .ToArray();
+        for (int index = 1; index < running.Length; index++)
         {
-            RuntimeEntry challenger = active[index];
-            RuntimeEntry ahead = active[index - 1];
-            if (challenger.Retired || ahead.Retired)
+            RuntimeEntry challenger = running[index];
+            RuntimeEntry defender = running[index - 1];
+            double gap = challenger.TotalTime - defender.TotalTime;
+            if (gap > OvertakeWindowSeconds)
             {
                 continue;
             }
 
-            int paceDifference = challenger.Entry.DriverPace - ahead.Entry.DriverPace;
+            int paceDifference = challenger.Entry.DriverPace - defender.Entry.DriverPace;
             int chance = 18 + Math.Max(-8, Math.Min(12, paceDifference));
             // The per-lap chance is spread across the lap's sectors.
-            if (_random.NextInt(0, 100 * SectorsPerLap) < chance)
+            if (_random.NextInt(0, 100 * SectorsPerLap) >= chance)
             {
-                (active[index - 1], active[index]) = (challenger, ahead);
-                challenger.TotalTime -= 0.25;
-                ahead.TotalTime += 0.25;
-                _events.Add(new OvertakeEvent(
-                    challenger.Entry.TeamName,
-                    ahead.Entry.TeamName,
-                    lap));
+                continue;
             }
-        }
 
-        _ = active;
+            double challengerTime = defender.TotalTime;
+            double defenderTime = challenger.TotalTime + OvertakeTimeLossSeconds;
+            AdjustRaceTime(challenger, challengerTime - challenger.TotalTime);
+            AdjustRaceTime(defender, defenderTime - defender.TotalTime);
+            running[index - 1] = challenger;
+            running[index] = defender;
+            _events.Add(new OvertakeEvent(
+                challenger.Entry.TeamName,
+                defender.Entry.TeamName,
+                lap));
+        }
+    }
+
+    private static void AdjustRaceTime(RuntimeEntry runtime, double delta)
+    {
+        runtime.TotalTime += delta;
+        runtime.CurrentLapTime += delta;
     }
 
     private RuntimeEntry[] OrderedRuntimes()
