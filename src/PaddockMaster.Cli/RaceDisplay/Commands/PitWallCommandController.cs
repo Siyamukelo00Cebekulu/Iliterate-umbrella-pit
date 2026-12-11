@@ -2,15 +2,29 @@ using PaddockMaster.Cli.RaceDisplay.Session;
 
 namespace PaddockMaster.Cli.RaceDisplay.Commands;
 
+/// <summary>
+/// Turns typed pit-wall input into session submissions. Holds the client-side
+/// state of the pit wall: race speed, pause, the selected car, and pending pit
+/// calls per car. Car-specific commands typed without a car number are sent for
+/// the selected car.
+/// </summary>
 public sealed class PitWallCommandController
 {
+    private const string PausedFeedback = "PAUSED · Space or `resume` to continue";
+    private static readonly PitWallPaceMode[] PaceLadder =
+    {
+        PitWallPaceMode.Conserve,
+        PitWallPaceMode.Standard,
+        PitWallPaceMode.Push
+    };
+
     private readonly IRaceSession _session;
     private readonly object _sync = new();
+    private readonly SortedDictionary<int, (PitCallCommand Call, int? BoxLap)> _pendingPits = new();
     private int _speedMultiplier = 1;
     private bool _isPaused;
+    private int _selectedCar = 1;
     private string? _feedback;
-    private PitCallCommand? _pendingPitCall;
-    private int? _pendingPitLap;
 
     public PitWallCommandController(IRaceSession session)
     {
@@ -39,12 +53,14 @@ public sealed class PitWallCommandController
         }
     }
 
-    public void TogglePause()
+    public int SelectedCar
     {
-        lock (_sync)
+        get
         {
-            _isPaused = !_isPaused;
-            _feedback = _isPaused ? "PAUSED · Space or `resume` to continue" : "RESUMED";
+            lock (_sync)
+            {
+                return _selectedCar;
+            }
         }
     }
 
@@ -65,10 +81,75 @@ public sealed class PitWallCommandController
         {
             lock (_sync)
             {
-                string indicator = CommandFeedback.PendingPit(_pendingPitCall);
-                return string.IsNullOrEmpty(indicator) ? null : indicator;
+                if (_pendingPits.Count == 0)
+                {
+                    return null;
+                }
+
+                return string.Join(
+                    "  ",
+                    _pendingPits.Select(pending =>
+                        $"CAR {pending.Key} {CommandFeedback.PendingPit(pending.Value.Call)}"));
             }
         }
+    }
+
+    public void TogglePause()
+    {
+        lock (_sync)
+        {
+            _isPaused = !_isPaused;
+            _feedback = _isPaused ? PausedFeedback : "RESUMED";
+        }
+    }
+
+    /// <summary>Selects car 1 or 2 if the player team has that many cars.</summary>
+    public bool SelectCar(int carNumber, int availableCars)
+    {
+        lock (_sync)
+        {
+            if (carNumber < 1 || carNumber > Math.Max(1, availableCars))
+            {
+                _feedback = $"REJECTED: Car {carNumber} is not in this race.";
+                return false;
+            }
+
+            _selectedCar = carNumber;
+            _feedback = $"CAR {carNumber} SELECTED";
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Moves the selected car one step along conserve, standard, push.
+    /// <paramref name="currentPaceMode"/> is the car's pace as shown on screen.
+    /// </summary>
+    public CommandProcessingResult StepPace(int direction, string? currentPaceMode)
+    {
+        int current = Array.IndexOf(PaceLadder, ParsePaceMode(currentPaceMode));
+        if (current < 0)
+        {
+            current = Array.IndexOf(PaceLadder, PitWallPaceMode.Standard);
+        }
+
+        int next = Math.Clamp(current + Math.Sign(direction), 0, PaceLadder.Length - 1);
+        if (next == current)
+        {
+            string limit = $"Car {SelectedCar} is already on " +
+                $"{PaceLadder[current].ToString().ToLowerInvariant()} pace.";
+            lock (_sync)
+            {
+                _feedback = $"REJECTED: {limit}";
+            }
+
+            return new CommandProcessingResult(
+                new CommandParseResult(null, limit, null),
+                null,
+                $"REJECTED: {limit}");
+        }
+
+        var command = new SetPaceCommand(SelectedCar, PaceLadder[next]);
+        return Execute(new CommandParseResult(command, null, null), command);
     }
 
     public CommandProcessingResult Process(string input)
@@ -85,7 +166,37 @@ public sealed class PitWallCommandController
             return new CommandProcessingResult(parsed, null, feedback);
         }
 
+        return Execute(parsed, WithSelectedCar(command));
+    }
+
+    public void SetInitialSpeed(int speedMultiplier)
+    {
+        _ = RacePacer.GetTickInterval(speedMultiplier);
+        lock (_sync)
+        {
+            _speedMultiplier = speedMultiplier;
+        }
+    }
+
+    /// <summary>Clears pit calls whose box lap has been completed.</summary>
+    public void UpdateCurrentLap(int currentLap)
+    {
+        lock (_sync)
+        {
+            foreach (int car in _pendingPits
+                .Where(pending => pending.Value.BoxLap is int lap && currentLap >= lap)
+                .Select(pending => pending.Key)
+                .ToArray())
+            {
+                _pendingPits.Remove(car);
+            }
+        }
+    }
+
+    private CommandProcessingResult Execute(CommandParseResult parsed, PitWallCommand command)
+    {
         RaceCommandSubmission submission;
+        string? status = null;
         if (command is SetRaceSpeedCommand speed)
         {
             _ = RacePacer.GetTickInterval(speed.Multiplier);
@@ -104,15 +215,14 @@ public sealed class PitWallCommandController
             }
 
             submission = new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted);
+            status = pause.Paused ? PausedFeedback : "RESUMED";
         }
         else
         {
             submission = _session.Submit(command);
         }
 
-        string status = command is SetPausedCommand paused
-            ? paused.Paused ? "PAUSED · Space or `resume` to continue" : "RESUMED"
-            : CommandFeedback.Format(submission);
+        status ??= CommandFeedback.Format(submission);
         lock (_sync)
         {
             _feedback = status;
@@ -121,14 +231,13 @@ public sealed class PitWallCommandController
             {
                 if (command is PitCallCommand pitCall)
                 {
-                    _pendingPitCall = pitCall;
-                    _pendingPitLap =
-                        submission.AppliesOnLap ?? submission.AppliesAtTick;
+                    _pendingPits[pitCall.CarNumber ?? _selectedCar] = (
+                        pitCall,
+                        submission.AppliesOnLap ?? submission.AppliesAtTick);
                 }
-                else if (command is CancelPitCallCommand)
+                else if (command is CancelPitCallCommand cancel)
                 {
-                    _pendingPitCall = null;
-                    _pendingPitLap = null;
+                    _pendingPits.Remove(cancel.CarNumber ?? _selectedCar);
                 }
             }
         }
@@ -136,26 +245,30 @@ public sealed class PitWallCommandController
         return new CommandProcessingResult(parsed, submission, status);
     }
 
-    public void SetInitialSpeed(int speedMultiplier)
+    private PitWallCommand WithSelectedCar(PitWallCommand command)
     {
-        _ = RacePacer.GetTickInterval(speedMultiplier);
-        lock (_sync)
+        int car = SelectedCar;
+        return command switch
         {
-            _speedMultiplier = speedMultiplier;
-        }
+            PitCallCommand { CarNumber: null } pit => pit with { CarNumber = car },
+            CancelPitCallCommand { CarNumber: null } cancel => cancel with { CarNumber = car },
+            SetPaceCommand { CarNumber: null } pace => pace with { CarNumber = car },
+            SetBatteryCommand { CarNumber: null } battery => battery with { CarNumber = car },
+            SetFuelMixCommand { CarNumber: null } fuel => fuel with { CarNumber = car },
+            BattleCommand { CarNumber: null } battle => battle with { CarNumber = car },
+            _ => command
+        };
     }
 
-    public void UpdateCurrentLap(int currentLap)
+    private static PitWallPaceMode? ParsePaceMode(string? paceMode)
     {
-        lock (_sync)
+        return paceMode?.ToLowerInvariant() switch
         {
-            if (_pendingPitLap is int applyAtTick &&
-                currentLap >= applyAtTick)
-            {
-                _pendingPitCall = null;
-                _pendingPitLap = null;
-            }
-        }
+            "push" => PitWallPaceMode.Push,
+            "neutral" or "standard" => PitWallPaceMode.Standard,
+            "conserve" => PitWallPaceMode.Conserve,
+            _ => null
+        };
     }
 }
 

@@ -13,7 +13,9 @@ public sealed class RaceViewer
         int speedMultiplier,
         Theme theme)
     {
-        RaceSimulation race = CreateRace(lapCount, seed);
+        IReadOnlyList<RaceEntry> entries = HarnessRaceEntryBuilder.CreateBalancedGrid(seed);
+        RaceEntry playerEntry = entries.Single(entry => entry.TeamName == "Team 1");
+        var race = new RaceSimulation(entries, lapCount, seed);
         race.RunQualifying();
         race.Start();
         var commentary = CommentaryService.Load(
@@ -22,7 +24,8 @@ public sealed class RaceViewer
         var raceSession = new RaceSimulationSession(
             race,
             Guid.Empty,
-            "Team 1",
+            playerEntry.TeamName,
+            new[] { playerEntry.DriverName ?? "Driver 1" },
             commentaryService: commentary);
         var host = new PitWallScreenHost(
             Spectre.Console.AnsiConsole.Console,
@@ -30,11 +33,5 @@ public sealed class RaceViewer
             Guid.Empty,
             theme);
         return host.RunUntilInterruptedAsync(speedMultiplier);
-    }
-
-    private static RaceSimulation CreateRace(int lapCount, int seed)
-    {
-        var entries = HarnessRaceEntryBuilder.CreateBalancedGrid(seed);
-        return new RaceSimulation(entries, lapCount, seed);
     }
 }

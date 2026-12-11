@@ -219,7 +219,7 @@ public sealed class PitWallScreenRenderer
         root["Timing"].Update(BuildTimingPanel(
             view.TimingRows ?? Array.Empty<RaceTimingRow>(),
             mode));
-        root["Car"].Update(BuildCarPanel(view.OwnCars));
+        root["Car"].Update(BuildCarPanel(view.OwnCars, view.SelectedCar));
         root["Strategy"].Update(BuildStrategyPanel(view.Strategy, view.Flag));
         root["Weather"].Update(BuildWeatherPanel(view.Weather, view.RaceControl));
         root["Telemetry"].Update(BuildTelemetryPanel(view.Telemetry));
@@ -403,7 +403,7 @@ public sealed class PitWallScreenRenderer
         };
     }
 
-    private Panel BuildCarPanel(IReadOnlyList<OwnCarView>? cars)
+    private Panel BuildCarPanel(IReadOnlyList<OwnCarView>? cars, int selectedCar = 0)
     {
         if (cars is null || cars.Count == 0)
         {
@@ -413,7 +413,18 @@ public sealed class PitWallScreenRenderer
         var lines = new List<string>();
         foreach (OwnCarView car in cars)
         {
-            lines.Add(_theme.Section(Markup.Escape(car.DriverName)));
+            bool selected = selectedCar > 0 && car.CarNumber == selectedCar;
+            string carLabel = car.CarNumber is int number
+                ? $"CAR {number} · {car.DriverName}"
+                : car.DriverName;
+            if (_theme.Ascii)
+            {
+                carLabel = carLabel.Replace('·', '-');
+            }
+
+            lines.Add(
+                (selected ? $"{_theme.Header(_theme.OwnCarMarker)} " : "  ") +
+                _theme.Section(Markup.Escape(carLabel)));
             lines.Add(
                 $"TYRE {_theme.Tyre(car.TyreCompound)} {FormatNumberWithSuffix(car.TyreAgeLaps, "L")}  " +
                 $"WEAR {FormatCorners(car.TyreWearPercent, "%")}  " +
@@ -823,7 +834,7 @@ public sealed class PitWallScreenRenderer
     private Panel BuildCommandLine(RaceView view)
     {
         string status = string.IsNullOrWhiteSpace(view.CommandStatus)
-            ? "Enter submits | Space pauses | pit 1 now hard | pace 1 push | radio 1 1 | speed 8"
+            ? "1/2 select car | +/- pace | Space pause | pit now hard | pace push | radio 1 1 | speed 8"
             : view.CommandStatus;
         if (_theme.Ascii)
         {
@@ -835,7 +846,8 @@ public sealed class PitWallScreenRenderer
             : $"  {_theme.Header(Markup.Escape(_theme.Ascii
                 ? view.PendingPitCall.Replace('·', '-')
                 : view.PendingPitCall))}";
-        string body = $"{_theme.Header(">")} {commandInput}  " +
+        string prompt = view.SelectedCar > 0 ? $"CAR {view.SelectedCar} >" : ">";
+        string body = $"{_theme.Header(prompt)} {commandInput}  " +
             $"{Markup.Escape(status)}{pendingPit}";
         return new Panel(new Markup(body))
             .Border(_theme.Border);

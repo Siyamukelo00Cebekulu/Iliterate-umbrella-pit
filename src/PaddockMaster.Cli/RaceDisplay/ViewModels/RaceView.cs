@@ -43,7 +43,8 @@ public sealed record RaceView(
     IReadOnlyList<RaceClassificationRow>? Classification = null,
     string? CommandInput = null,
     int CurrentSector = 0,
-    bool IsPaused = false);
+    bool IsPaused = false,
+    int SelectedCar = 0);
 
 public sealed record RaceClassificationRow(
     int Position,

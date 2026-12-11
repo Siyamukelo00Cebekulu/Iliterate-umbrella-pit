@@ -27,7 +27,8 @@ public sealed record OwnCarView(
     string? ObedienceHint,
     string? MoodHint,
     EstimatedValueView? TyreCliffWindow,
-    EstimatedValueView? FuelMarginToFinish);
+    EstimatedValueView? FuelMarginToFinish,
+    int? CarNumber = null);
 
 public sealed record CornerValues(
     double? FrontLeft,

@@ -17,7 +17,11 @@ public sealed class PitWallScreenHost
     private readonly RacePacer _pacer;
     private readonly IRaceKeyInput _keyInput;
     private readonly PitWallCommandController _commandController;
+    private const int CommandHistoryLimit = 20;
     private readonly StringBuilder _commandBuffer = new();
+    private readonly List<string> _commandHistory = new();
+    private int _historyIndex;
+    private RaceView? _lastView;
     private PitWallScreenFocus _focus = PitWallScreenFocus.PitWall;
 
     public PitWallScreenHost(
@@ -51,6 +55,8 @@ public sealed class PitWallScreenHost
     public PitWallScreenFocus Focus => _focus;
 
     public bool IsPaused => _commandController.IsPaused;
+
+    public int SelectedCar => _commandController.SelectedCar;
 
     public bool HandleFocusHotkey(ConsoleKeyInfo key)
     {
@@ -191,15 +197,18 @@ public sealed class PitWallScreenHost
 
     private IRenderable BuildCurrentFrame(int speedMultiplier)
     {
-        RaceView currentView = _raceSession.GetView(_playerTeamId);
+        int selectedCar = _commandController.SelectedCar;
+        RaceView currentView = _raceSession.GetView(_playerTeamId, selectedCar);
         _commandController.UpdateCurrentLap(currentView.CurrentLap);
         RaceView view = currentView with
         {
             CommandStatus = _commandController.Feedback,
             PendingPitCall = _commandController.PendingPitIndicator,
             CommandInput = _commandBuffer.ToString(),
-            IsPaused = _commandController.IsPaused
+            IsPaused = _commandController.IsPaused,
+            SelectedCar = selectedCar
         };
+        _lastView = view;
         return _renderer.Build(
             view,
             _console.Profile.Width,
@@ -210,27 +219,28 @@ public sealed class PitWallScreenHost
 
     private void HandleInput(ConsoleKeyInfo key)
     {
-        if (key.Key == ConsoleKey.Enter)
+        switch (key.Key)
         {
-            _commandController.Process(_commandBuffer.ToString());
-            _commandBuffer.Clear();
-            return;
-        }
+            case ConsoleKey.Enter:
+                SubmitBuffer();
+                return;
+            case ConsoleKey.Backspace:
+                if (_commandBuffer.Length > 0)
+                {
+                    _commandBuffer.Length--;
+                }
 
-        if (key.Key == ConsoleKey.Backspace)
-        {
-            if (_commandBuffer.Length > 0)
-            {
-                _commandBuffer.Length--;
-            }
-
-            return;
-        }
-
-        if (key.Key == ConsoleKey.Escape)
-        {
-            _commandBuffer.Clear();
-            return;
+                return;
+            case ConsoleKey.Escape:
+                _commandBuffer.Clear();
+                _historyIndex = _commandHistory.Count;
+                return;
+            case ConsoleKey.UpArrow:
+                RecallHistory(-1);
+                return;
+            case ConsoleKey.DownArrow:
+                RecallHistory(1);
+                return;
         }
 
         if (HandleFocusHotkey(key))
@@ -238,16 +248,91 @@ public sealed class PitWallScreenHost
             return;
         }
 
-        bool spaceOnEmptyLine = key.Key == ConsoleKey.Spacebar && _commandBuffer.Length == 0;
-        if (spaceOnEmptyLine || HotkeyMap.Map(key) == RaceHotkeyAction.TogglePause)
+        RaceHotkeyAction action = HotkeyMap.Map(key);
+        bool lineIsEmpty = _commandBuffer.Length == 0;
+        if (action == RaceHotkeyAction.TogglePause &&
+            (lineIsEmpty || !HotkeyMap.IsLineStartOnly(key)))
         {
             _commandController.TogglePause();
+            return;
+        }
+
+        if (lineIsEmpty && HandleLineStartKey(action))
+        {
             return;
         }
 
         if (!char.IsControl(key.KeyChar) && _commandBuffer.Length < 200)
         {
             _commandBuffer.Append(key.KeyChar);
+        }
+    }
+
+    private bool HandleLineStartKey(RaceHotkeyAction action)
+    {
+        int availableCars = _lastView?.OwnCars?.Count ?? 0;
+        switch (action)
+        {
+            case RaceHotkeyAction.SelectCarOne:
+                _commandController.SelectCar(1, availableCars);
+                return true;
+            case RaceHotkeyAction.SelectCarTwo:
+                _commandController.SelectCar(2, availableCars);
+                return true;
+            case RaceHotkeyAction.IncreasePace:
+            case RaceHotkeyAction.DecreasePace:
+                _commandController.StepPace(
+                    action == RaceHotkeyAction.IncreasePace ? 1 : -1,
+                    SelectedCarView()?.PaceMode);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private OwnCarView? SelectedCarView()
+    {
+        IReadOnlyList<OwnCarView>? cars = _lastView?.OwnCars;
+        if (cars is null || cars.Count == 0)
+        {
+            return null;
+        }
+
+        int selected = _commandController.SelectedCar;
+        return cars.FirstOrDefault(car => car.CarNumber == selected) ??
+            (selected <= cars.Count ? cars[selected - 1] : null);
+    }
+
+    private void SubmitBuffer()
+    {
+        string input = _commandBuffer.ToString();
+        _commandController.Process(input);
+        _commandBuffer.Clear();
+        if (!string.IsNullOrWhiteSpace(input) &&
+            (_commandHistory.Count == 0 || _commandHistory[^1] != input))
+        {
+            _commandHistory.Add(input);
+            if (_commandHistory.Count > CommandHistoryLimit)
+            {
+                _commandHistory.RemoveAt(0);
+            }
+        }
+
+        _historyIndex = _commandHistory.Count;
+    }
+
+    private void RecallHistory(int direction)
+    {
+        if (_commandHistory.Count == 0)
+        {
+            return;
+        }
+
+        _historyIndex = Math.Clamp(_historyIndex + direction, 0, _commandHistory.Count);
+        _commandBuffer.Clear();
+        if (_historyIndex < _commandHistory.Count)
+        {
+            _commandBuffer.Append(_commandHistory[_historyIndex]);
         }
     }
 

@@ -65,15 +65,13 @@ public sealed class CommandParserTests
     [Theory]
     [InlineData('1', RaceHotkeyAction.SelectCarOne)]
     [InlineData('2', RaceHotkeyAction.SelectCarTwo)]
-    [InlineData('p', RaceHotkeyAction.OpenPitPrompt)]
     [InlineData('+', RaceHotkeyAction.IncreasePace)]
+    [InlineData('=', RaceHotkeyAction.IncreasePace)]
     [InlineData('-', RaceHotkeyAction.DecreasePace)]
-    [InlineData('b', RaceHotkeyAction.CycleBatteryMode)]
-    [InlineData('f', RaceHotkeyAction.CycleFuelMix)]
-    [InlineData('t', RaceHotkeyAction.OpenTeamOrders)]
-    [InlineData('r', RaceHotkeyAction.ReplyToRadio)]
-    [InlineData('s', RaceHotkeyAction.CycleSpeed)]
-    [InlineData('q', RaceHotkeyAction.SkipToEnd)]
+    [InlineData(' ', RaceHotkeyAction.TogglePause)]
+    [InlineData('p', RaceHotkeyAction.Unknown)]
+    [InlineData('s', RaceHotkeyAction.Unknown)]
+    [InlineData('q', RaceHotkeyAction.Unknown)]
     public void HotkeyMapRecognizesRaceActions(char key, RaceHotkeyAction expected)
     {
         Assert.Equal(
@@ -87,6 +85,7 @@ public sealed class CommandParserTests
     [InlineData(ConsoleKey.F3, RaceHotkeyAction.FocusTelemetry)]
     [InlineData(ConsoleKey.F4, RaceHotkeyAction.FocusStrategy)]
     [InlineData(ConsoleKey.F5, RaceHotkeyAction.FocusWeather)]
+    [InlineData(ConsoleKey.F6, RaceHotkeyAction.TogglePause)]
     [InlineData(ConsoleKey.Tab, RaceHotkeyAction.SwitchFocus)]
     public void HotkeyMapRecognizesFocusKeys(ConsoleKey key, RaceHotkeyAction expected)
     {
@@ -126,7 +125,7 @@ public sealed class CommandParserTests
 
         Assert.True(pit.Succeeded);
         Assert.Equal("QUEUED · applies on lap 4", controller.Feedback);
-        Assert.Equal("BOX IN 3 · HARD", controller.PendingPitIndicator);
+        Assert.Equal("CAR 1 BOX IN 3 · HARD", controller.PendingPitIndicator);
         Assert.Equal(new PitCallCommand(1, 3, PitWallTyre.Hard), session.SubmittedCommand);
 
         CommandProcessingResult speed = controller.Process("speed 4");
@@ -175,6 +174,94 @@ public sealed class CommandParserTests
         Assert.StartsWith("PAUSED", controller.Feedback);
     }
 
+    [Theory]
+    [InlineData("pit now soft", "PitCallCommand { CarNumber = 2")]
+    [InlineData("pit cancel", "CancelPitCallCommand { CarNumber = 2")]
+    [InlineData("pace push", "SetPaceCommand { CarNumber = 2")]
+    [InlineData("batt attack", "SetBatteryCommand { CarNumber = 2")]
+    [InlineData("fuel lean", "SetFuelMixCommand { CarNumber = 2")]
+    [InlineData("attack", "BattleCommand { CarNumber = 2")]
+    [InlineData("pace 1 push", "SetPaceCommand { CarNumber = 1")]
+    public void CommandsWithoutACarNumberGoToTheSelectedCar(string input, string expected)
+    {
+        var session = new FakeRaceSession();
+        var controller = new PitWallCommandController(session);
+        Assert.True(controller.SelectCar(2, availableCars: 2));
+
+        controller.Process(input);
+
+        Assert.StartsWith(expected, session.SubmittedCommand!.ToString());
+    }
+
+    [Fact]
+    public void SelectingACarTheTeamDoesNotHaveIsRejected()
+    {
+        var controller = new PitWallCommandController(new FakeRaceSession());
+
+        Assert.False(controller.SelectCar(2, availableCars: 1));
+
+        Assert.Equal(1, controller.SelectedCar);
+        Assert.Equal("REJECTED: Car 2 is not in this race.", controller.Feedback);
+    }
+
+    [Theory]
+    [InlineData("Neutral", 1, PitWallPaceMode.Push)]
+    [InlineData("Neutral", -1, PitWallPaceMode.Conserve)]
+    [InlineData("Conserve", 1, PitWallPaceMode.Standard)]
+    [InlineData("Push", -1, PitWallPaceMode.Standard)]
+    public void StepPaceMovesTheSelectedCarOneStep(
+        string current,
+        int direction,
+        PitWallPaceMode expected)
+    {
+        var session = new FakeRaceSession();
+        var controller = new PitWallCommandController(session);
+        controller.SelectCar(2, availableCars: 2);
+
+        Assert.True(controller.StepPace(direction, current).Succeeded);
+
+        Assert.Equal(new SetPaceCommand(2, expected), session.SubmittedCommand);
+    }
+
+    [Fact]
+    public void StepPaceStopsAtTheEndsOfTheRange()
+    {
+        var session = new FakeRaceSession();
+        var controller = new PitWallCommandController(session);
+
+        Assert.False(controller.StepPace(1, "Push").Succeeded);
+
+        Assert.Null(session.SubmittedCommand);
+        Assert.Equal("REJECTED: Car 1 is already on push pace.", controller.Feedback);
+    }
+
+    [Fact]
+    public void PendingPitCallsAreTrackedPerCar()
+    {
+        var session = new FakeRaceSession
+        {
+            NextSubmission = new RaceCommandSubmission(
+                RaceCommandSubmissionStatus.Queued,
+                AppliesOnLap: 5)
+        };
+        var controller = new PitWallCommandController(session);
+        controller.Process("pit 1 in 3 hard");
+        session.NextSubmission = new RaceCommandSubmission(
+            RaceCommandSubmissionStatus.Queued,
+            AppliesOnLap: 2);
+        controller.Process("pit 2 now soft");
+
+        Assert.Equal(
+            "CAR 1 BOX IN 3 · HARD  CAR 2 BOX THIS LAP · SOFT",
+            controller.PendingPitIndicator);
+
+        controller.UpdateCurrentLap(2);
+        Assert.Equal("CAR 1 BOX IN 3 · HARD", controller.PendingPitIndicator);
+
+        controller.Process("pit cancel 1");
+        Assert.Null(controller.PendingPitIndicator);
+    }
+
     [Fact]
     public void ControllerClearsPendingPitIndicatorAfterItsScheduledLap()
     {
@@ -183,7 +270,7 @@ public sealed class CommandParserTests
         controller.Process("pit 1 in 3 hard");
 
         controller.UpdateCurrentLap(3);
-        Assert.Equal("BOX IN 3 · HARD", controller.PendingPitIndicator);
+        Assert.Equal("CAR 1 BOX IN 3 · HARD", controller.PendingPitIndicator);
 
         controller.UpdateCurrentLap(4);
         Assert.Null(controller.PendingPitIndicator);
@@ -208,7 +295,7 @@ public sealed class CommandParserTests
 
         Assert.False(rejected.Succeeded);
         Assert.Equal("REJECTED: pit entry already passed", controller.Feedback);
-        Assert.Equal("BOX IN 3 · HARD", controller.PendingPitIndicator);
+        Assert.Equal("CAR 1 BOX IN 3 · HARD", controller.PendingPitIndicator);
     }
 
     private sealed class FakeRaceSession : IRaceSession

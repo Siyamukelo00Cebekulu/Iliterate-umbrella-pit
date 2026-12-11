@@ -71,6 +71,11 @@ public sealed class RaceSimulationSession : IRaceSession
 
     public RaceView GetView(Guid teamId)
     {
+        return GetView(teamId, 1);
+    }
+
+    public RaceView GetView(Guid teamId, int selectedCarNumber)
+    {
         if (teamId != _playerTeamId)
         {
             throw new ArgumentException("The requested team is not the player team.", nameof(teamId));
@@ -80,20 +85,28 @@ public sealed class RaceSimulationSession : IRaceSession
         {
             RaceSimulationSnapshot snapshot = _simulation.GetSnapshot(_playerTeamName);
             RaceCarSnapshot[] cars = snapshot.Cars?.ToArray() ?? Array.Empty<RaceCarSnapshot>();
+            // Own cars are listed in car-number order (driver 1, then driver 2).
             RaceCarSnapshot[] ownCars = cars
                 .Where(car => string.Equals(
                     car.TeamName,
                     _playerTeamName,
                     StringComparison.Ordinal))
+                .OrderBy(car => CarNumberOrLast(car.DriverName))
                 .ToArray();
+            RaceCarSnapshot? selectedCar = ownCars.FirstOrDefault(car =>
+                    CarNumberOrLast(car.DriverName) == selectedCarNumber) ??
+                ownCars.FirstOrDefault();
             IReadOnlyList<RaceFuelAdvice> fuelAdvice =
                 RaceStrategyAdvisor.GetFuelAdvice(snapshot, _playerTeamName, _totalLaps);
             RaceStrategyProjectionSnapshot[] strategyProjections =
                 _simulation.GetStrategyProjections(_playerTeamName).ToArray();
-            RaceStrategyProjectionSnapshot? strategyProjection = ownCars
-                .Select(car => strategyProjections.FirstOrDefault(projection =>
-                    string.Equals(projection.DriverName, car.DriverName, StringComparison.Ordinal)))
-                .FirstOrDefault(projection => projection is not null);
+            RaceStrategyProjectionSnapshot? strategyProjection = selectedCar is null
+                ? null
+                : strategyProjections.FirstOrDefault(projection =>
+                    string.Equals(
+                        projection.DriverName,
+                        selectedCar.DriverName,
+                        StringComparison.Ordinal));
             EnsureRadioAdvice(snapshot.CurrentLap, ownCars, strategyProjections, fuelAdvice);
             IReadOnlyList<RaceTimingRow> timingRows = cars
                 .Select(ToTimingRow)
@@ -125,8 +138,13 @@ public sealed class RaceSimulationSession : IRaceSession
                 RaceFlagState.Green,
                 false,
                 TimingRows: timingRows,
-                OwnCars: ownCars.Select(ToOwnCarView).ToArray(),
-                Telemetry: CreateTelemetryView(ownCars),
+                OwnCars: ownCars
+                    .Select(car => ToOwnCarView(car) with
+                    {
+                        CarNumber = CarNumberOrNull(car.DriverName)
+                    })
+                    .ToArray(),
+                Telemetry: CreateTelemetryView(selectedCar),
                 Strategy: ToStrategyView(
                     strategyProjection,
                     strategyProjection is null
@@ -265,10 +283,8 @@ public sealed class RaceSimulationSession : IRaceSession
         FuelMarginToFinish: null);
     }
 
-    private static TelemetryView CreateTelemetryView(
-        IReadOnlyList<RaceCarSnapshot> ownCars)
+    private static TelemetryView CreateTelemetryView(RaceCarSnapshot? selectedCar)
     {
-        RaceCarSnapshot? selectedCar = ownCars.FirstOrDefault();
         RaceTelemetrySample[] allTelemetry = selectedCar?.TelemetrySamples?.ToArray() ??
             Array.Empty<RaceTelemetrySample>();
         if (allTelemetry.Length == 0)
@@ -926,6 +942,19 @@ public sealed class RaceSimulationSession : IRaceSession
                 }
             }
         }
+    }
+
+    private int? CarNumberOrNull(string? driverName)
+    {
+        int index = Array.FindIndex(
+            _playerDriverNames,
+            name => string.Equals(name, driverName, StringComparison.Ordinal));
+        return index < 0 ? null : index + 1;
+    }
+
+    private int CarNumberOrLast(string? driverName)
+    {
+        return CarNumberOrNull(driverName) ?? int.MaxValue;
     }
 
     private int FindCarNumber(string? driverName)

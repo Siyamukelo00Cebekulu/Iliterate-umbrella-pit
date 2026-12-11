@@ -121,7 +121,13 @@ orders hold
 speed 4
 ```
 
-### Racing display hotkeys
+### Racing display keys
+
+Commands are typed. Letters are never shortcuts, so typing a command can't
+trigger anything by accident. When the car number (`[1|2]`) is left out of a
+command, it applies to the selected car, shown in the prompt as `CAR 1 >`.
+
+These keys work at any time:
 
 | Key | Action |
 |---|---|
@@ -130,18 +136,19 @@ speed 4
 | `F3` | Focus Telemetry |
 | `F4` | Focus Strategy |
 | `F5` | Focus Weather |
+| `F6` | Pause or resume the race |
 | `Tab` | Switch display focus |
-| `1` / `2` | Select car |
-| `P` | Open pit prompt |
-| `+` / `-` | Change pace |
-| `B` | Cycle battery mode |
-| `F` | Cycle fuel mixture |
-| `T` | Open team orders |
-| `R` | Reply to radio |
-| `S` | Change speed |
-| `Q` | Skip to race end |
-| `Space` (empty command line) / `F6` | Pause or resume the race |
+| `Up` / `Down` | Recall previous commands |
 | `Esc` | Clear typed command |
+
+These keys only act on an empty command line; while you are typing they are
+ordinary characters:
+
+| Key | Action |
+|---|---|
+| `1` / `2` | Select car |
+| `+` (or `=`) / `-` | Step the selected car's pace up or down (conserve, standard, push) |
+| `Space` | Pause or resume the race |
 
 ## Racing TUI
 

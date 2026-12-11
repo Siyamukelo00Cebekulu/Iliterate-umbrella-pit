@@ -295,6 +295,36 @@ public sealed class RaceSimulationSessionTests
         Assert.Equal(1, view.CurrentSector);
     }
 
+    [Fact]
+    public void CarPanelsFollowTheSelectedCar()
+    {
+        const int seed = 55;
+        RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(seed)
+            .Select(entry => entry with { Reliability = 100 })
+            .ToArray();
+        // Give Team 1 a second car so the player has two drivers.
+        entries[1] = entries[1] with { TeamName = "Team 1", DriverName = "Second Driver" };
+        string[] drivers = { entries[0].DriverName!, "Second Driver" };
+        var simulation = new RaceSimulation(entries, 5, seed);
+        simulation.RunQualifying();
+        simulation.Start();
+        Guid playerTeamId = Guid.NewGuid();
+        var session = new RaceSimulationSession(simulation, playerTeamId, "Team 1", drivers);
+        session.Submit(new SetPaceCommand(2, PitWallPaceMode.Push));
+        StepLap(session);
+
+        RaceView carOne = session.GetView(playerTeamId, 1);
+        RaceView carTwo = session.GetView(playerTeamId, 2);
+
+        Assert.Equal(new int?[] { 1, 2 }, carOne.OwnCars!.Select(car => car.CarNumber));
+        Assert.Equal(drivers, carOne.OwnCars!.Select(car => car.DriverName));
+        Assert.Equal("Push", carTwo.OwnCars![1].PaceMode);
+        Assert.NotEqual(
+            carOne.Telemetry!.LatestSample!.ThrottlePercent,
+            carTwo.Telemetry!.LatestSample!.ThrottlePercent);
+        Assert.Equal(96, carTwo.Telemetry.LatestSample.ThrottlePercent);
+    }
+
     private static void StepLap(RaceSimulationSession session)
     {
         for (int sector = 0; sector < RaceSimulation.SectorsPerLap; sector++)

@@ -4,25 +4,24 @@ public enum RaceHotkeyAction
 {
     SelectCarOne,
     SelectCarTwo,
-    OpenPitPrompt,
     IncreasePace,
     DecreasePace,
-    CycleBatteryMode,
-    CycleFuelMix,
-    OpenTeamOrders,
-    ReplyToRadio,
-    CycleSpeed,
+    TogglePause,
     SwitchFocus,
     FocusPitWall,
     FocusTiming,
     FocusTelemetry,
     FocusStrategy,
     FocusWeather,
-    SkipToEnd,
-    TogglePause,
     Unknown
 }
 
+/// <summary>
+/// Maps keys to pit-wall actions. Typed commands are the primary input, so
+/// letters are never hotkeys. Function keys and Tab always act; the
+/// line-start keys (1, 2, +, -, Space) only act when the command line is empty
+/// and are typed as ordinary characters otherwise.
+/// </summary>
 public static class HotkeyMap
 {
     public static RaceHotkeyAction Map(ConsoleKeyInfo key)
@@ -40,21 +39,25 @@ public static class HotkeyMap
         };
     }
 
+    public static bool IsLineStartOnly(ConsoleKeyInfo key)
+    {
+        return key.Key is not (ConsoleKey.F6) &&
+            Map(key) is RaceHotkeyAction.SelectCarOne or
+                RaceHotkeyAction.SelectCarTwo or
+                RaceHotkeyAction.IncreasePace or
+                RaceHotkeyAction.DecreasePace or
+                RaceHotkeyAction.TogglePause;
+    }
+
     private static RaceHotkeyAction MapCharacter(char key)
     {
-        return char.ToLowerInvariant(key) switch
+        return key switch
         {
             '1' => RaceHotkeyAction.SelectCarOne,
             '2' => RaceHotkeyAction.SelectCarTwo,
-            'p' => RaceHotkeyAction.OpenPitPrompt,
-            '+' => RaceHotkeyAction.IncreasePace,
+            '+' or '=' => RaceHotkeyAction.IncreasePace,
             '-' => RaceHotkeyAction.DecreasePace,
-            'b' => RaceHotkeyAction.CycleBatteryMode,
-            'f' => RaceHotkeyAction.CycleFuelMix,
-            't' => RaceHotkeyAction.OpenTeamOrders,
-            'r' => RaceHotkeyAction.ReplyToRadio,
-            's' => RaceHotkeyAction.CycleSpeed,
-            'q' => RaceHotkeyAction.SkipToEnd,
+            ' ' => RaceHotkeyAction.TogglePause,
             _ => RaceHotkeyAction.Unknown
         };
     }
