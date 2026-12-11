@@ -19,6 +19,7 @@ public enum RaceHotkeyAction
     FocusStrategy,
     FocusWeather,
     SkipToEnd,
+    TogglePause,
     Unknown
 }
 
@@ -33,6 +34,7 @@ public static class HotkeyMap
             ConsoleKey.F3 => RaceHotkeyAction.FocusTelemetry,
             ConsoleKey.F4 => RaceHotkeyAction.FocusStrategy,
             ConsoleKey.F5 => RaceHotkeyAction.FocusWeather,
+            ConsoleKey.F6 => RaceHotkeyAction.TogglePause,
             ConsoleKey.Tab => RaceHotkeyAction.SwitchFocus,
             _ => MapCharacter(key.KeyChar)
         };

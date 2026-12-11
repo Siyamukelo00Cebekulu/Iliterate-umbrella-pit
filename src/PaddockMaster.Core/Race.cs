@@ -61,7 +61,15 @@ public sealed record RaceSimulationSnapshot(
     int CurrentLap,
     IReadOnlyList<int> StartingOrder,
     IReadOnlyList<RaceResult> Results,
-    IReadOnlyList<RaceCarSnapshot>? Cars = null);
+    IReadOnlyList<RaceCarSnapshot>? Cars = null,
+    int CurrentTick = 0,
+    int SectorsPerLap = 1)
+{
+    /// <summary>The sector (1-based) the next tick will run, or 0 when finished.</summary>
+    public int NextSector => Status == RaceStatus.Finished || SectorsPerLap < 1
+        ? 0
+        : CurrentTick % SectorsPerLap + 1;
+}
 
 public sealed record RaceCarSnapshot(
     int Position,

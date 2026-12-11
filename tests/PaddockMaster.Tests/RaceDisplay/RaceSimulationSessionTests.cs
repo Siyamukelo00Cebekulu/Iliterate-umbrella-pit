@@ -52,7 +52,7 @@ public sealed class RaceSimulationSessionTests
         Assert.Null(rivalSnapshot.FuelLapsRemaining);
         Assert.True(initial.RaceTime.HasValue);
 
-        session.Step();
+        StepLap(session);
         RaceView oneLap = session.GetView(playerTeamId);
         Assert.Equal(1, oneLap.CurrentLap);
         RaceTimingRow ownRow = oneLap.TimingRows!.Single(row => row.IsPlayerCar);
@@ -64,7 +64,7 @@ public sealed class RaceSimulationSessionTests
             Assert.NotNull(sample.SpeedKph));
         Assert.NotNull(oneLap.Telemetry.LastLapSectors!.Sector1);
 
-        session.Step();
+        StepLap(session);
         RaceView finished = session.GetView(playerTeamId);
         Assert.Equal(RaceSessionPhase.Finished, finished.Phase);
         Assert.Equal(20, finished.Classification!.Count);
@@ -95,7 +95,7 @@ public sealed class RaceSimulationSessionTests
         Assert.Single(session.DrainEvents());
         Assert.Empty(session.DrainEvents());
 
-        session.Step();
+        StepLap(session);
 
         Assert.Contains(session.DrainEvents(), raceEvent => raceEvent is LapCompletedEvent);
     }
@@ -129,7 +129,7 @@ public sealed class RaceSimulationSessionTests
         Assert.Equal(1, submission.AppliesAtTick);
         Assert.Single(session.CommandHistory);
 
-        session.Step();
+        StepLap(session);
 
         OwnCarView ownCar = Assert.Single(session.GetView(playerTeamId).OwnCars!);
         Assert.Equal("Push", ownCar.PaceMode);
@@ -159,7 +159,7 @@ public sealed class RaceSimulationSessionTests
         Assert.Contains("Fuel range", message.Text);
         Assert.Contains(
             message.QuickOptions!,
-            option => option.StartsWith("Box next lap", StringComparison.Ordinal));
+            option => option.StartsWith("Box this lap", StringComparison.Ordinal));
         Assert.Contains("Set Conserve pace", message.QuickOptions!);
         Assert.Contains("Stay out", message.QuickOptions!);
         Assert.Contains("Fuel range", initial.Strategy!.Recommendation);
@@ -169,7 +169,7 @@ public sealed class RaceSimulationSessionTests
         Assert.Equal(RaceCommandSubmissionStatus.Queued, submission.Status);
         Assert.Equal(1, submission.AppliesAtTick);
 
-        session.Step();
+        StepLap(session);
 
         Assert.Equal(
             "Conserve",
@@ -206,7 +206,7 @@ public sealed class RaceSimulationSessionTests
         Assert.Contains(session.CommandHistory, command =>
             command.Command is PitCommand &&
             command.ApplyAtTick == 1);
-        session.Step();
+        StepLap(session);
         RaceCarSnapshot playerCar = simulation.GetSnapshot(playerTeamName)
             .Cars!.Single(car => car.TeamName == playerTeamName);
         Assert.Equal(1, playerCar.PitStops);
@@ -239,13 +239,13 @@ public sealed class RaceSimulationSessionTests
         Assert.Equal(
             RaceCommandSubmissionStatus.Queued,
             session.Submit(new SetPaceCommand(1, PitWallPaceMode.Push)).Status);
-        session.Step();
+        StepLap(session);
         Assert.Equal(
             RaceCommandSubmissionStatus.Queued,
             session.Submit(new PitCallCommand(1, 1, PitWallTyre.Hard)).Status);
-        session.Step();
-        session.Step();
-        session.Step();
+        StepLap(session);
+        StepLap(session);
+        StepLap(session);
 
         RaceSimulation replay = new(entries, 4, seed);
         replay.RunQualifying();
@@ -254,7 +254,52 @@ public sealed class RaceSimulationSessionTests
 
         Assert.Equal(liveSimulation.GetResults(), replay.GetResults());
         Assert.Equal(
-            new[] { 1, 3 },
+            new[] { 1, 7 },
             session.CommandHistory.Select(command => command.ApplyAtTick).ToArray());
+    }
+
+    [Fact]
+    public void PitCallNowBoxesAtTheEndOfTheLapInProgress()
+    {
+        const string playerTeamName = "Team 1";
+        const int seed = 321;
+        RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(seed)
+            .Select(entry => entry.TeamName == playerTeamName
+                ? entry with { Reliability = 100 }
+                : entry)
+            .ToArray();
+        var simulation = new RaceSimulation(entries, 4, seed);
+        simulation.RunQualifying();
+        simulation.Start();
+        Guid playerTeamId = Guid.NewGuid();
+        var session = new RaceSimulationSession(
+            simulation,
+            playerTeamId,
+            playerTeamName,
+            new[] { entries.Single(entry => entry.TeamName == playerTeamName).DriverName! });
+        session.Step();
+        session.Step();
+        Assert.Equal(3, session.GetView(playerTeamId).CurrentSector);
+
+        // Called while the car is in sector 3 of lap 1: it still makes this lap.
+        RaceCommandSubmission submission = session.Submit(
+            new PitCallCommand(1, 0, PitWallTyre.Soft));
+
+        Assert.Equal(RaceCommandSubmissionStatus.Queued, submission.Status);
+        Assert.Equal(3, submission.AppliesAtTick);
+        Assert.Equal(1, submission.AppliesOnLap);
+        session.Step();
+        Assert.Contains(session.DrainEvents(), raceEvent => raceEvent is PitCompletedEvent);
+        RaceView view = session.GetView(playerTeamId);
+        Assert.Equal(1, view.CurrentLap);
+        Assert.Equal(1, view.CurrentSector);
+    }
+
+    private static void StepLap(RaceSimulationSession session)
+    {
+        for (int sector = 0; sector < RaceSimulation.SectorsPerLap; sector++)
+        {
+            session.Step();
+        }
     }
 }

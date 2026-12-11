@@ -139,7 +139,8 @@ public sealed class RaceSimulationSession : IRaceSession
                 Battles: BuildBattles(cars, ownCars),
                 Commentary: _commentaryService?.History,
                 Radio: BuildRadioPanel(),
-                Classification: classification);
+                Classification: classification,
+                CurrentSector: snapshot.NextSector);
         }
     }
 
@@ -191,8 +192,9 @@ public sealed class RaceSimulationSession : IRaceSession
             }
 
             _simulation.Step();
-            int currentLap = _simulation.GetSnapshot().CurrentLap;
-            _pendingPitCalls.RemoveAll(command => command.ApplyAtTick <= currentLap);
+            int currentTick = _simulation.CurrentTick;
+            // Once Core has taken the call the box request is committed.
+            _pendingPitCalls.RemoveAll(command => command.ApplyAtTick <= currentTick);
         }
     }
 
@@ -422,7 +424,7 @@ public sealed class RaceSimulationSession : IRaceSession
             {
                 TyreCompound tyre = projection?.RecommendedTyre ?? TyreCompound.Medium;
                 options.Add((
-                    $"Box next lap ({tyre})",
+                    $"Box this lap ({tyre})",
                     new PitCallCommand(carNumber, 0, ToPitWallTyre(tyre))));
             }
 
@@ -596,7 +598,8 @@ public sealed class RaceSimulationSession : IRaceSession
             return Reject("Tyre-save and fuel-save pace modes are not modeled by Core.");
         }
 
-        int tick = _simulation.GetSnapshot().CurrentLap + 1;
+        int tick = _simulation.CurrentTick + 1;
+        int lap = LapOfTick(tick);
         if (!TryQueue(
             new SetPaceModeCommand(mode.Value, _playerTeamName, driverName),
             tick))
@@ -611,14 +614,15 @@ public sealed class RaceSimulationSession : IRaceSession
             RadioMessageType.Engineer,
             "Chief Engineer",
             driverName ?? "Team",
-            $"Pace call queued for lap {tick}: {mode}.",
+            $"Pace call: {mode} from the next sector (lap {lap}).",
             needsReply: false,
             quickOptions: null,
             actions: null,
             strategyKey: $"pace-call-{tick}-{driverName}-{mode}");
         return new RaceCommandSubmission(
             RaceCommandSubmissionStatus.Queued,
-            tick);
+            tick,
+            AppliesOnLap: lap);
     }
 
     private RaceCommandSubmission SubmitPitCall(PitCallCommand command)
@@ -642,7 +646,18 @@ public sealed class RaceSimulationSession : IRaceSession
         }
 
         int currentLap = _simulation.GetSnapshot().CurrentLap;
-        int tick = currentLap + command.LapsFromNow + 1;
+        int nextTick = _simulation.CurrentTick + 1;
+        // The car boxes as it completes `boxLap`. "now" means the lap the next
+        // sector belongs to; "in N" means N laps after that.
+        int boxLap = LapOfTick(nextTick) + command.LapsFromNow;
+        int tick = command.LapsFromNow == 0
+            ? nextTick
+            : (boxLap - 1) * RaceSimulation.SectorsPerLap + 1;
+        if (boxLap > _totalLaps)
+        {
+            return Reject("The requested pit lap is after the end of the race.");
+        }
+
         if (!TryQueue(
             new PitCommand(tyre, _playerTeamName, driverName),
             tick,
@@ -659,12 +674,15 @@ public sealed class RaceSimulationSession : IRaceSession
             RadioMessageType.Engineer,
             "Chief Engineer",
             driverName ?? "Team",
-            $"Pit call queued for lap {tick}.",
+            $"Pit call queued: box at the end of lap {boxLap}.",
             needsReply: false,
             quickOptions: null,
             actions: null,
             strategyKey: $"pit-call-{tick}-{driverName}");
-        return new RaceCommandSubmission(RaceCommandSubmissionStatus.Queued, tick);
+        return new RaceCommandSubmission(
+            RaceCommandSubmissionStatus.Queued,
+            tick,
+            AppliesOnLap: boxLap);
     }
 
     private void MarkRadioRequestsHandled(int? carNumber)
@@ -799,7 +817,7 @@ public sealed class RaceSimulationSession : IRaceSession
         out ScheduledRaceCommand? scheduled)
     {
         scheduled = null;
-        if (tick <= _simulation.GetSnapshot().CurrentLap || tick > _totalLaps)
+        if (tick <= _simulation.CurrentTick || tick > _simulation.TotalTicks)
         {
             return false;
         }
@@ -916,6 +934,11 @@ public sealed class RaceSimulationSession : IRaceSession
             _playerDriverNames,
             name => string.Equals(name, driverName, StringComparison.Ordinal));
         return index < 0 ? 1 : index + 1;
+    }
+
+    private static int LapOfTick(int tick)
+    {
+        return (tick - 1) / RaceSimulation.SectorsPerLap + 1;
     }
 
     private static RaceCommandSubmission Reject(string reason)

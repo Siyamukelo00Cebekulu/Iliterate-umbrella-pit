@@ -9,7 +9,7 @@ public sealed record RaceFuelAdvice(
 {
     public string Message => string.Format(
         CultureInfo.InvariantCulture,
-        "Fuel range is {0:0.0} laps with {1} race laps remaining. Box next lap or conserve pace.",
+        "Fuel range is {0:0.0} laps with {1} race laps remaining. Box this lap or conserve pace.",
         FuelLapsRemaining,
         RaceLapsRemaining);
 }

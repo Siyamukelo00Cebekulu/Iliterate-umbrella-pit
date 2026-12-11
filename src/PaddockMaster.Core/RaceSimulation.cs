@@ -2,7 +2,11 @@ namespace PaddockMaster.Core;
 
 public sealed class RaceSimulation
 {
+    public const int SectorsPerLap = 3;
     private const double PitLossSeconds = 20;
+    private const double MinimumLapTimeSeconds = 58;
+    private static readonly double[] SectorDistancesKm = { 1.5, 2.0, 1.5 };
+    private static readonly double[] SectorTimeFractions = { 0.30, 0.42, 0.28 };
 
     private sealed record ForecastPlan(
         int PitOffset,
@@ -33,6 +37,12 @@ public sealed class RaceSimulation
         public PaceMode PaceMode { get; set; } = PaceMode.Neutral;
         public bool Retired { get; set; }
         public bool FailedThisLap { get; set; }
+        public int SectorsCompleted { get; set; }
+        public double CurrentLapTime { get; set; }
+        public double LapStartTotalTime { get; set; }
+        public double LapStartFuel { get; set; } = 100;
+        public bool PitRequested { get; set; }
+        public TyreCompound? PitRequestedTyre { get; set; }
     }
 
     private readonly IReadOnlyList<RaceEntry> _entries;
@@ -42,8 +52,8 @@ public sealed class RaceSimulation
     private readonly List<ScheduledRaceCommand> _commands = new();
     private readonly List<ScheduledRaceCommand> _commandHistory = new();
     private readonly List<RaceEvent> _events = new();
-    private int _currentLap;
-    private int _strategyProjectionCacheLap = -1;
+    private int _currentTick;
+    private int _strategyProjectionCacheTick = -1;
     private string? _strategyProjectionCacheTeam;
     private IReadOnlyList<RaceStrategyProjectionSnapshot> _strategyProjectionCache =
         Array.Empty<RaceStrategyProjectionSnapshot>();
@@ -52,6 +62,15 @@ public sealed class RaceSimulation
     public IReadOnlyList<QualifyingResult> Qualifying { get; private set; } = Array.Empty<QualifyingResult>();
     public IReadOnlyList<RaceEvent> Events => _events;
     public IReadOnlyList<ScheduledRaceCommand> CommandHistory => _commandHistory.ToArray();
+
+    /// <summary>Number of completed sector ticks. One lap is <see cref="SectorsPerLap"/> ticks.</summary>
+    public int CurrentTick => _currentTick;
+
+    public int TotalTicks => _lapCount * SectorsPerLap;
+
+    public int LapCount => _lapCount;
+
+    private int CompletedLaps => _currentTick / SectorsPerLap;
 
     public RaceSimulation(IReadOnlyList<RaceEntry> entries, int lapCount, int seed)
     {
@@ -103,7 +122,7 @@ public sealed class RaceSimulation
 
     public void QueueCommand(RaceCommand command)
     {
-        QueueCommand(command, _currentLap + 1);
+        QueueCommand(command, _currentTick + 1);
     }
 
     public void QueueCommand(RaceCommand command, int applyAtTick)
@@ -114,7 +133,7 @@ public sealed class RaceSimulation
         }
 
         ArgumentNullException.ThrowIfNull(command);
-        if (applyAtTick <= _currentLap || applyAtTick > _lapCount)
+        if (applyAtTick <= _currentTick || applyAtTick > TotalTicks)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(applyAtTick),
@@ -153,6 +172,10 @@ public sealed class RaceSimulation
         _events.Add(new RaceStartedEvent(_lapCount, _runtime.Length));
     }
 
+    /// <summary>
+    /// Advances the race by one sector. Commands scheduled for the next tick are
+    /// applied first; pit requests are served when the car completes the lap.
+    /// </summary>
     public bool Step()
     {
         if (Status == RaceStatus.Ready)
@@ -171,57 +194,121 @@ public sealed class RaceSimulation
         }
 
         ProcessCommands();
-        _currentLap++;
+        int lap = _currentTick / SectorsPerLap + 1;
+        int sectorIndex = _currentTick % SectorsPerLap;
+        bool lapComplete = sectorIndex == SectorsPerLap - 1;
 
         foreach (RuntimeEntry runtime in _runtime)
         {
-            runtime.FailedThisLap = false;
-            runtime.LastLapTime = null;
+            if (sectorIndex == 0)
+            {
+                runtime.FailedThisLap = false;
+            }
+
             if (runtime.Retired)
             {
                 continue;
             }
 
-            if (HasMechanicalFailure(runtime))
+            if (sectorIndex == 0 && HasMechanicalFailure(runtime))
             {
                 runtime.Retired = true;
                 runtime.FailedThisLap = true;
-                _events.Add(new MechanicalFailureEvent(runtime.Entry.TeamName, _currentLap));
+                runtime.PitRequested = false;
+                _events.Add(new MechanicalFailureEvent(runtime.Entry.TeamName, lap));
                 continue;
             }
 
-            double lapTime = CalculateLapTime(runtime);
-            runtime.TotalTime += lapTime;
-            runtime.LapsCompleted++;
-            runtime.LastLapTime = lapTime;
-            runtime.BestLapTime = runtime.BestLapTime is double bestLapTime
-                ? Math.Min(bestLapTime, lapTime)
-                : lapTime;
-            runtime.LapTimes.Add(Math.Round(lapTime, 3));
-            runtime.Fuel = Math.Max(0, runtime.Fuel - FuelPerLap(runtime.PaceMode));
-            runtime.TyreAge++;
-            runtime.TelemetrySamples.AddRange(CreateTelemetrySamples(runtime, lapTime));
+            double sectorTime = CalculateSectorTime(runtime, sectorIndex);
+            runtime.TotalTime += sectorTime;
+            runtime.CurrentLapTime += sectorTime;
+            runtime.SectorsCompleted++;
+            runtime.Fuel = Math.Max(
+                0,
+                runtime.Fuel - FuelPerLap(runtime.PaceMode) / SectorsPerLap);
+            runtime.TelemetrySamples.Add(CreateTelemetrySample(
+                runtime,
+                lap,
+                sectorIndex,
+                sectorTime,
+                lapComplete ? runtime.CurrentLapTime : null));
             if (runtime.TelemetrySamples.Count > 60)
             {
                 runtime.TelemetrySamples.RemoveRange(
                     0,
                     runtime.TelemetrySamples.Count - 60);
             }
+
+            if (lapComplete)
+            {
+                CompleteLap(runtime);
+            }
         }
 
-        ApplyOvertakes();
+        ApplyOvertakes(lap);
+        _currentTick++;
 
-        IReadOnlyList<string> order = OrderedRuntimes()
-            .Select(runtime => runtime.Entry.TeamName)
-            .ToArray();
-        _events.Add(new LapCompletedEvent(_currentLap, order));
-
-        if (_currentLap >= _lapCount)
+        if (lapComplete)
         {
-            Finish();
+            IReadOnlyList<string> order = OrderedRuntimes()
+                .Select(runtime => runtime.Entry.TeamName)
+                .ToArray();
+            _events.Add(new LapCompletedEvent(lap, order));
+
+            if (lap >= _lapCount)
+            {
+                Finish();
+            }
         }
 
         return Status != RaceStatus.Finished;
+    }
+
+    /// <summary>Advances the race to the end of the lap in progress.</summary>
+    public bool StepLap()
+    {
+        do
+        {
+            Step();
+        }
+        while (Status != RaceStatus.Finished && _currentTick % SectorsPerLap != 0);
+
+        return Status != RaceStatus.Finished;
+    }
+
+    private void CompleteLap(RuntimeEntry runtime)
+    {
+        double lapTime = runtime.CurrentLapTime;
+        runtime.LapsCompleted++;
+        runtime.LastLapTime = lapTime;
+        runtime.BestLapTime = runtime.BestLapTime is double bestLapTime
+            ? Math.Min(bestLapTime, lapTime)
+            : lapTime;
+        runtime.LapTimes.Add(Math.Round(lapTime, 3));
+        runtime.TyreAge++;
+        runtime.CurrentLapTime = 0;
+
+        if (runtime.PitRequested)
+        {
+            if (runtime.PitRequestedTyre is TyreCompound tyre)
+            {
+                runtime.Tyre = tyre;
+            }
+
+            runtime.TyreAge = 0;
+            runtime.Fuel = 100;
+            runtime.TotalTime += PitLossSeconds;
+            runtime.PitStops++;
+            runtime.PitRequested = false;
+            runtime.PitRequestedTyre = null;
+            _events.Add(new PitCompletedEvent(
+                runtime.Entry.TeamName,
+                runtime.Tyre,
+                runtime.Entry.DriverName));
+        }
+
+        runtime.LapStartTotalTime = runtime.TotalTime;
+        runtime.LapStartFuel = runtime.Fuel;
     }
 
     public void RunToEnd()
@@ -245,17 +332,19 @@ public sealed class RaceSimulation
             .ToArray();
         return new RaceSimulationSnapshot(
             Status,
-            _currentLap,
+            CompletedLaps,
             startingOrder.Select(runtime => runtime.Index).ToArray(),
             GetResults(),
-            CreateCarSnapshots(playerTeamName));
+            CreateCarSnapshots(playerTeamName),
+            _currentTick,
+            SectorsPerLap);
     }
 
     public IReadOnlyList<RaceStrategyProjectionSnapshot> GetStrategyProjections(
         string playerTeamName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(playerTeamName);
-        if (_strategyProjectionCacheLap == _currentLap &&
+        if (_strategyProjectionCacheTick == _currentTick &&
             string.Equals(
                 _strategyProjectionCacheTeam,
                 playerTeamName,
@@ -264,10 +353,10 @@ public sealed class RaceSimulation
             return _strategyProjectionCache;
         }
 
-        int remainingLaps = Math.Max(0, _lapCount - _currentLap);
+        int remainingLaps = Math.Max(0, _lapCount - CompletedLaps);
         if (remainingLaps == 0)
         {
-            _strategyProjectionCacheLap = _currentLap;
+            _strategyProjectionCacheTick = _currentTick;
             _strategyProjectionCacheTeam = playerTeamName;
             _strategyProjectionCache = Array.Empty<RaceStrategyProjectionSnapshot>();
             return Array.Empty<RaceStrategyProjectionSnapshot>();
@@ -328,10 +417,10 @@ public sealed class RaceSimulation
                 : Array.Empty<ForecastPlan>();
             int? pitWindowStart = pitWindowPlans.Length == 0
                 ? null
-                : _currentLap + pitWindowPlans.Min(plan => plan.PitOffset);
+                : CompletedLaps + pitWindowPlans.Min(plan => plan.PitOffset);
             int? pitWindowEnd = pitWindowPlans.Length == 0
                 ? null
-                : _currentLap + pitWindowPlans.Max(plan => plan.PitOffset);
+                : CompletedLaps + pitWindowPlans.Max(plan => plan.PitOffset);
 
             ForecastPlan immediatePlan = pitPlans
                 .Where(plan => plan.PitOffset == 1)
@@ -379,7 +468,7 @@ public sealed class RaceSimulation
 
             string recommendation = recommendPit
                 ? $"Pit window L{pitWindowStart}-L{pitWindowEnd}; best lap " +
-                  $"L{_currentLap + bestPitPlan.PitOffset} for {bestPitPlan.Tyre}. " +
+                  $"L{CompletedLaps + bestPitPlan.PitOffset} for {bestPitPlan.Tyre}. " +
                   $"Projected gain {noStopTime - bestPitPlan.ProjectedFinishTimeSeconds:0.0}s. " +
                   $"Best modeled pace: {recommendedPace}."
                 : $"Stay out; the best one-stop plan is " +
@@ -392,7 +481,7 @@ public sealed class RaceSimulation
                 recommendedPace,
                 selectedPlan is null
                     ? null
-                    : _currentLap + selectedPlan.PitOffset,
+                    : CompletedLaps + selectedPlan.PitOffset,
                 pitWindowStart,
                 pitWindowEnd,
                 selectedPlan?.Tyre,
@@ -404,7 +493,7 @@ public sealed class RaceSimulation
                 rivalProjections,
                 recommendation);
         }).ToArray();
-        _strategyProjectionCacheLap = _currentLap;
+        _strategyProjectionCacheTick = _currentTick;
         _strategyProjectionCacheTeam = playerTeamName;
         return _strategyProjectionCache;
     }
@@ -454,7 +543,7 @@ public sealed class RaceSimulation
     private void ProcessCommands()
     {
         ScheduledRaceCommand[] dueCommands = _commands
-            .Where(command => command.ApplyAtTick == _currentLap + 1)
+            .Where(command => command.ApplyAtTick == _currentTick + 1)
             .ToArray();
         foreach (ScheduledRaceCommand scheduledCommand in dueCommands)
         {
@@ -480,19 +569,8 @@ public sealed class RaceSimulation
                         (pit.TeamName is null || runtime.Entry.TeamName == pit.TeamName) &&
                         (pit.DriverName is null || runtime.Entry.DriverName == pit.DriverName)))
                     {
-                        if (pit.Tyre is TyreCompound tyre)
-                        {
-                            runtime.Tyre = tyre;
-                        }
-
-                        runtime.TyreAge = 0;
-                        runtime.Fuel = 100;
-                        runtime.TotalTime += PitLossSeconds;
-                        runtime.PitStops++;
-                        _events.Add(new PitCompletedEvent(
-                            runtime.Entry.TeamName,
-                            runtime.Tyre,
-                            runtime.Entry.DriverName));
+                        runtime.PitRequested = true;
+                        runtime.PitRequestedTyre = pit.Tyre;
                     }
                     break;
             }
@@ -514,12 +592,12 @@ public sealed class RaceSimulation
                     playerTeamName,
                     StringComparison.Ordinal);
             double? gapToLeader = leader is not null &&
-                runtime.LapsCompleted == leader.LapsCompleted &&
+                runtime.SectorsCompleted == leader.SectorsCompleted &&
                 !runtime.Retired
                     ? Math.Round(runtime.TotalTime - leader.TotalTime, 3)
                     : null;
             double? intervalToAhead = ahead is not null &&
-                runtime.LapsCompleted == ahead.LapsCompleted &&
+                runtime.SectorsCompleted == ahead.SectorsCompleted &&
                 !runtime.Retired &&
                 !ahead.Retired
                     ? Math.Round(runtime.TotalTime - ahead.TotalTime, 3)
@@ -556,24 +634,30 @@ public sealed class RaceSimulation
         return snapshots;
     }
 
-    private double CalculateLapTime(RuntimeEntry runtime)
+    private double CalculateSectorTime(RuntimeEntry runtime, int sectorIndex)
     {
+        double fraction = SectorTimeFractions[sectorIndex];
         double expectedLapTime = CalculateExpectedLapTime(
             runtime.Entry,
             runtime.Tyre,
             runtime.TyreAge,
             runtime.Fuel,
             runtime.PaceMode);
-        double randomVariation = _random.NextInt(-30, 31) / 10d;
-        return Math.Max(58, expectedLapTime + randomVariation);
+        // Three independent ±1.7s sector draws give the same lap-time variance
+        // as the former single ±3.0s lap draw.
+        double randomVariation = _random.NextInt(-17, 18) / 10d;
+        return Math.Max(
+            MinimumLapTimeSeconds * fraction,
+            expectedLapTime * fraction + randomVariation);
     }
 
-    private static IReadOnlyList<RaceTelemetrySample> CreateTelemetrySamples(
+    private static RaceTelemetrySample CreateTelemetrySample(
         RuntimeEntry runtime,
-        double lapTime)
+        int lap,
+        int sectorIndex,
+        double sectorSeconds,
+        double? lapTime)
     {
-        double[] sectorDistancesKm = { 1.5, 2.0, 1.5 };
-        double[] sectorTimeFractions = { 0.30, 0.42, 0.28 };
         int paceThrottle = runtime.PaceMode switch
         {
             PaceMode.Conserve => 72,
@@ -596,43 +680,35 @@ public sealed class RaceSimulation
             _ => throw new ArgumentOutOfRangeException(nameof(runtime.Tyre))
         };
 
-        return Enumerable.Range(0, sectorDistancesKm.Length)
-            .Select(index =>
-            {
-                double sectorSeconds = lapTime * sectorTimeFractions[index];
-                double speed = sectorDistancesKm[index] / sectorSeconds * 3600;
-                int gear = Math.Clamp(
-                    (int)Math.Round(speed / 34, MidpointRounding.AwayFromZero),
-                    1,
-                    8);
-                int brake = index == 1
-                    ? runtime.PaceMode == PaceMode.Push ? 35 : 28
-                    : 4;
-                int throttle = Math.Clamp(
-                    paceThrottle - (index == 1 ? 18 : 0),
-                    0,
-                    100);
-                double tyreTemperature = Math.Clamp(
-                    84 + compoundTemperature + runtime.TyreAge * 0.45,
-                    65,
-                    125);
+        double speed = SectorDistancesKm[sectorIndex] / sectorSeconds * 3600;
+        int gear = Math.Clamp(
+            (int)Math.Round(speed / 34, MidpointRounding.AwayFromZero),
+            1,
+            8);
+        int brake = sectorIndex == 1
+            ? runtime.PaceMode == PaceMode.Push ? 35 : 28
+            : 4;
+        int throttle = Math.Clamp(
+            paceThrottle - (sectorIndex == 1 ? 18 : 0),
+            0,
+            100);
+        double tyreTemperature = Math.Clamp(
+            84 + compoundTemperature + runtime.TyreAge * 0.45,
+            65,
+            125);
 
-                return new RaceTelemetrySample(
-                    runtime.LapsCompleted,
-                    index + 1,
-                    Math.Round(speed, 1),
-                    gear,
-                    Math.Round(5.5 + speed / (gear * 35), 1),
-                    throttle,
-                    brake,
-                    Math.Round(88 + paceTemperature, 1),
-                    Math.Round(118 + brake * 1.6 + index * 3, 1),
-                    Math.Round(tyreTemperature, 1),
-                    index == sectorDistancesKm.Length - 1
-                        ? Math.Round(lapTime, 3)
-                        : null);
-            })
-            .ToArray();
+        return new RaceTelemetrySample(
+            lap,
+            sectorIndex + 1,
+            Math.Round(speed, 1),
+            gear,
+            Math.Round(5.5 + speed / (gear * 35), 1),
+            throttle,
+            brake,
+            Math.Round(88 + paceTemperature, 1),
+            Math.Round(118 + brake * 1.6 + sectorIndex * 3, 1),
+            Math.Round(tyreTemperature, 1),
+            lapTime is double value ? Math.Round(value, 3) : null);
     }
 
     private double ForecastTotalTime(
@@ -643,13 +719,23 @@ public sealed class RaceSimulation
         PaceMode? paceOverride = null)
     {
         PaceMode paceMode = paceOverride ?? runtime.PaceMode;
-        double totalTime = runtime.TotalTime;
-        double fuel = runtime.Fuel;
+        double totalTime = runtime.LapStartTotalTime;
+        double fuel = runtime.LapStartFuel;
         TyreCompound tyre = runtime.Tyre;
         int tyreAge = runtime.TyreAge;
 
         for (int offset = 1; offset <= lapsToProject; offset++)
         {
+            totalTime += CalculateExpectedLapTime(
+                runtime.Entry,
+                tyre,
+                tyreAge,
+                fuel,
+                paceMode);
+            fuel = Math.Max(0, fuel - FuelPerLap(paceMode));
+            tyreAge++;
+
+            // Pit stops are served as the car completes the lap.
             if (pitOffset == offset)
             {
                 totalTime += PitLossSeconds;
@@ -660,15 +746,6 @@ public sealed class RaceSimulation
                     tyre = newTyre;
                 }
             }
-
-            totalTime += CalculateExpectedLapTime(
-                runtime.Entry,
-                tyre,
-                tyreAge,
-                fuel,
-                paceMode);
-            fuel = Math.Max(0, fuel - FuelPerLap(paceMode));
-            tyreAge++;
         }
 
         return totalTime;
@@ -798,7 +875,7 @@ public sealed class RaceSimulation
         };
     }
 
-    private void ApplyOvertakes()
+    private void ApplyOvertakes(int lap)
     {
         RuntimeEntry[] active = OrderedRuntimes();
         for (int index = 1; index < active.Length; index++)
@@ -812,7 +889,8 @@ public sealed class RaceSimulation
 
             int paceDifference = challenger.Entry.DriverPace - ahead.Entry.DriverPace;
             int chance = 18 + Math.Max(-8, Math.Min(12, paceDifference));
-            if (_random.NextInt(0, 100) < chance)
+            // The per-lap chance is spread across the lap's sectors.
+            if (_random.NextInt(0, 100 * SectorsPerLap) < chance)
             {
                 (active[index - 1], active[index]) = (challenger, ahead);
                 challenger.TotalTime -= 0.25;
@@ -820,7 +898,7 @@ public sealed class RaceSimulation
                 _events.Add(new OvertakeEvent(
                     challenger.Entry.TeamName,
                     ahead.Entry.TeamName,
-                    _currentLap));
+                    lap));
             }
         }
 

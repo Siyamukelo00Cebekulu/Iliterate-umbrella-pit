@@ -60,7 +60,7 @@ public sealed class RaceSimulationTests
     }
 
     [Fact]
-    public void SteppingPausesAtLapBoundaries()
+    public void SteppingAdvancesOneSectorAtATime()
     {
         RaceSimulation race = CreateRace(5);
         race.RunQualifying();
@@ -68,8 +68,17 @@ public sealed class RaceSimulationTests
         race.QueueCommand(new SetPaceModeCommand(PaceMode.Conserve));
 
         Assert.True(race.Step());
-        Assert.Equal(1, race.GetSnapshot().CurrentLap);
         Assert.Contains(race.Events, gameEvent => gameEvent is PaceChangedEvent);
+        Assert.Equal(1, race.CurrentTick);
+        Assert.Equal(0, race.GetSnapshot().CurrentLap);
+        Assert.Equal(2, race.GetSnapshot().NextSector);
+        Assert.DoesNotContain(race.Events, gameEvent => gameEvent is LapCompletedEvent);
+
+        race.Step();
+        race.Step();
+        Assert.Equal(1, race.GetSnapshot().CurrentLap);
+        Assert.Equal(1, race.GetSnapshot().NextSector);
+        Assert.Single(race.Events.OfType<LapCompletedEvent>());
 
         while (race.Status != RaceStatus.Finished)
         {
@@ -136,8 +145,8 @@ public sealed class RaceSimulationTests
         second.RunQualifying();
         first.Start();
         second.Start();
-        first.Step();
-        second.Step();
+        first.StepLap();
+        second.StepLap();
 
         RaceStrategyProjectionSnapshot projection =
             Assert.Single(first.GetStrategyProjections("Team 1"));
@@ -168,8 +177,8 @@ public sealed class RaceSimulationTests
         second.RunQualifying();
         first.Start();
         second.Start();
-        first.Step();
-        second.Step();
+        first.StepLap();
+        second.StepLap();
 
         RaceTelemetrySample[] samples = first.GetSnapshot("Team 1")
             .Cars!
@@ -191,6 +200,44 @@ public sealed class RaceSimulationTests
             Assert.InRange(sample.ThrottlePercent, 0, 100);
             Assert.InRange(sample.BrakePercent, 0, 100);
         });
+    }
+
+    [Fact]
+    public void PitCallIsServedWhenTheCarCompletesTheLap()
+    {
+        RaceEntry[] entries = CreateEntries();
+        entries[0] = entries[0] with { Reliability = 100, DriverName = "Driver 1" };
+        var race = new RaceSimulation(entries, 5, 17);
+        race.RunQualifying();
+        race.Start();
+        race.Step();
+
+        // Called during sector 2 of lap 1: the car boxes at the end of lap 1.
+        race.QueueCommand(new PitCommand(TyreCompound.Hard, "Team 1"), race.CurrentTick + 1);
+        race.Step();
+        Assert.DoesNotContain(race.Events, gameEvent => gameEvent is PitCompletedEvent);
+
+        race.Step();
+        PitCompletedEvent pit = Assert.Single(race.Events.OfType<PitCompletedEvent>());
+        Assert.Equal(TyreCompound.Hard, pit.Tyre);
+        RaceCarSnapshot car = race.GetSnapshot("Team 1").Cars!
+            .Single(snapshot => snapshot.TeamName == "Team 1");
+        Assert.Equal(1, car.PitStops);
+        Assert.Equal(0, car.TyreAgeLaps);
+        Assert.Equal(100d, car.FuelMassKg);
+    }
+
+    [Fact]
+    public void CommandsCannotTargetTicksBeyondTheRace()
+    {
+        var race = new RaceSimulation(CreateEntries(), 2, 3);
+        race.RunQualifying();
+        race.Start();
+
+        Assert.Equal(6, race.TotalTicks);
+        race.QueueCommand(new SetPaceModeCommand(PaceMode.Push), 6);
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => race.QueueCommand(new SetPaceModeCommand(PaceMode.Push), 7));
     }
 
     private static RaceSimulation CreateRace(int seed)

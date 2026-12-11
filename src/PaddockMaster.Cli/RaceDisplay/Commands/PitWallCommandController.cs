@@ -7,9 +7,10 @@ public sealed class PitWallCommandController
     private readonly IRaceSession _session;
     private readonly object _sync = new();
     private int _speedMultiplier = 1;
+    private bool _isPaused;
     private string? _feedback;
     private PitCallCommand? _pendingPitCall;
-    private int? _pendingPitApplyAtTick;
+    private int? _pendingPitLap;
 
     public PitWallCommandController(IRaceSession session)
     {
@@ -24,6 +25,26 @@ public sealed class PitWallCommandController
             {
                 return _speedMultiplier;
             }
+        }
+    }
+
+    public bool IsPaused
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _isPaused;
+            }
+        }
+    }
+
+    public void TogglePause()
+    {
+        lock (_sync)
+        {
+            _isPaused = !_isPaused;
+            _feedback = _isPaused ? "PAUSED · Space or `resume` to continue" : "RESUMED";
         }
     }
 
@@ -75,12 +96,23 @@ public sealed class PitWallCommandController
 
             submission = new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted);
         }
+        else if (command is SetPausedCommand pause)
+        {
+            lock (_sync)
+            {
+                _isPaused = pause.Paused;
+            }
+
+            submission = new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted);
+        }
         else
         {
             submission = _session.Submit(command);
         }
 
-        string status = CommandFeedback.Format(submission);
+        string status = command is SetPausedCommand paused
+            ? paused.Paused ? "PAUSED · Space or `resume` to continue" : "RESUMED"
+            : CommandFeedback.Format(submission);
         lock (_sync)
         {
             _feedback = status;
@@ -90,12 +122,13 @@ public sealed class PitWallCommandController
                 if (command is PitCallCommand pitCall)
                 {
                     _pendingPitCall = pitCall;
-                    _pendingPitApplyAtTick = submission.AppliesAtTick;
+                    _pendingPitLap =
+                        submission.AppliesOnLap ?? submission.AppliesAtTick;
                 }
                 else if (command is CancelPitCallCommand)
                 {
                     _pendingPitCall = null;
-                    _pendingPitApplyAtTick = null;
+                    _pendingPitLap = null;
                 }
             }
         }
@@ -116,11 +149,11 @@ public sealed class PitWallCommandController
     {
         lock (_sync)
         {
-            if (_pendingPitApplyAtTick is int applyAtTick &&
+            if (_pendingPitLap is int applyAtTick &&
                 currentLap >= applyAtTick)
             {
                 _pendingPitCall = null;
-                _pendingPitApplyAtTick = null;
+                _pendingPitLap = null;
             }
         }
     }

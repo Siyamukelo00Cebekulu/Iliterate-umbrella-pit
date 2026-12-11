@@ -1,7 +1,17 @@
 namespace PaddockMaster.Cli.RaceDisplay.Session;
 
+/// <summary>
+/// Drives an <see cref="IRaceSession"/> in real time. Each session step is one
+/// sector; at 1x a sector takes <see cref="SectorDurationAtNormalSpeed"/>, so a
+/// three-sector lap takes 30 seconds. Race time accrues in small frame slices so
+/// that pausing freezes the clock mid-sector and speed changes apply at once.
+/// </summary>
 public sealed class RacePacer
 {
+    public static readonly TimeSpan SectorDurationAtNormalSpeed = TimeSpan.FromSeconds(10);
+
+    public static readonly TimeSpan FrameSlice = TimeSpan.FromMilliseconds(50);
+
     private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
 
     public RacePacer(
@@ -19,7 +29,8 @@ public sealed class RacePacer
                 "Race speed must be 1x, 2x, 4x, or 8x.");
         }
 
-        return TimeSpan.FromTicks(TimeSpan.TicksPerSecond / speedMultiplier);
+        return TimeSpan.FromTicks(
+            SectorDurationAtNormalSpeed.Ticks / speedMultiplier);
     }
 
     public async Task RunAsync(
@@ -40,12 +51,13 @@ public sealed class RacePacer
         IRaceSession session,
         Func<int> speedMultiplier,
         Action tickCompleted,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<bool>? isPaused = null)
     {
+        TimeSpan raceTimeIntoSector = TimeSpan.Zero;
         while (!session.IsFinished)
         {
-            TimeSpan tickInterval = GetTickInterval(speedMultiplier());
-            await _delayAsync(tickInterval, cancellationToken)
+            await _delayAsync(FrameSlice, cancellationToken)
                 .ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (session.IsFinished)
@@ -53,6 +65,20 @@ public sealed class RacePacer
                 break;
             }
 
+            if (isPaused?.Invoke() == true)
+            {
+                continue;
+            }
+
+            int speed = speedMultiplier();
+            _ = GetTickInterval(speed);
+            raceTimeIntoSector += FrameSlice * speed;
+            if (raceTimeIntoSector < SectorDurationAtNormalSpeed)
+            {
+                continue;
+            }
+
+            raceTimeIntoSector -= SectorDurationAtNormalSpeed;
             session.Step();
             tickCompleted();
         }

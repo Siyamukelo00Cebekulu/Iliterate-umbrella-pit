@@ -26,4 +26,5 @@ public enum RaceCommandSubmissionStatus
 public sealed record RaceCommandSubmission(
     RaceCommandSubmissionStatus Status,
     int? AppliesAtTick = null,
-    string? Reason = null);
+    string? Reason = null,
+    int? AppliesOnLap = null);

@@ -108,6 +108,7 @@ The race display accepts typed commands. Press Enter to submit a command.
 | `orders <swap\|hold\|letthrough>` | Configure team orders |
 | `radio <1\|2> <option>` | Reply to a driver radio prompt |
 | `speed <1\|2\|4\|8>` | Change race simulation speed |
+| `pause` / `resume` | Freeze or restart the race clock (type in full) |
 | `skip` | Skip to the race finish |
 
 Examples:
@@ -139,9 +140,20 @@ speed 4
 | `R` | Reply to radio |
 | `S` | Change speed |
 | `Q` | Skip to race end |
+| `Space` (empty command line) / `F6` | Pause or resume the race |
 | `Esc` | Clear typed command |
 
 ## Racing TUI
+
+### Race pacing
+
+The race advances one sector at a time, three sectors per lap. At `speed 1`
+each sector takes 10 seconds (30 seconds per lap); `speed 2`, `4`, and `8`
+divide that. Commands take effect from the next sector. A pit call made with
+`pit now` is served when the car completes the lap it is on, so a call made
+before the car finishes sector 3 still boxes this lap. `pit in <n>` boxes at
+the end of the lap `n` laps after that one. Once the next sector begins, a
+call cannot be cancelled.
 
 The racing interface is a live terminal display with timing, telemetry,
 strategy, weather, race controls, and commentary. It supports normal color

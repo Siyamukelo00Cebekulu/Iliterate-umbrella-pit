@@ -111,7 +111,7 @@ public sealed class CommandParserTests
             "BOX IN 3 · HARD",
             CommandFeedback.PendingPit(new PitCallCommand(1, 3, PitWallTyre.Hard)));
         Assert.Equal(
-            "BOX NEXT LAP",
+            "BOX THIS LAP",
             CommandFeedback.PendingPit(new PitCallCommand(null, 0, null)));
         Assert.Equal(string.Empty, CommandFeedback.PendingPit(null));
     }
@@ -142,6 +142,37 @@ public sealed class CommandParserTests
         Assert.True(cancel.Succeeded);
         Assert.Null(controller.PendingPitIndicator);
         Assert.Equal(new CancelPitCallCommand(1), session.SubmittedCommand);
+    }
+
+    [Theory]
+    [InlineData("pause", true)]
+    [InlineData("PAUSE", true)]
+    [InlineData("resume", false)]
+    public void PauseAndResumeMustBeTypedInFull(string input, bool paused)
+    {
+        CommandParseResult result = CommandParser.Parse(input);
+
+        Assert.Equal(new SetPausedCommand(paused), result.Command);
+        Assert.IsType<SetPaceCommand>(CommandParser.Parse("pa 1 push").Command);
+        Assert.False(CommandParser.Parse("pause now").Succeeded);
+    }
+
+    [Fact]
+    public void ControllerPausesWithoutSubmittingToTheRaceSession()
+    {
+        var session = new FakeRaceSession();
+        var controller = new PitWallCommandController(session);
+
+        Assert.True(controller.Process("pause").Succeeded);
+        Assert.True(controller.IsPaused);
+        Assert.Null(session.SubmittedCommand);
+
+        controller.Process("resume");
+        Assert.False(controller.IsPaused);
+
+        controller.TogglePause();
+        Assert.True(controller.IsPaused);
+        Assert.StartsWith("PAUSED", controller.Feedback);
     }
 
     [Fact]

@@ -50,6 +50,8 @@ public sealed class PitWallScreenHost
 
     public PitWallScreenFocus Focus => _focus;
 
+    public bool IsPaused => _commandController.IsPaused;
+
     public bool HandleFocusHotkey(ConsoleKeyInfo key)
     {
         RaceHotkeyAction action = HotkeyMap.Map(key);
@@ -96,7 +98,8 @@ public sealed class PitWallScreenHost
                     _raceSession.DrainEvents();
                     Interlocked.Exchange(ref refreshRequested, 1);
                 },
-                runCancellation.Token);
+                runCancellation.Token,
+                () => _commandController.IsPaused);
 
             try
             {
@@ -194,7 +197,8 @@ public sealed class PitWallScreenHost
         {
             CommandStatus = _commandController.Feedback,
             PendingPitCall = _commandController.PendingPitIndicator,
-            CommandInput = _commandBuffer.ToString()
+            CommandInput = _commandBuffer.ToString(),
+            IsPaused = _commandController.IsPaused
         };
         return _renderer.Build(
             view,
@@ -231,6 +235,13 @@ public sealed class PitWallScreenHost
 
         if (HandleFocusHotkey(key))
         {
+            return;
+        }
+
+        bool spaceOnEmptyLine = key.Key == ConsoleKey.Spacebar && _commandBuffer.Length == 0;
+        if (spaceOnEmptyLine || HotkeyMap.Map(key) == RaceHotkeyAction.TogglePause)
+        {
+            _commandController.TogglePause();
             return;
         }
 

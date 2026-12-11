@@ -179,10 +179,51 @@ public sealed class PitWallHardeningTests
                 token)),
             input);
 
-        await host.RunAsync();
+        await host.RunAsync(speedMultiplier: 8);
 
         Assert.Equal(new SetPaceCommand(2, PitWallPaceMode.Push), session.LastCommand);
         Assert.True(session.IsFinished);
+    }
+
+    [Theory]
+    [InlineData(ConsoleKey.Spacebar, ' ')]
+    [InlineData(ConsoleKey.F6, '\0')]
+    public async Task PauseKeyOnEmptyCommandLineStopsTheRaceClock(ConsoleKey key, char character)
+    {
+        var console = new TestConsole()
+            .Width(150)
+            .Height(50);
+        var session = new FakeRaceSession();
+        var input = new BufferedRaceKeyInput(new[]
+        {
+            new ConsoleKeyInfo(character, key, false, false, false)
+        });
+        using var cancellation = new CancellationTokenSource();
+        int slices = 0;
+        // 8x needs 25 slices per sector; allow well over two sectors' worth.
+        var pacer = new RacePacer((_, token) =>
+        {
+            if (++slices > 60)
+            {
+                cancellation.Cancel();
+            }
+
+            return Task.Delay(TimeSpan.FromMilliseconds(1), token);
+        });
+        var host = new PitWallScreenHost(
+            console,
+            session,
+            Guid.NewGuid(),
+            new Theme(noColor: true),
+            pacer,
+            input);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => host.RunAsync(8, cancellation.Token));
+
+        Assert.True(host.IsPaused);
+        Assert.Equal(0, session.StepCount);
+        Assert.Contains("PAUSED", console.Output);
     }
 
     private sealed class FakeRaceSession : IRaceSession

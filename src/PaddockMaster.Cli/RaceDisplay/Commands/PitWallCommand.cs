@@ -27,6 +27,8 @@ public sealed record SetRaceSpeedCommand(int Multiplier) : PitWallCommand;
 
 public sealed record SkipToEndCommand : PitWallCommand;
 
+public sealed record SetPausedCommand(bool Paused) : PitWallCommand;
+
 public enum PitWallTyre
 {
     Soft,

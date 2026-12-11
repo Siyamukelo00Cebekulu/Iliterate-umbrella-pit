@@ -196,15 +196,18 @@ public sealed class PitWallScreenRenderer
             @"hh\:mm\:ss",
             CultureInfo.InvariantCulture) ?? "--:--:--";
         string progress = BuildProgressBar(view.CurrentLap, view.TotalLaps);
+        string lap = view.CurrentSector > 0
+            ? $"LAP {Math.Min(view.CurrentLap + 1, view.TotalLaps)}/{view.TotalLaps} S{view.CurrentSector}"
+            : $"LAP {view.CurrentLap}/{view.TotalLaps}";
         string status = string.Join(
             "  ",
-            _theme.Header($"LAP {view.CurrentLap}/{view.TotalLaps} {progress}"),
+            _theme.Header($"{lap} {progress}"),
             _theme.Header(time),
             _theme.Flag(view.Flag),
             _theme.Header(FormatHeaderWeather(view.Weather)),
             _theme.Header(view.Phase.ToString().ToUpperInvariant()),
             _theme.Header($"PIT LANE {(view.PitLaneOpen ? "OPEN" : "CLOSED")}"),
-            _theme.Header($"SPEED {speedMultiplier}x"));
+            _theme.Header(view.IsPaused ? "PAUSED" : $"SPEED {speedMultiplier}x"));
 
         return new Panel(new Markup(status))
             .Header(_theme.Header("PADDOCK MASTER - PIT WALL"))
@@ -820,7 +823,7 @@ public sealed class PitWallScreenRenderer
     private Panel BuildCommandLine(RaceView view)
     {
         string status = string.IsNullOrWhiteSpace(view.CommandStatus)
-            ? "Enter submits | pit 1 now hard | pace 1 push | radio 1 1 | speed 8"
+            ? "Enter submits | Space pauses | pit 1 now hard | pace 1 push | radio 1 1 | speed 8"
             : view.CommandStatus;
         if (_theme.Ascii)
         {

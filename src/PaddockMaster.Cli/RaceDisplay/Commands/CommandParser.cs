@@ -20,9 +20,22 @@ public static class CommandParser
         string[] tokens = input.Split(
             (char[]?)null,
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // Pause and resume must be typed in full so they never steal the
+        // existing `pa`/`p`/`r` abbreviations for pace, pit, and radio.
+        if (tokens[0].Equals("pause", StringComparison.OrdinalIgnoreCase) ||
+            tokens[0].Equals("resume", StringComparison.OrdinalIgnoreCase))
+        {
+            bool pause = tokens[0].Equals("pause", StringComparison.OrdinalIgnoreCase);
+            return tokens.Length == 1
+                ? Success(new SetPausedCommand(pause))
+                : Failure(
+                    $"{(pause ? "Pause" : "Resume")} does not take arguments.",
+                    "Use `pause` or `resume`, or press Space on an empty command line.");
+        }
+
         if (!TryResolve(tokens[0], CommandNames, out string? command, out string? error))
         {
-            return Failure(error!, "Use one of: pit, pace, batt, fuel, attack, defend, orders, radio, speed, skip.");
+            return Failure(error!, "Use one of: pit, pace, batt, fuel, attack, defend, orders, radio, speed, skip, pause, resume.");
         }
 
         return command switch

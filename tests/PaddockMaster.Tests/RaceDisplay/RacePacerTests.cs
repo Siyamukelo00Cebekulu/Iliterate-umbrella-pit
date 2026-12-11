@@ -8,11 +8,11 @@ namespace PaddockMaster.Tests.RaceDisplay;
 public sealed class RacePacerTests
 {
     [Theory]
-    [InlineData(1, 1000)]
-    [InlineData(2, 500)]
-    [InlineData(4, 250)]
-    [InlineData(8, 125)]
-    public void GetTickIntervalKeepsTheRaceResponsive(int speedMultiplier, int milliseconds)
+    [InlineData(1, 10000)]
+    [InlineData(2, 5000)]
+    [InlineData(4, 2500)]
+    [InlineData(8, 1250)]
+    public void SectorTakesTenSecondsAtNormalSpeed(int speedMultiplier, int milliseconds)
     {
         Assert.Equal(
             TimeSpan.FromMilliseconds(milliseconds),
@@ -27,23 +27,70 @@ public sealed class RacePacerTests
     public async Task RunAsyncAdvancesSessionAtTheSelectedSpeed(int speedMultiplier)
     {
         var session = new FakeRaceSession(3);
-        var intervals = new List<TimeSpan>();
+        var clock = new FakeClock();
         int framesUpdated = 0;
-        var pacer = new RacePacer((interval, _) =>
-        {
-            intervals.Add(interval);
-            return Task.CompletedTask;
-        });
+        var pacer = new RacePacer(clock.DelayAsync);
 
         await pacer.RunAsync(session, speedMultiplier, () => framesUpdated++);
 
         Assert.Equal(3, session.StepCount);
         Assert.Equal(3, framesUpdated);
-        Assert.All(
-            intervals,
-            interval => Assert.Equal(
-                RacePacer.GetTickInterval(speedMultiplier),
-                interval));
+        Assert.Equal(
+            RacePacer.GetTickInterval(speedMultiplier) * 3,
+            clock.Elapsed);
+    }
+
+    [Fact]
+    public async Task PausingFreezesTheRaceClockMidSector()
+    {
+        var session = new FakeRaceSession(2);
+        var clock = new FakeClock();
+        bool paused = false;
+        var stepTimes = new List<TimeSpan>();
+        // Pause 4s into the first sector for 60s of wall time.
+        clock.OnAdvance = elapsed =>
+        {
+            if (elapsed == TimeSpan.FromSeconds(4))
+            {
+                paused = true;
+            }
+            else if (elapsed == TimeSpan.FromSeconds(64))
+            {
+                paused = false;
+            }
+        };
+        var pacer = new RacePacer(clock.DelayAsync);
+
+        await pacer.RunAsync(
+            session,
+            () => 1,
+            () => stepTimes.Add(clock.Elapsed),
+            isPaused: () => paused);
+
+        Assert.Equal(
+            new[] { TimeSpan.FromSeconds(70), TimeSpan.FromSeconds(80) },
+            stepTimes);
+    }
+
+    [Fact]
+    public async Task SpeedChangesApplyWithinTheCurrentSector()
+    {
+        var session = new FakeRaceSession(1);
+        var clock = new FakeClock();
+        int speed = 1;
+        clock.OnAdvance = elapsed =>
+        {
+            if (elapsed == TimeSpan.FromSeconds(2))
+            {
+                speed = 8;
+            }
+        };
+        var pacer = new RacePacer(clock.DelayAsync);
+
+        await pacer.RunAsync(session, () => speed, () => { });
+
+        // 2s at 1x, then the remaining 8s of race time at 8x = 1s.
+        Assert.Equal(TimeSpan.FromSeconds(3), clock.Elapsed);
     }
 
     [Fact]
@@ -51,6 +98,21 @@ public sealed class RacePacerTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(
             () => RacePacer.GetTickInterval(3));
+    }
+
+    private sealed class FakeClock
+    {
+        public TimeSpan Elapsed { get; private set; }
+
+        public Action<TimeSpan>? OnAdvance { get; set; }
+
+        public Task DelayAsync(TimeSpan interval, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Elapsed += interval;
+            OnAdvance?.Invoke(Elapsed);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeRaceSession : IRaceSession

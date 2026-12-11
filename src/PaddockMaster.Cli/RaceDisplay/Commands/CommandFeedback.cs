@@ -22,8 +22,9 @@ public static class CommandFeedback
         return submission.Status switch
         {
             RaceCommandSubmissionStatus.Accepted => "ACCEPTED",
-            RaceCommandSubmissionStatus.Queued when submission.AppliesAtTick is int tick =>
-                $"QUEUED · applies on lap {tick}",
+            RaceCommandSubmissionStatus.Queued when
+                (submission.AppliesOnLap ?? submission.AppliesAtTick) is int lap =>
+                $"QUEUED · applies on lap {lap}",
             RaceCommandSubmissionStatus.Queued => "QUEUED",
             RaceCommandSubmissionStatus.Rejected =>
                 $"REJECTED: {submission.Reason ?? "Command rejected."}",
@@ -42,7 +43,7 @@ public static class CommandFeedback
         }
 
         string timing = command.LapsFromNow == 0
-            ? "BOX NEXT LAP"
+            ? "BOX THIS LAP"
             : $"BOX IN {command.LapsFromNow}";
         string? tyre = command.Tyre switch
         {
