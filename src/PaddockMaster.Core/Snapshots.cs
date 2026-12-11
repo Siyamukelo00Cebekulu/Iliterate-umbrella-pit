@@ -95,4 +95,5 @@ public sealed record GameSnapshot(
     TeamSnapshot? Team,
     SeasonSnapshot? Season = null,
     IReadOnlyList<DriverMarketSnapshot>? DriverMarket = null,
-    int MaximumContractRaces = 10);
+    int MaximumContractRaces = 10,
+    CalendarSnapshot? Calendar = null);

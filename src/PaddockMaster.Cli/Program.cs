@@ -112,6 +112,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
         var choices = new List<string>
         {
             "View",
+            "Season calendar",
             "Refresh dashboard",
             "Save team"
         };
@@ -239,6 +240,12 @@ async Task RunCareerAsync(GameSession session, string slotName)
             }
 
             return;
+        }
+
+        if (choice == "Season calendar")
+        {
+            selectedSection = DashboardSection.Calendar;
+            continue;
         }
 
         if (choice == "Refresh dashboard")

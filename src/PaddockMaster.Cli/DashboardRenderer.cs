@@ -7,6 +7,7 @@ namespace PaddockMaster.Cli;
 public enum DashboardSection
 {
     Overview,
+    Calendar,
     Drivers,
     DriverMarket,
     Staff,
@@ -52,10 +53,21 @@ public sealed class DashboardRenderer
             return;
         }
 
+        if (snapshot.Calendar is not null && section != DashboardSection.Calendar)
+        {
+            new CalendarRenderer(_theme, _console).RenderStrip(snapshot.Calendar);
+        }
+
         switch (section)
         {
             case DashboardSection.Overview:
                 RenderOverview(snapshot);
+                break;
+            case DashboardSection.Calendar:
+                if (snapshot.Calendar is not null)
+                {
+                    new CalendarRenderer(_theme, _console).RenderTable(snapshot.Calendar);
+                }
                 break;
             case DashboardSection.Drivers:
                 RenderDrivers(snapshot.Team);
@@ -97,6 +109,7 @@ public sealed class DashboardRenderer
         return section switch
         {
             DashboardSection.Overview => "Team Overview",
+            DashboardSection.Calendar => "Season Calendar",
             DashboardSection.Drivers => "Drivers",
             DashboardSection.DriverMarket => "Driver Market",
             DashboardSection.Staff => "Staff",

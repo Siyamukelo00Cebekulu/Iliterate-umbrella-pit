@@ -188,7 +188,8 @@ public sealed class GameSession
             team,
             seasonSnapshot,
             driverMarket,
-            GetMaximumContractRaces());
+            GetMaximumContractRaces(),
+            SeasonCalendar.Build(State.Season, State.PlayerTeam?.Name));
     }
 
     private GameSession(

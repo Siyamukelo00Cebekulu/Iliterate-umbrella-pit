@@ -77,6 +77,7 @@ The management dashboard is controlled with the arrow keys and Enter. Use
 **View** to open:
 
 - Team Overview
+- Season Calendar
 - Drivers
 - Driver Market
 - Staff
@@ -87,6 +88,13 @@ The management dashboard is controlled with the arrow keys and Enter. Use
 - Sponsors
 - Objectives
 - Championship
+
+**Season calendar** in the menu jumps straight to the calendar. It lists
+each round's circuit, country, laps, status (DONE / NEXT / UPCOMING), your
+drivers' finishes, the winner, and the points your team scored. Before the
+season starts it shows a preview of the rounds ahead. Every other dashboard
+screen shows a two-line calendar strip under the title: circuit codes on top,
+your best finish (or NEXT) beneath, and your season points on the left.
 
 Management actions include advancing game phases, allocating R&D, upgrading
 facilities, starting or advancing development, signing and releasing drivers,

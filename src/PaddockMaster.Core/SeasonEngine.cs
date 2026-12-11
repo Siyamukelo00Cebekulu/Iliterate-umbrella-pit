@@ -17,17 +17,15 @@ public static class SeasonEngine
         Team? playerTeam = null,
         IReadOnlyList<Team>? aiTeams = null)
     {
-        string[] names =
-        {
-            "Silverstone", "Monza", "Spa", "Suzuka", "Austin",
-            "Interlagos", "Barcelona", "Montreal", "Melbourne", "Bahrain"
-        };
+        string[] names = SeasonCalendar.Circuits
+            .Select(circuit => circuit.Name)
+            .ToArray();
 
         var random = new SeededRandom(seed);
         var calendar = names.Select((name, index) => new SeasonEvent(
             random.NextGuid(),
             name,
-            20,
+            SeasonCalendar.DefaultLapCount,
             seed + index + 1,
             false,
             null,
