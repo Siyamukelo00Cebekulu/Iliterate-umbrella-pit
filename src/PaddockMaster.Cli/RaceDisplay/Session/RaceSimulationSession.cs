@@ -12,7 +12,11 @@ public sealed class RaceSimulationSession : IRaceSession
         int CarNumber,
         RadioMessageView Message,
         IReadOnlyList<PitWallCommand?> Actions,
-        string StrategyKey);
+        string StrategyKey,
+        int ReceivedAtTick);
+
+    /// <summary>Radio messages count as new for one lap after they arrive.</summary>
+    private const int RadioNewForTicks = RaceSimulation.SectorsPerLap;
 
     private readonly object _sync = new();
     private readonly RaceSimulation _simulation;
@@ -26,6 +30,7 @@ public sealed class RaceSimulationSession : IRaceSession
     private readonly List<RadioHistoryEntry> _radioHistory = new();
     private readonly HashSet<int> _fuelAdviceActiveCars = new();
     private int _drainedEventCount;
+    private int _processedEventCount;
 
     public RaceSimulationSession(
         RaceSimulation simulation,
@@ -54,6 +59,7 @@ public sealed class RaceSimulationSession : IRaceSession
         _commentaryService = commentaryService;
         _commentaryContext = new CommentaryContext(
             new HashSet<string>(new[] { playerTeamName }, StringComparer.OrdinalIgnoreCase));
+        ProcessRaceProgress();
     }
 
     public RaceSimulation Simulation => _simulation;
@@ -107,7 +113,6 @@ public sealed class RaceSimulationSession : IRaceSession
                         projection.DriverName,
                         selectedCar.DriverName,
                         StringComparison.Ordinal));
-            EnsureRadioAdvice(snapshot.CurrentLap, ownCars, strategyProjections, fuelAdvice);
             IReadOnlyList<RaceTimingRow> timingRows = cars
                 .Select(ToTimingRow)
                 .ToArray();
@@ -156,12 +161,16 @@ public sealed class RaceSimulationSession : IRaceSession
                                 StringComparison.Ordinal))?.Message),
                 Battles: BuildBattles(cars, ownCars),
                 Commentary: _commentaryService?.History,
-                Radio: BuildRadioPanel(),
+                Radio: BuildRadioPanel(_simulation.CurrentTick),
                 Classification: classification,
                 CurrentSector: snapshot.NextSector);
         }
     }
 
+    /// <summary>
+    /// Returns race events not returned before. Commentary and radio are driven
+    /// by the race itself, so draining is optional and changes nothing else.
+    /// </summary>
     public IReadOnlyList<RaceEvent> DrainEvents()
     {
         lock (_sync)
@@ -170,8 +179,6 @@ public sealed class RaceSimulationSession : IRaceSession
                 .Skip(_drainedEventCount)
                 .ToArray();
             _drainedEventCount += events.Count;
-            ProcessCommentary(events);
-            ProcessRadioEvents(events);
             return events;
         }
     }
@@ -213,7 +220,36 @@ public sealed class RaceSimulationSession : IRaceSession
             int currentTick = _simulation.CurrentTick;
             // Once Core has taken the call the box request is committed.
             _pendingPitCalls.RemoveAll(command => command.ApplyAtTick <= currentTick);
+            ProcessRaceProgress();
         }
+    }
+
+    /// <summary>
+    /// Feeds new race events to commentary and radio, then raises any engineer
+    /// advice the new race state calls for. Runs whenever the race advances.
+    /// </summary>
+    private void ProcessRaceProgress()
+    {
+        IReadOnlyList<RaceEvent> events = _simulation.Events
+            .Skip(_processedEventCount)
+            .ToArray();
+        _processedEventCount += events.Count;
+        ProcessCommentary(events);
+        ProcessRadioEvents(events);
+        if (_simulation.Status == RaceStatus.Finished)
+        {
+            return;
+        }
+
+        RaceSimulationSnapshot snapshot = _simulation.GetSnapshot(_playerTeamName);
+        RaceCarSnapshot[] ownCars = snapshot.Cars?
+            .Where(car => string.Equals(car.TeamName, _playerTeamName, StringComparison.Ordinal))
+            .ToArray() ?? Array.Empty<RaceCarSnapshot>();
+        EnsureRadioAdvice(
+            snapshot.CurrentLap,
+            ownCars,
+            _simulation.GetStrategyProjections(_playerTeamName),
+            RaceStrategyAdvisor.GetFuelAdvice(snapshot, _playerTeamName, _totalLaps));
     }
 
     public bool IsFinished
@@ -481,25 +517,19 @@ public sealed class RaceSimulationSession : IRaceSession
         }
     }
 
-    private RadioPanelView BuildRadioPanel()
+    private RadioPanelView BuildRadioPanel(int currentTick)
     {
         RadioMessageView[] messages = _radioHistory
-            .Select(entry => entry.Message)
-            .ToArray();
-        int unread = messages.Count(message => message.IsUnread);
-        for (int index = 0; index < _radioHistory.Count; index++)
-        {
-            RadioHistoryEntry entry = _radioHistory[index];
-            if (entry.Message.IsUnread)
+            .Select(entry => entry.Message with
             {
-                _radioHistory[index] = entry with
-                {
-                    Message = entry.Message with { IsUnread = false }
-                };
-            }
-        }
-
-        return new RadioPanelView(unread, messages);
+                // Answered calls are stored as read; others stay new for a lap.
+                IsUnread = entry.Message.IsUnread &&
+                    currentTick - entry.ReceivedAtTick < RadioNewForTicks
+            })
+            .ToArray();
+        return new RadioPanelView(
+            messages.Count(message => message.IsUnread),
+            messages);
     }
 
     private void AppendRadioMessage(
@@ -527,7 +557,8 @@ public sealed class RaceSimulationSession : IRaceSession
                 NeedsReply: needsReply,
                 quickOptions),
             actions ?? Array.Empty<PitWallCommand?>(),
-            strategyKey));
+            strategyKey,
+            _simulation.CurrentTick));
         if (_radioHistory.Count > 40)
         {
             _radioHistory.RemoveRange(0, _radioHistory.Count - 40);
@@ -750,19 +781,6 @@ public sealed class RaceSimulationSession : IRaceSession
             return Reject($"Car {command.CarNumber} is not available for the player team.");
         }
 
-        RaceSimulationSnapshot snapshot = _simulation.GetSnapshot(_playerTeamName);
-        RaceCarSnapshot[] ownCars = snapshot.Cars?
-            .Where(car => string.Equals(
-                car.TeamName,
-                _playerTeamName,
-                StringComparison.Ordinal))
-            .ToArray() ?? Array.Empty<RaceCarSnapshot>();
-        EnsureRadioAdvice(
-            snapshot.CurrentLap,
-            ownCars,
-            _simulation.GetStrategyProjections(_playerTeamName),
-            RaceStrategyAdvisor.GetFuelAdvice(snapshot, _playerTeamName, _totalLaps));
-
         int historyIndex = _radioHistory.FindLastIndex(entry =>
             entry.CarNumber == command.CarNumber && entry.Message.NeedsReply);
         if (historyIndex < 0)
@@ -824,6 +842,7 @@ public sealed class RaceSimulationSession : IRaceSession
     {
         _simulation.RunToEnd();
         _pendingPitCalls.Clear();
+        ProcessRaceProgress();
         return new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted);
     }
 

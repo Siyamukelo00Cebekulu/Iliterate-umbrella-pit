@@ -1,3 +1,4 @@
+using PaddockMaster.Cli.RaceDisplay.Commentary;
 using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Cli.RaceDisplay.Session;
@@ -323,6 +324,89 @@ public sealed class RaceSimulationSessionTests
             carOne.Telemetry!.LatestSample!.ThrottlePercent,
             carTwo.Telemetry!.LatestSample!.ThrottlePercent);
         Assert.Equal(96, carTwo.Telemetry.LatestSample.ThrottlePercent);
+    }
+
+    [Fact]
+    public void GetViewIsReadOnly()
+    {
+        (RaceSimulationSession session, Guid teamId) = CreateFuelShortSession();
+        session.Step();
+
+        RaceView first = session.GetView(teamId);
+        RaceView second = session.GetView(teamId, 1);
+
+        Assert.True(first.Radio!.UnreadCount > 0);
+        Assert.Equal(first.Radio.UnreadCount, second.Radio!.UnreadCount);
+        Assert.Equal(first.Radio.Messages, second.Radio.Messages);
+        Assert.Equal(first.Commentary, second.Commentary);
+        Assert.Empty(session.CommandHistory);
+    }
+
+    [Fact]
+    public void RadioAndCommentaryFollowTheRaceWithoutDrainingEvents()
+    {
+        (RaceSimulationSession session, Guid teamId) = CreateFuelShortSession(
+            CommentaryService.Load(
+                Path.Combine(AppContext.BaseDirectory, "content", "commentary.json"),
+                seed: 7));
+        Assert.Equal(
+            RaceCommandSubmissionStatus.Queued,
+            session.Submit(new ReplyToRadioCommand(1, 1)).Status);
+
+        StepLap(session);
+
+        RaceView view = session.GetView(teamId);
+        Assert.Contains(view.Radio!.Messages, message =>
+            message.Text.StartsWith("Box complete", StringComparison.Ordinal));
+        Assert.NotEmpty(view.Commentary!);
+    }
+
+    [Fact]
+    public void RadioMessagesStopBeingNewAfterALap()
+    {
+        (RaceSimulationSession session, Guid teamId) = CreateFuelShortSession();
+        RadioMessageView advice = Assert.Single(session.GetView(teamId).Radio!.Messages);
+        Assert.True(advice.IsUnread);
+
+        StepLap(session);
+
+        RadioMessageView sameAdvice = session.GetView(teamId).Radio!.Messages
+            .First(message => message.Text == advice.Text);
+        Assert.False(sameAdvice.IsUnread);
+    }
+
+    [Fact]
+    public void AnsweredRadioCallsAreNotNew()
+    {
+        (RaceSimulationSession session, Guid teamId) = CreateFuelShortSession();
+
+        session.Submit(new ReplyToRadioCommand(1, 3));
+
+        RadioMessageView answered = session.GetView(teamId).Radio!.Messages[0];
+        Assert.False(answered.NeedsReply);
+        Assert.False(answered.IsUnread);
+    }
+
+    private static (RaceSimulationSession Session, Guid TeamId) CreateFuelShortSession(
+        CommentaryService? commentary = null)
+    {
+        // Seed 78 over 40 laps starts the player short of fuel, so the engineer
+        // raises a reply-needed call at the start.
+        const string playerTeamName = "Team 1";
+        RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(78)
+            .Select(entry => entry with { Reliability = 100 })
+            .ToArray();
+        var simulation = new RaceSimulation(entries, 40, 78);
+        simulation.RunQualifying();
+        simulation.Start();
+        Guid teamId = Guid.NewGuid();
+        var session = new RaceSimulationSession(
+            simulation,
+            teamId,
+            playerTeamName,
+            new[] { entries.Single(entry => entry.TeamName == playerTeamName).DriverName! },
+            commentary);
+        return (session, teamId);
     }
 
     private static void StepLap(RaceSimulationSession session)
