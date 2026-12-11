@@ -33,19 +33,23 @@ From the repository root:
 .\run.cmd
 ```
 
-Choose the team name, seed, and save location:
+The game opens on the title screen. Choose **Start** and type a team name to
+begin a new career, **Load** to pick a saved career, or **Continue** (shown when
+you have a save) to resume the most recent one. Press any key to skip the
+lights-out intro.
 
-```powershell
-.\run.cmd --seed 2026 --name "Northstar Racing" --save save.json
-```
+### Saved games
 
-The launcher starts the CLI and saves the newly created team to the requested
-JSON file.
+Each career is saved in its own slot, named after the team, in
+`%APPDATA%\PaddockMaster\saves` on Windows (`~/.config/PaddockMaster/saves` on
+Linux). The game saves when you choose **Save team** and autosaves after every
+race. Choosing **Exit** in-game asks whether to save if anything has changed
+since the last save, then returns to the title screen.
 
 ### Run with .NET directly
 
 ```powershell
-dotnet run --project src/PaddockMaster.Cli/PaddockMaster.Cli.csproj -- --seed 2026 --name "Northstar Racing" --save save.json
+dotnet run --project src/PaddockMaster.Cli/PaddockMaster.Cli.csproj
 dotnet run --project src/PaddockMaster.Harness/PaddockMaster.Harness.csproj
 dotnet test PaddockMaster.sln
 ```
@@ -58,16 +62,13 @@ The solution contains the Core, CLI, Harness, and test projects.
 
 | Option | Description | Default |
 |---|---|---|
-| `--seed <number>` | Seed used for deterministic generation and simulation | `2026` |
-| `--name "<team name>"` | Name of the newly created team | `Northstar Racing` |
-| `--save <path>` | JSON save destination | `save.json` |
 | `--no-color` | Disable ANSI colors in the racing pit wall | Off |
 | `--ascii` | Use the ASCII-compatible racing display theme | Off |
 
 Example:
 
 ```powershell
-.\run.cmd --seed 42 --name "Silverline Motorsport" --save saves/silverline.json --ascii
+.\run.cmd --ascii
 ```
 
 ### Management menu

@@ -17,7 +17,13 @@ public static class GameStore
             Directory.CreateDirectory(directory);
         }
 
-        File.WriteAllText(path, JsonSerializer.Serialize(state, Options));
+        File.WriteAllText(path, Serialize(state));
+    }
+
+    /// <summary>The exact text <see cref="Save"/> writes; used to detect unsaved changes.</summary>
+    public static string Serialize(GameState state)
+    {
+        return JsonSerializer.Serialize(state, Options);
     }
 
     public static GameState Load(string path)
