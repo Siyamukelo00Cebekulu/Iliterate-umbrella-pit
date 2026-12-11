@@ -103,6 +103,23 @@ public sealed class PitWallCommandController
         }
     }
 
+    public void SetFeedback(string feedback)
+    {
+        lock (_sync)
+        {
+            _feedback = feedback;
+        }
+    }
+
+    /// <summary>Sets the pause state without changing the feedback line.</summary>
+    public void SetPaused(bool paused)
+    {
+        lock (_sync)
+        {
+            _isPaused = paused;
+        }
+    }
+
     /// <summary>Selects car 1 or 2 if the player team has that many cars.</summary>
     public bool SelectCar(int carNumber, int availableCars)
     {
@@ -206,6 +223,11 @@ public sealed class PitWallCommandController
             }
 
             submission = new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted);
+        }
+        else if (command is ShowHelpCommand)
+        {
+            submission = new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted);
+            status = "HELP";
         }
         else if (command is SetPausedCommand pause)
         {

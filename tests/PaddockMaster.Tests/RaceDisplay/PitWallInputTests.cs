@@ -145,27 +145,4 @@ public sealed class PitWallInputTests
                 CarNumber: number);
         }
     }
-
-    private sealed class BufferedKeys : IRaceKeyInput
-    {
-        private readonly ConsoleKeyInfo[] _keys;
-
-        public BufferedKeys(IEnumerable<ConsoleKeyInfo> keys)
-        {
-            _keys = keys.ToArray();
-        }
-
-        public Task ReadKeysAsync(
-            ChannelWriter<ConsoleKeyInfo> writer,
-            CancellationToken cancellationToken)
-        {
-            foreach (ConsoleKeyInfo key in _keys)
-            {
-                writer.TryWrite(key);
-            }
-
-            writer.TryComplete();
-            return Task.CompletedTask;
-        }
-    }
 }

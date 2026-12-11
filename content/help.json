@@ -1,0 +1,281 @@
+{
+  "topics": [
+    {
+      "id": "keys",
+      "title": "Race keys",
+      "aliases": ["hotkeys", "controls"],
+      "body": [
+        "Typed commands are the main input. These keys are shortcuts.",
+        "",
+        "ON AN EMPTY COMMAND LINE",
+        "  1 / 2        Select car 1 or car 2",
+        "  + / -        Selected car: one step faster / slower pace",
+        "  Space        Pause or resume the race",
+        "  ?            Open this help (the race pauses)",
+        "",
+        "ANY TIME",
+        "  Enter        Send the typed command",
+        "  Backspace    Delete the last character",
+        "  Esc          Clear the command line",
+        "  Up / Down    Recall earlier commands",
+        "  F1 - F5      Pit wall, timing, telemetry, strategy, weather",
+        "  Tab          Next screen",
+        "  F6           Pause or resume",
+        "",
+        "Commands without a car number go to the selected car, shown",
+        "as CAR 1 > on the command line."
+      ]
+    },
+    {
+      "id": "commands",
+      "title": "Race commands",
+      "aliases": ["race", "cmds"],
+      "body": [
+        "Type a command and press Enter. Words can be shortened while they",
+        "stay unique: `pi n h` is `pit now hard`. [1|2] is an optional car.",
+        "",
+        "  pit [1|2] now [tyre]      Box at the end of this lap",
+        "  pit [1|2] in <n> [tyre]   Box at the end of the lap n laps on",
+        "  pit cancel [1|2]          Cancel a pit call",
+        "  pace [1|2] push|std|conserve",
+        "  radio <1|2> <option>      Answer a driver's question",
+        "  speed 1|2|4|8             Race speed",
+        "  pause / resume            Pause or resume the race",
+        "  skip                      Simulate straight to the flag",
+        "  help [topic] or ?         Open help",
+        "",
+        "Not simulated yet (the pit wall says REJECTED):",
+        "  batt, fuel, attack, defend, orders, pace tyresave / fuelsave",
+        "",
+        "More: help pit, help pace, help radio, help speed"
+      ]
+    },
+    {
+      "id": "pit",
+      "title": "Pit stops",
+      "aliases": ["box", "stop"],
+      "body": [
+        "  pit now            Box at the end of the current lap",
+        "  pit in 3 hard      Box three laps later, fit hard tyres",
+        "  pit 2 now soft     Car 2 boxes now for softs",
+        "  pit cancel         Cancel the selected car's pit call",
+        "",
+        "A stop fits fresh tyres and tops the fuel up. Leave the tyre out",
+        "and the car gets a fresh set of the compound it is on.",
+        "Tyres: soft (fast, wears quickly), medium, hard (slow, lasts).",
+        "inter and wet are not simulated yet.",
+        "",
+        "A pending call shows on the command line: CAR 1 BOX IN 3 HARD.",
+        "The stop costs time in the pit lane: see PIT DELTA under",
+        "help strategy. You cannot call a stop after the final lap."
+      ]
+    },
+    {
+      "id": "pace",
+      "title": "Pace modes",
+      "aliases": ["push", "conserve"],
+      "body": [
+        "  pace push       Faster laps, more tyre wear and more risk",
+        "  pace std        The normal balance (shown as STD)",
+        "  pace conserve   Slower laps, saves tyres (shown as SAVE)",
+        "",
+        "+ and - on an empty command line step the selected car along",
+        "conserve, std, push. The PC column and the CAR panel show the",
+        "current mode.",
+        "",
+        "Pushing on old tyres brings the wear cliff closer: watch WEAR",
+        "and CLIFF in the CAR panel."
+      ]
+    },
+    {
+      "id": "radio",
+      "title": "Team radio",
+      "aliases": ["reply"],
+      "body": [
+        "Drivers and engineers talk to you on the RADIO panel.",
+        "  DRV   your driver       ENG   your engineer",
+        "  CTRL  race control      *     unread message",
+        "",
+        "A message marked [reply] lists numbered options under it.",
+        "Answer with `radio <car> <option>`, e.g. `radio 1 2`.",
+        "If you do not answer, the message stops being new after a lap."
+      ]
+    },
+    {
+      "id": "speed",
+      "title": "Speed, pause and skip",
+      "aliases": ["pause", "resume", "skip"],
+      "body": [
+        "Every lap has three sectors. At 1x a sector takes 10 seconds,",
+        "so a lap takes 30 seconds. speed 2, 4 or 8 runs faster.",
+        "",
+        "Space on an empty line, F6, or `pause` stops the clock. Commands",
+        "still work while paused, so you can plan a stop calmly.",
+        "Opening help pauses the race and closing it puts things back.",
+        "",
+        "`skip` simulates the rest of the race at once. The result is",
+        "the same as watching it, minus any decisions you would have made."
+      ]
+    },
+    {
+      "id": "screen",
+      "title": "The pit wall screen",
+      "aliases": ["panels", "layout", "pitwall"],
+      "body": [
+        "HEADER   Lap and sector (LAP 7/20 S2), race time, weather, flag,",
+        "         pit lane state, and the race speed or PAUSED.",
+        "TIMING   The running order. Your cars are marked with >.",
+        "CAR      Your cars: tyres, fuel, battery, pace and health.",
+        "         The selected car has the > marker.",
+        "STRATEGY Pit window and the cost of stopping. help strategy",
+        "BATTLE   Rival cars just ahead of and behind your cars.",
+        "RADIO    Messages from drivers, engineers and race control.",
+        "WEATHER  Conditions, rain forecast and race control messages.",
+        "",
+        "The 80x24 layout shows the essentials; a bigger terminal shows",
+        "more panels and columns. F1 - F5 or Tab switch screens.",
+        "",
+        "Values marked ~ are estimates: ~3 (+/-1, medium) means about 3,",
+        "give or take 1, with medium confidence.",
+        "",
+        "More: help timing, help car, help strategy, help glossary"
+      ]
+    },
+    {
+      "id": "timing",
+      "title": "Timing columns",
+      "aliases": ["tower", "columns"],
+      "body": [
+        "  P      Position             #     Car number",
+        "  TIME   Total race time      GAP   Behind the leader",
+        "  INT    Behind the car directly ahead",
+        "  L / LAST   Last lap time    B / BEST   Best lap time",
+        "  1 2 3  Sector times. Purple: fastest of anyone.",
+        "         Green: the driver's own best. Yellow: slower.",
+        "  T / TYR    Tyre compound: S soft, M medium, H hard",
+        "  A / AGE    Tyre age in laps",
+        "  ST     Pit stops made     IN   Pit state (PIT IN, IN PIT...)",
+        "  DELTA  Places gained (+) or lost (-) since the start",
+        "  BAT    Battery charge     PC   Pace mode: PUSH, STD, SAVE",
+        "",
+        "In the compact layout GAP shows LEADER for first place and",
+        "OUT for a car that has retired."
+      ]
+    },
+    {
+      "id": "car",
+      "title": "The CAR panel",
+      "aliases": ["tyres", "fuel"],
+      "body": [
+        "TYRE    Compound and age, e.g. M 12L is mediums 12 laps old.",
+        "WEAR    Tyre wear per corner. Higher wear means slower laps.",
+        "TEMP    Tyre temperatures per corner.",
+        "FUEL    Fuel on board and the laps it will last. BURN is the",
+        "        fuel used per lap. MIX is the fuel mix.",
+        "BATTERY Battery charge and how it is being deployed.",
+        "CLIFF   Estimated laps until the tyres fall off sharply.",
+        "FUEL MARGIN  Estimated fuel left at the flag.",
+        "PACE    Push, STD or SAVE.",
+        "ENG BRK GBX  Engine, brake and gearbox health. A failure",
+        "        retires the car (DNF).",
+        "STINT   The planned stint.  ORDERS / MOOD  Driver attitude."
+      ]
+    },
+    {
+      "id": "strategy",
+      "title": "Strategy and the pit window",
+      "aliases": ["window", "undercut", "overcut"],
+      "body": [
+        "WINDOW     The laps where stopping makes the most sense.",
+        "NEXT       The tyre the engineer suggests for the next stint.",
+        "STOPS      Planned pit stops.",
+        "PIT DELTA  Time lost if the car pits now (PIT NOW in compact).",
+        "REJOIN     Estimated position after stopping now.",
+        "TRAFFIC    How busy the track is where the car would rejoin.",
+        "ENGINEER   The engineer's advice, e.g. Box this lap.",
+        "",
+        "UNDERCUT   Stop before a rival: fresh tyres gain time while",
+        "           they stay out on old ones. The number is your gain.",
+        "OVERCUT    Stay out longer than a rival who stops first.",
+        "           A positive number favours your car.",
+        "",
+        "Under a safety car a stop costs less: SC PIT TIME SAVED."
+      ]
+    },
+    {
+      "id": "management",
+      "title": "Management screens",
+      "aliases": ["dashboard", "menu", "team"],
+      "body": [
+        "Use Up/Down and Enter. View opens a screen:",
+        "  Team Overview    Budget, phase and the current round",
+        "  Season Calendar  Every round with your results",
+        "  Drivers          Pace, potential and contracts",
+        "  Driver Market    Drivers you can sign",
+        "  Staff            Engineering, strategy and development",
+        "  Car Ratings      Power, aero and reliability",
+        "  Facilities       Facility levels and upgrade costs",
+        "  Finances         Income, costs and balance",
+        "  Sponsors         Payments and what they need from you",
+        "  Objectives       Targets for the season",
+        "  Championship     Driver and constructor standings",
+        "",
+        "The phases: team creation, management, race weekend, between",
+        "races. Start season begins round 1. Run practice before a race",
+        "for a small rating bonus. Save team saves to your slot; the game",
+        "also saves after every race."
+      ]
+    },
+    {
+      "id": "calendar",
+      "title": "Season calendar",
+      "aliases": ["season", "rounds"],
+      "body": [
+        "Ten rounds, 20 laps each. The calendar screen lists every round:",
+        "  Status   DONE, NEXT or UPCOMING",
+        "  You      Where your two drivers finished (DNF = retired)",
+        "  Winner   The driver who won the round",
+        "  Pts      Points your team scored there",
+        "",
+        "The strip at the top of the dashboard shows circuit codes and",
+        "your best finish per round. Your season points are on the left.",
+        "Before the season starts the calendar is a preview."
+      ]
+    },
+    {
+      "id": "points",
+      "title": "Championship and objectives",
+      "aliases": ["championship", "objectives", "scoring"],
+      "body": [
+        "Points for places 1 to 10: 25 18 15 12 10 8 6 4 2 1.",
+        "Both your drivers score for the team (constructors) table.",
+        "",
+        "At the end of the season you win if your best driver reaches",
+        "the driver objective AND the team reaches its constructors",
+        "target. Going bankrupt ends the season as a loss."
+      ]
+    }
+  ],
+  "glossary": [
+    { "term": "GAP", "meaning": "Time behind the race leader." },
+    { "term": "INT", "aliases": ["interval"], "meaning": "Interval: time behind the car directly ahead." },
+    { "term": "DELTA", "meaning": "Places gained (+) or lost (-) since the start." },
+    { "term": "Tyre age", "aliases": ["age"], "meaning": "Laps done on the current set of tyres." },
+    { "term": "Wear", "meaning": "How used the tyres are. Worn tyres are slower." },
+    { "term": "Cliff", "meaning": "The point where worn tyres suddenly lose a lot of grip." },
+    { "term": "Pit window", "meaning": "The range of laps where a stop makes the most sense." },
+    { "term": "Pit delta", "meaning": "Time lost by driving through the pit lane and stopping." },
+    { "term": "Undercut", "meaning": "Pitting before a rival so fresh tyres gain you time." },
+    { "term": "Overcut", "meaning": "Staying out longer than a rival who has already pitted." },
+    { "term": "Stint", "meaning": "The laps driven between two pit stops." },
+    { "term": "Compound", "meaning": "Tyre type: S soft, M medium, H hard." },
+    { "term": "Sector", "meaning": "A third of a lap. S1, S2 and S3." },
+    { "term": "Purple", "meaning": "A sector time that is the fastest of anyone." },
+    { "term": "SC", "aliases": ["safety car"], "meaning": "Safety car: the field slows and bunches up. Stops are cheaper." },
+    { "term": "VSC", "meaning": "Virtual safety car: everyone slows down without bunching up." },
+    { "term": "DNF", "meaning": "Did not finish: the car retired from the race." },
+    { "term": "Box", "meaning": "Radio word for a pit stop. Box this lap = pit at lap end." },
+    { "term": "Points", "meaning": "25 18 15 12 10 8 6 4 2 1 for places 1 to 10." },
+    { "term": "Constructors", "meaning": "The team championship: both drivers' points added." }
+  ]
+}

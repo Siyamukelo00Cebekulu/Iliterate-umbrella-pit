@@ -1,8 +1,10 @@
 using System.Reflection;
 using PaddockMaster.Cli;
+using PaddockMaster.Cli.Help;
 using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Cli.RaceDisplay.Commentary;
 using PaddockMaster.Cli.RaceDisplay.Session;
+using PaddockMaster.Cli.Screens;
 using PaddockMaster.Cli.Title;
 using PaddockMaster.Core;
 using Spectre.Console;
@@ -15,6 +17,7 @@ if (displayOptions.NoColor)
 
 string contentPath = Path.Combine(AppContext.BaseDirectory, "content", "name-pools.json");
 NamePools pools = ContentLoader.LoadNamePools(contentPath);
+HelpContent helpContent = HelpContent.Load(HelpContent.DefaultPath);
 var saveSlots = new SaveSlotStore(SaveSlotStore.DefaultDirectory);
 var titleScreen = new TitleScreen(
     AnsiConsole.Console,
@@ -79,6 +82,13 @@ static string GetVersion()
 async Task RunCareerAsync(GameSession session, string slotName)
 {
     string lastSaved = GameStore.Serialize(session.State);
+    Theme theme = displayOptions.CreateTheme();
+    var screen = new ManagementScreen(
+        AnsiConsole.Console,
+        new ConsoleKeyReader(),
+        theme,
+        session.GetSnapshot,
+        animate: !Console.IsOutputRedirected);
 
     void SaveCareer()
     {
@@ -86,578 +96,490 @@ async Task RunCareerAsync(GameSession session, string slotName)
         lastSaved = GameStore.Serialize(session.State);
     }
 
-    var renderer = new DashboardRenderer(
-        displayOptions.CreateTheme(),
-        AnsiConsole.Console);
-    DashboardSection selectedSection = DashboardSection.Overview;
-    DashboardSection[] dashboardSections = Enum.GetValues<DashboardSection>();
-    Dictionary<string, DashboardSection> sectionChoices = dashboardSections
-        .ToDictionary(
-            DashboardRenderer.GetSectionTitle,
-            section => section);
+    void Report(CommandResult result, string success, string failure)
+    {
+        if (result.Succeeded)
+        {
+            screen.SetStatus(success, StatusKind.Good);
+        }
+        else
+        {
+            screen.SetStatus(result.Error ?? failure, StatusKind.Warning);
+        }
+    }
+
+    int? ChooseRaceSpeed()
+    {
+        int? picked = screen.Choose(
+            "Race speed",
+            new[]
+            {
+                "1x   a lap every 30 seconds",
+                "2x   a lap every 15 seconds",
+                "4x   a lap every 7.5 seconds",
+                "8x   a lap every 3.75 seconds"
+            },
+            detail: "You can change it during the race with `speed 1|2|4|8`.");
+        return picked is int index ? 1 << index : null;
+    }
+
     while (true)
     {
-        if (!Console.IsOutputRedirected)
-        {
-            Console.Clear();
-        }
-
-        renderer.Render(session.GetSnapshot(), selectedSection);
-
+        List<MenuItem> items = BuildMenu(session);
         if (Console.IsInputRedirected)
         {
-            break;
-        }
-
-        var choices = new List<string>
-        {
-            "View",
-            "Season calendar",
-            "Refresh dashboard",
-            "Save team"
-        };
-
-        if (session.State.Phase == GamePhase.TeamCreation)
-        {
-            choices.Add("Advance to Management");
-        }
-        else if (session.State.Phase == GamePhase.Management)
-        {
-            choices.Add("Allocate R&D");
-            choices.Add("Upgrade facility");
-            GameSnapshot managementSnapshot = session.GetSnapshot();
-            if (session.State.PlayerTeam?.Drivers.Count < 2 &&
-                managementSnapshot.DriverMarket?.Count > 0 &&
-                managementSnapshot.MaximumContractRaces > 0)
-            {
-                choices.Add("Sign driver");
-            }
-
-            if (session.State.PlayerTeam?.Drivers.Count > 1)
-            {
-                choices.Add("Release driver");
-            }
-
-            if (session.State.PlayerTeam?.DevelopmentProject is null)
-            {
-                choices.Add("Start component development");
-            }
-            else
-            {
-                choices.Add("Advance component development");
-            }
-            if (session.State.Season is null)
-            {
-                choices.Add("Start season");
-            }
-            else
-            {
-                if (session.State.Season.CurrentEventIndex < session.State.Season.Calendar.Count &&
-                    !session.State.Season.Calendar[session.State.Season.CurrentEventIndex].RaceCompleted)
-                {
-                    choices.Add("Continue race weekend");
-                }
-                else
-                {
-                    choices.Add("Continue between-races");
-                }
-            }
-            choices.Add("Apply recurring costs");
-            choices.Add("Process sponsor payments");
-        }
-        else if (session.State.Phase == GamePhase.RaceWeekend)
-        {
-            if (session.State.Season is Season season &&
-                season.CurrentEventIndex < season.Calendar.Count)
-            {
-                SeasonEvent currentEvent = season.Calendar[season.CurrentEventIndex];
-                if (!currentEvent.RaceCompleted)
-                {
-                    if (currentEvent.Practice is null)
-                    {
-                        choices.Add("Run practice");
-                    }
-
-                    choices.Add("Complete current race");
-                }
-            }
-            choices.Add("Run demo race");
-            choices.Add("Return to Management");
-        }
-        else if (session.State.Phase == GamePhase.BetweenRaces)
-        {
-            choices.Add("Advance to next season event");
-            choices.Add("Apply recurring costs");
-            choices.Add("Process sponsor payments");
-            choices.Add("Return to Management");
-        }
-        choices.Add("Exit");
-
-        string choice = AnsiConsole.Prompt(
-            new SelectionPrompt<string>()
-                .Title(
-                    $"[bold cyan]Navigation[/] " +
-                    $"[grey]({DashboardRenderer.GetSectionTitle(selectedSection)}; " +
-                    "use Up/Down + Enter)[/]")
-                .PageSize(12)
-                .AddChoices(choices));
-
-        if (choice == "View")
-        {
-            var viewChoices = sectionChoices.Keys
-                .Append("Back")
-                .ToArray();
-            string selectedView = AnsiConsole.Prompt(
-                new SelectionPrompt<string>()
-                    .Title("[bold cyan]View section[/]")
-                    .PageSize(12)
-                    .AddChoices(viewChoices));
-            if (sectionChoices.TryGetValue(selectedView, out DashboardSection section))
-            {
-                selectedSection = section;
-            }
-
-            continue;
-        }
-
-        if (choice == "Exit")
-        {
-            if (GameStore.Serialize(session.State) != lastSaved)
-            {
-                string answer = AnsiConsole.Prompt(
-                    new SelectionPrompt<string>()
-                        .Title("[bold]Save before quitting?[/]")
-                        .AddChoices("Save and quit", "Quit without saving", "Cancel"));
-                if (answer == "Cancel")
-                {
-                    continue;
-                }
-
-                if (answer == "Save and quit")
-                {
-                    SaveCareer();
-                }
-            }
-
+            screen.RenderStatic(items);
             return;
         }
 
-        if (choice == "Season calendar")
+        string choice = screen.Home(items);
+        switch (choice)
         {
-            selectedSection = DashboardSection.Calendar;
-            continue;
-        }
-
-        if (choice == "Refresh dashboard")
-        {
-            continue;
-        }
-
-        if (choice == "Apply recurring costs")
-        {
-            CommandResult result = session.Execute(
-                new ApplyRecurringCostsCommand());
-            if (result.Succeeded)
+            case "View":
             {
-                AnsiConsole.MarkupLine("[green]Recurring costs applied.[/] ");
-            }
-            else
-            {
-                AnsiConsole.MarkupLine(
-                    $"[yellow]{Markup.Escape(result.Error ?? "Unable to apply costs.")}[/]");
-            }
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Process sponsor payments")
-        {
-            CommandResult result = session.Execute(
-                new ProcessSponsorPaymentsCommand());
-            if (result.Succeeded)
-            {
-                AnsiConsole.MarkupLine("[green]Sponsor payments processed.[/] ");
-            }
-            else
-            {
-                AnsiConsole.MarkupLine(
-                    $"[yellow]{Markup.Escape(result.Error ?? "Unable to process sponsors.")}[/]");
-            }
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Continue between-races")
-        {
-            CommandResult advanced = session.Execute(
-                new AdvancePhaseCommand(GamePhase.BetweenRaces));
-            if (advanced.Succeeded)
-            {
-                AnsiConsole.MarkupLine("[green]Returned to Between Races.[/] ");
-            }
-            else
-            {
-                AnsiConsole.MarkupLine(
-                    $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to enter Between Races.")}[/]");
-            }
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Continue race weekend")
-        {
-            CommandResult advanced = session.Execute(
-                new AdvancePhaseCommand(GamePhase.RaceWeekend));
-            if (advanced.Succeeded)
-            {
-                AnsiConsole.MarkupLine("[green]Returned to Race Weekend.[/] ");
-            }
-            else
-            {
-                AnsiConsole.MarkupLine(
-                    $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to return to Race Weekend.")}[/]");
-            }
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Start season")
-        {
-            CommandResult started = session.Execute(
-                new StartSeasonCommand(8, 8));
-            if (started.Succeeded)
-            {
-                AnsiConsole.MarkupLine("[green]Season started.[/] Constructors target: P8. Driver objective: P8.");
-            }
-            else
-            {
-                AnsiConsole.MarkupLine(
-                    $"[yellow]{Markup.Escape(started.Error ?? "Unable to start season.")}[/]");
-            }
-
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Complete current race")
-        {
-            Season season = session.State.Season!;
-            string eventName = season.Calendar[season.CurrentEventIndex].Name;
-            RaceSimulation race;
-            try
-            {
-                race = session.CreateCurrentSeasonRaceSimulation();
-            }
-            catch (InvalidOperationException exception)
-            {
-                AnsiConsole.MarkupLine(
-                    $"[yellow]{Markup.Escape(exception.Message)}[/]");
-                _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-                continue;
-            }
-
-            int speedMultiplier = NavigationPrompt.PromptRaceSpeed(AnsiConsole.Console);
-            Guid playerTeamId = session.State.PlayerTeam!.Id;
-            Team playerTeam = session.State.PlayerTeam;
-            string playerTeamName = playerTeam.Name;
-            CommentaryService commentary = CommentaryService.Load(
-                Path.Combine(AppContext.BaseDirectory, "content", "commentary.json"),
-                session.State.Seed);
-            var raceDisplaySession = new RaceSimulationSession(
-                race,
-                playerTeamId,
-                playerTeamName,
-                playerTeam.Drivers.Take(2).Select(driver => driver.Name).ToArray(),
-                commentary);
-            var raceHost = new PitWallScreenHost(
-                AnsiConsole.Console,
-                raceDisplaySession,
-                playerTeamId,
-                displayOptions.CreateTheme());
-            await raceHost.RunUntilInterruptedAsync(speedMultiplier);
-
-            if (raceDisplaySession.IsFinished)
-            {
-                CommandResult completed = session.Execute(
-                    new CompleteCurrentSeasonRaceCommand(
-                        ScheduledCommands: raceDisplaySession.CommandHistory));
-                if (completed.Succeeded)
+                DashboardSection[] sections = Enum.GetValues<DashboardSection>();
+                int? picked = screen.Choose(
+                    "View",
+                    sections.Select(DashboardRenderer.GetSectionTitle).ToArray());
+                if (picked is int index)
                 {
-                    SeasonRaceCompletedEvent raceCompleted = completed.Events
-                        .OfType<SeasonRaceCompletedEvent>()
-                        .Single();
-                    if (!race.GetResults().SequenceEqual(raceCompleted.Results))
+                    screen.ShowSection(sections[index]);
+                }
+
+                break;
+            }
+            case "Season calendar":
+                screen.ShowSection(DashboardSection.Calendar);
+                break;
+            case "Help":
+                HelpBrowser.Run(AnsiConsole.Console, new ConsoleKeyReader(), helpContent, theme);
+                break;
+            case "Save team":
+                SaveCareer();
+                screen.SetStatus($"Saved to slot \"{slotName}\".", StatusKind.Good);
+                break;
+            case "Exit":
+            {
+                if (GameStore.Serialize(session.State) != lastSaved)
+                {
+                    int? answer = screen.Choose(
+                        "Save before quitting?",
+                        new[] { "Save and quit", "Quit without saving", "Cancel" });
+                    if (answer is null or 2)
                     {
-                        throw new InvalidOperationException(
-                            "Displayed race results differ from the recorded championship results.");
+                        break;
                     }
 
-                    SeasonRaceResultsRenderer.Render(
-                        AnsiConsole.Console,
-                        eventName,
-                        raceCompleted.Results);
-                    SaveCareer();
-                    AnsiConsole.MarkupLine("[green]Autosaved.[/]");
+                    if (answer == 0)
+                    {
+                        SaveCareer();
+                    }
+                }
+
+                return;
+            }
+            case "Advance to Management":
+            case "Return to Management":
+                Report(
+                    session.Execute(new AdvancePhaseCommand(GamePhase.Management)),
+                    "Back at the factory: management phase.",
+                    "Unable to return to management.");
+                break;
+            case "Continue race weekend":
+                Report(
+                    session.Execute(new AdvancePhaseCommand(GamePhase.RaceWeekend)),
+                    "Race weekend: run practice, then the race.",
+                    "Unable to return to the race weekend.");
+                break;
+            case "Continue between-races":
+                Report(
+                    session.Execute(new AdvancePhaseCommand(GamePhase.BetweenRaces)),
+                    "Between races.",
+                    "Unable to go to between races.");
+                break;
+            case "Apply recurring costs":
+                Report(
+                    session.Execute(new ApplyRecurringCostsCommand()),
+                    "Recurring costs paid.",
+                    "Unable to apply costs.");
+                break;
+            case "Process sponsor payments":
+                Report(
+                    session.Execute(new ProcessSponsorPaymentsCommand()),
+                    "Sponsor payments processed.",
+                    "Unable to process sponsors.");
+                break;
+            case "Start season":
+                Report(
+                    session.Execute(new StartSeasonCommand(8, 8)),
+                    "Season started. Targets: a driver in the top 8 and P8 in the constructors.",
+                    "Unable to start the season.");
+                break;
+            case "Advance to next season event":
+                Report(
+                    session.Execute(new AdvanceToNextSeasonEventCommand()),
+                    "On to the next round.",
+                    "Unable to advance.");
+                break;
+            case "Run practice":
+            {
+                PracticeFocus[] focuses = Enum.GetValues<PracticeFocus>();
+                int? picked = screen.Choose(
+                    "Practice focus",
+                    focuses.Select(focus => focus.ToString()).ToArray(),
+                    detail: "Practice gives a small rating bonus for this race.");
+                if (picked is not int index)
+                {
+                    break;
+                }
+
+                CommandResult result = session.Execute(new RunPracticeCommand(focuses[index]));
+                if (result.Succeeded)
+                {
+                    PracticeCompletedEvent practice =
+                        result.Events.OfType<PracticeCompletedEvent>().Single();
+                    screen.SetStatus(
+                        $"Practice done: {practice.Focus}, +{practice.RatingBonus} rating for this race.",
+                        StatusKind.Good);
                 }
                 else
                 {
-                    AnsiConsole.MarkupLine(
-                        $"[yellow]{Markup.Escape(completed.Error ?? "Unable to record race results.")}[/]");
+                    screen.SetStatus(result.Error ?? "Unable to run practice.", StatusKind.Warning);
                 }
-            }
-            else
-            {
-                AnsiConsole.MarkupLine(
-                    "[yellow]Race display stopped before the finish; results were not recorded.[/]");
-            }
 
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Run practice")
-        {
-            PracticeFocus focus = AnsiConsole.Prompt(
-                new SelectionPrompt<PracticeFocus>()
-                    .Title("Choose a practice focus")
-                    .AddChoices(Enum.GetValues<PracticeFocus>()));
-            CommandResult result = session.Execute(new RunPracticeCommand(focus));
-            if (result.Succeeded)
-            {
-                PracticeCompletedEvent completedPractice =
-                    result.Events.OfType<PracticeCompletedEvent>().Single();
-                AnsiConsole.MarkupLine(
-                    $"[green]Practice complete:[/] {completedPractice.Focus} " +
-                    $"([cyan]+{completedPractice.RatingBonus}[/] rating for the next race).");
+                break;
             }
-            else
+            case "Complete current race":
+                await RunSeasonRaceAsync();
+                break;
+            case "Run demo race":
             {
-                AnsiConsole.MarkupLine(
-                    $"[yellow]{Markup.Escape(result.Error ?? "Unable to run practice.")}[/]");
-            }
-
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Advance to next season event")
-        {
-            CommandResult advanced = session.Execute(
-                new AdvanceToNextSeasonEventCommand());
-            if (advanced.Succeeded)
-            {
-                AnsiConsole.MarkupLine("[green]Advanced to the next season event.[/] ");
-            }
-            else
-            {
-                AnsiConsole.MarkupLine(
-                    $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to advance.")}[/]");
-            }
-
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Allocate R&D")
-        {
-            int power = AnsiConsole.Prompt(
-                new TextPrompt<int>("Power allocation percentage:")
-                    .Validate(value => value is >= 0 and <= 100));
-            int aero = AnsiConsole.Prompt(
-                new TextPrompt<int>("Aero allocation percentage:")
-                    .Validate(value => value is >= 0 and <= 100));
-            int reliability = 100 - power - aero;
-
-            if (reliability < 0)
-            {
-                AnsiConsole.MarkupLine("[yellow]Power and aero totals must not exceed 100.[/]");
-            }
-            else
-            {
-                CommandResult allocated = session.Execute(
-                    new AllocateRdCommand(power, aero, reliability));
-                if (allocated.Succeeded)
+                if (ChooseRaceSpeed() is not int speed)
                 {
-                    AnsiConsole.MarkupLine(
-                        $"[green]Allocated[/] {power}% power, {aero}% aero, {reliability}% reliability.");
+                    break;
+                }
+
+                ClearScreen();
+                await new RaceViewer().RunAsync(20, session.State.Seed, speed, theme);
+                screen.SetStatus("Demo race finished. It does not count for the season.");
+                break;
+            }
+            case "Allocate R&D":
+            {
+                int? power = screen.AskNumber(
+                    "Allocate R&D",
+                    "Power share, in percent:",
+                    0,
+                    100,
+                    detail: "Split R&D between power, aero and reliability. Reliability gets what is left.");
+                if (power is null)
+                {
+                    break;
+                }
+
+                int? aero = screen.AskNumber(
+                    "Allocate R&D",
+                    $"Aero share, in percent (power has {power}%):",
+                    0,
+                    100 - power.Value);
+                if (aero is null)
+                {
+                    break;
+                }
+
+                int reliability = 100 - power.Value - aero.Value;
+                Report(
+                    session.Execute(new AllocateRdCommand(power.Value, aero.Value, reliability)),
+                    $"R&D: {power}% power, {aero}% aero, {reliability}% reliability.",
+                    "Unable to allocate R&D.");
+                break;
+            }
+            case "Upgrade facility":
+            {
+                FacilitySnapshot[] facilities = session.GetSnapshot().Team!.Facilities.ToArray();
+                int? picked = screen.Choose(
+                    "Upgrade facility",
+                    facilities.Select(facility =>
+                        $"{facility.Name,-24} level {facility.Level}   next {facility.NextUpgradeCost:C0}").ToArray());
+                if (picked is int index)
+                {
+                    Report(
+                        session.Execute(new UpgradeFacilityCommand(facilities[index].Name)),
+                        $"{facilities[index].Name} upgraded.",
+                        "Upgrade failed.");
+                }
+
+                break;
+            }
+            case "Start development":
+            {
+                VehicleComponent[] components = Enum.GetValues<VehicleComponent>();
+                int? picked = screen.Choose(
+                    "Start development",
+                    components.Select(component => component.ToString()).ToArray());
+                if (picked is int index)
+                {
+                    Report(
+                        session.Execute(new StartDevelopmentCommand(components[index])),
+                        $"{components[index]} development started.",
+                        "Unable to start development.");
+                }
+
+                break;
+            }
+            case "Advance development":
+                Report(
+                    session.Execute(new AdvanceDevelopmentCommand()),
+                    "Development advanced.",
+                    "Unable to advance development.");
+                break;
+            case "Sign driver":
+                SignDriver();
+                break;
+            case "Release driver":
+            {
+                DriverContractSnapshot[] contracts =
+                    session.GetSnapshot().Team?.DriverContracts?.ToArray() ??
+                    Array.Empty<DriverContractSnapshot>();
+                int? picked = screen.Choose(
+                    "Release driver",
+                    contracts.Select(contract =>
+                        $"{contract.DriverName,-24} release fee {contract.ReleaseFee:C0}").ToArray());
+                if (picked is not int index)
+                {
+                    break;
+                }
+
+                DriverContractSnapshot contract = contracts[index];
+                CommandResult result = session.Execute(new ReleaseDriverCommand(contract.DriverId));
+                if (result.Succeeded && session.State.PlayerTeam!.Drivers.Count < 2)
+                {
+                    screen.SetStatus(
+                        $"Released {contract.DriverName}. Sign a replacement before the next race.",
+                        StatusKind.Warning);
                 }
                 else
                 {
-                    AnsiConsole.MarkupLine(
-                        $"[yellow]{Markup.Escape(allocated.Error ?? "Unable to allocate R&D.")}[/]");
+                    Report(
+                        result,
+                        $"Released {contract.DriverName} for {contract.ReleaseFee:C0}.",
+                        "Unable to release driver.");
                 }
+
+                break;
             }
-
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Upgrade facility")
-        {
-            string facilityName = AnsiConsole.Prompt(
-                new SelectionPrompt<string>()
-                    .Title("Choose a facility to upgrade")
-                    .AddChoices(session.State.PlayerTeam!.Facilities.Select(facility => facility.Name)));
-            CommandResult result = session.Execute(
-                new UpgradeFacilityCommand(facilityName));
-            AnsiConsole.MarkupLine(result.Succeeded
-                ? "[green]Facility upgraded.[/]"
-                : $"[yellow]{Markup.Escape(result.Error ?? "Upgrade failed.")}[/]");
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Start component development")
-        {
-            VehicleComponent component = AnsiConsole.Prompt(
-                new SelectionPrompt<VehicleComponent>()
-                    .Title("Choose a component")
-                    .AddChoices(Enum.GetValues<VehicleComponent>()));
-            CommandResult result = session.Execute(
-                new StartDevelopmentCommand(component));
-            AnsiConsole.MarkupLine(result.Succeeded
-                ? "[green]Development project started.[/]"
-                : $"[yellow]{Markup.Escape(result.Error ?? "Unable to start development.")}[/]");
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Advance component development")
-        {
-            CommandResult result = session.Execute(new AdvanceDevelopmentCommand());
-            AnsiConsole.MarkupLine(result.Succeeded
-                ? "[green]Development advanced.[/]"
-                : $"[yellow]{Markup.Escape(result.Error ?? "Unable to advance development.")}[/]");
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Sign driver")
-        {
-            GameSnapshot marketSnapshot = session.GetSnapshot();
-            IReadOnlyList<DriverMarketSnapshot> availableDrivers =
-                marketSnapshot.DriverMarket ?? Array.Empty<DriverMarketSnapshot>();
-            Dictionary<string, DriverMarketSnapshot> driverChoices = availableDrivers
-                .ToDictionary(
-                    driver =>
-                        $"{driver.Name} | Pace {driver.Pace} | " +
-                        $"Potential {driver.Potential.Minimum}-{driver.Potential.Maximum} | " +
-                        $"{driver.SuggestedSalaryPerRace:C0}/race",
-                    driver => driver);
-            string driverName = AnsiConsole.Prompt(
-                new SelectionPrompt<string>()
-                    .Title("Choose a driver to sign")
-                    .PageSize(12)
-                    .AddChoices(driverChoices.Keys));
-            DriverMarketSnapshot candidate = driverChoices[driverName];
-            AnsiConsole.MarkupLine(
-                $"[bold]{Markup.Escape(candidate.Name)}[/] | " +
-                $"Pace [green]{candidate.Pace}[/] | " +
-                $"Potential [yellow]{candidate.Potential.Minimum}-{candidate.Potential.Maximum}[/] | " +
-                $"Suggested salary [green]{candidate.SuggestedSalaryPerRace:C0}/race[/]");
-            int salaryPerRace = AnsiConsole.Prompt(
-                new TextPrompt<int>(
-                        $"Salary per race (suggested {candidate.SuggestedSalaryPerRace:C0}):")
-                    .DefaultValue(candidate.SuggestedSalaryPerRace)
-                    .Validate(value => value > 0));
-            int contractRaces = AnsiConsole.Prompt(
-                new TextPrompt<int>(
-                        $"Contract length in race events (1-{marketSnapshot.MaximumContractRaces}):")
-                    .DefaultValue(marketSnapshot.MaximumContractRaces)
-                    .Validate(value =>
-                        value >= 1 && value <= marketSnapshot.MaximumContractRaces));
-            CommandResult result = session.Execute(
-                new SignDriverCommand(candidate.Id, salaryPerRace, contractRaces));
-            AnsiConsole.MarkupLine(result.Succeeded
-                ? $"[green]Signed {Markup.Escape(candidate.Name)}[/] for " +
-                  $"{salaryPerRace:C0} per race, {contractRaces} race events."
-                : $"[yellow]{Markup.Escape(result.Error ?? "Unable to sign driver.")}[/]");
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Release driver")
-        {
-            IReadOnlyList<DriverContractSnapshot> contracts =
-                session.GetSnapshot().Team?.DriverContracts ??
-                Array.Empty<DriverContractSnapshot>();
-            Dictionary<string, DriverContractSnapshot> contractChoices = contracts
-                .ToDictionary(
-                    contract => $"{contract.DriverName} (fee {contract.ReleaseFee:C0})",
-                    contract => contract);
-            string selectedContract = AnsiConsole.Prompt(
-                new SelectionPrompt<string>()
-                    .Title("Choose a driver to release")
-                    .AddChoices(contractChoices.Keys));
-            DriverContractSnapshot contract = contractChoices[selectedContract];
-            CommandResult result = session.Execute(
-                new ReleaseDriverCommand(contract.DriverId));
-            AnsiConsole.MarkupLine(result.Succeeded
-                ? $"[green]Released {Markup.Escape(contract.DriverName)}[/] for " +
-                  $"{contract.ReleaseFee:C0}."
-                : $"[yellow]{Markup.Escape(result.Error ?? "Unable to release driver.")}[/]");
-            if (result.Succeeded && session.State.PlayerTeam!.Drivers.Count < 2)
-            {
-                AnsiConsole.MarkupLine(
-                    "[yellow]Sign a replacement driver before starting or continuing to a race weekend.[/]");
-            }
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Save team")
-        {
-            SaveCareer();
-            AnsiConsole.MarkupLine(
-                $"[green]Saved[/] to slot \"{Markup.Escape(slotName)}\".");
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-            continue;
-        }
-
-        if (choice == "Run demo race")
-        {
-            int speedMultiplier = NavigationPrompt.PromptRaceSpeed(AnsiConsole.Console);
-            var raceViewer = new RaceViewer();
-            await raceViewer.RunAsync(
-                20,
-                session.State.Seed,
-                speedMultiplier,
-                displayOptions.CreateTheme());
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Return to navigation?");
-            continue;
-        }
-
-        if (choice == "Advance to Management")
-        {
-            CommandResult advanced = session.Execute(
-                new AdvancePhaseCommand(GamePhase.Management));
-            if (advanced.Succeeded)
-            {
-                AnsiConsole.MarkupLine("[green]Advanced to Management.[/]");
-            }
-            else
-            {
-                AnsiConsole.MarkupLine(
-                    $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to advance.")}[/]");
-            }
-
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
-        }
-
-        if (choice == "Return to Management")
-        {
-            CommandResult advanced = session.Execute(
-                new AdvancePhaseCommand(GamePhase.Management));
-            if (advanced.Succeeded)
-            {
-                AnsiConsole.MarkupLine("[green]Returned to Management.[/] ");
-            }
-            else
-            {
-                AnsiConsole.MarkupLine(
-                    $"[yellow]{Markup.Escape(advanced.Error ?? "Unable to return to Management.")}[/]");
-            }
-            _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Continue?");
         }
     }
+
+    void SignDriver()
+    {
+        GameSnapshot market = session.GetSnapshot();
+        DriverMarketSnapshot[] drivers = market.DriverMarket?.ToArray() ??
+            Array.Empty<DriverMarketSnapshot>();
+        int? picked = screen.Choose(
+            "Sign driver",
+            drivers.Select(driver =>
+                $"{driver.Name,-22} pace {driver.Pace,3}   potential " +
+                $"{driver.Potential.Minimum}-{driver.Potential.Maximum}   " +
+                $"{driver.SuggestedSalaryPerRace:C0}/race").ToArray());
+        if (picked is not int index)
+        {
+            return;
+        }
+
+        DriverMarketSnapshot candidate = drivers[index];
+        string detail = $"{candidate.Name}: pace {candidate.Pace}, potential " +
+            $"{candidate.Potential.Minimum}-{candidate.Potential.Maximum}.";
+        int? salary = screen.AskNumber(
+            "Sign driver",
+            "Salary per race:",
+            1,
+            1_000_000_000,
+            candidate.SuggestedSalaryPerRace,
+            detail);
+        if (salary is null)
+        {
+            return;
+        }
+
+        int? races = screen.AskNumber(
+            "Sign driver",
+            "Contract length, in races:",
+            1,
+            market.MaximumContractRaces,
+            market.MaximumContractRaces,
+            detail);
+        if (races is null)
+        {
+            return;
+        }
+
+        Report(
+            session.Execute(new SignDriverCommand(candidate.Id, salary.Value, races.Value)),
+            $"Signed {candidate.Name}: {salary:C0} per race for {races} races.",
+            "Unable to sign driver.");
+    }
+
+    async Task RunSeasonRaceAsync()
+    {
+        Season season = session.State.Season!;
+        string eventName = season.Calendar[season.CurrentEventIndex].Name;
+        RaceSimulation race;
+        try
+        {
+            race = session.CreateCurrentSeasonRaceSimulation();
+        }
+        catch (InvalidOperationException exception)
+        {
+            screen.SetStatus(exception.Message, StatusKind.Warning);
+            return;
+        }
+
+        if (ChooseRaceSpeed() is not int speedMultiplier)
+        {
+            return;
+        }
+
+        Team playerTeam = session.State.PlayerTeam!;
+        CommentaryService commentary = CommentaryService.Load(
+            Path.Combine(AppContext.BaseDirectory, "content", "commentary.json"),
+            session.State.Seed);
+        var raceDisplaySession = new RaceSimulationSession(
+            race,
+            playerTeam.Id,
+            playerTeam.Name,
+            playerTeam.Drivers.Take(2).Select(driver => driver.Name).ToArray(),
+            commentary);
+        var raceHost = new PitWallScreenHost(
+            AnsiConsole.Console,
+            raceDisplaySession,
+            playerTeam.Id,
+            theme,
+            help: helpContent);
+        ClearScreen();
+        await raceHost.RunUntilInterruptedAsync(speedMultiplier);
+
+        if (!raceDisplaySession.IsFinished)
+        {
+            screen.SetStatus(
+                "The race was stopped before the finish; the result was not recorded.",
+                StatusKind.Warning);
+            return;
+        }
+
+        CommandResult completed = session.Execute(
+            new CompleteCurrentSeasonRaceCommand(
+                ScheduledCommands: raceDisplaySession.CommandHistory));
+        if (!completed.Succeeded)
+        {
+            screen.SetStatus(completed.Error ?? "Unable to record race results.", StatusKind.Warning);
+            return;
+        }
+
+        SeasonRaceCompletedEvent raceCompleted = completed.Events
+            .OfType<SeasonRaceCompletedEvent>()
+            .Single();
+        if (!race.GetResults().SequenceEqual(raceCompleted.Results))
+        {
+            throw new InvalidOperationException(
+                "Displayed race results differ from the recorded championship results.");
+        }
+
+        SaveCareer();
+        int points = raceCompleted.Results
+            .Where(result => result.TeamName == playerTeam.Name)
+            .Sum(result => SeasonEngine.GetPoints(result.Position));
+        screen.SetStatus($"Chequered flag. {points} points for the team. Autosaved.", StatusKind.Good);
+        screen.ShowPage(
+            $"Results · {eventName}",
+            SeasonRaceResultsRenderer.Build(raceCompleted.Results, playerTeam.Name, theme));
+        screen.SetStatus($"{eventName} done: {points} points. Autosaved.", StatusKind.Good);
+    }
+}
+
+static void ClearScreen()
+{
+    if (!Console.IsOutputRedirected)
+    {
+        Console.Clear();
+    }
+}
+
+static List<MenuItem> BuildMenu(GameSession session)
+{
+    var items = new List<MenuItem>
+    {
+        new("View", MenuKind.Info),
+        new("Season calendar", MenuKind.Info)
+    };
+
+    GameState state = session.State;
+    Season? season = state.Season;
+    bool raceOpen = season is not null &&
+        season.CurrentEventIndex < season.Calendar.Count &&
+        !season.Calendar[season.CurrentEventIndex].RaceCompleted;
+    switch (state.Phase)
+    {
+        case GamePhase.TeamCreation:
+            items.Add(new("Advance to Management", MenuKind.Race));
+            break;
+        case GamePhase.Management:
+        {
+            if (season is null)
+            {
+                items.Add(new("Start season", MenuKind.Race));
+            }
+            else
+            {
+                items.Add(new(raceOpen ? "Continue race weekend" : "Continue between-races", MenuKind.Race));
+            }
+
+            items.Add(new("Allocate R&D"));
+            items.Add(new("Upgrade facility"));
+            GameSnapshot snapshot = session.GetSnapshot();
+            if (state.PlayerTeam?.Drivers.Count < 2 &&
+                snapshot.DriverMarket?.Count > 0 &&
+                snapshot.MaximumContractRaces > 0)
+            {
+                items.Add(new("Sign driver"));
+            }
+
+            if (state.PlayerTeam?.Drivers.Count > 1)
+            {
+                items.Add(new("Release driver"));
+            }
+
+            items.Add(new(state.PlayerTeam?.DevelopmentProject is null
+                ? "Start development"
+                : "Advance development"));
+            items.Add(new("Apply recurring costs"));
+            items.Add(new("Process sponsor payments"));
+            break;
+        }
+        case GamePhase.RaceWeekend:
+            if (raceOpen)
+            {
+                if (season!.Calendar[season.CurrentEventIndex].Practice is null)
+                {
+                    items.Add(new("Run practice", MenuKind.Race));
+                }
+
+                items.Add(new("Complete current race", MenuKind.Race));
+            }
+
+            items.Add(new("Run demo race", MenuKind.Race));
+            items.Add(new("Return to Management", MenuKind.System));
+            break;
+        case GamePhase.BetweenRaces:
+            items.Add(new("Advance to next season event", MenuKind.Race));
+            items.Add(new("Apply recurring costs"));
+            items.Add(new("Process sponsor payments"));
+            items.Add(new("Return to Management", MenuKind.System));
+            break;
+    }
+
+    items.Add(new("Help", MenuKind.Info));
+    items.Add(new("Save team", MenuKind.System));
+    items.Add(new("Exit", MenuKind.System));
+    return items;
 }

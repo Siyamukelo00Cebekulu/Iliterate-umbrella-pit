@@ -29,7 +29,8 @@ public sealed partial class PitWallScreenRenderer
             return new Panel(new Markup(
                     _theme.Header("Terminal too small") + Environment.NewLine +
                     _theme.Muted("Resize to at least 80 columns by 24 rows to view the pit wall.")))
-                .Border(_theme.Border);
+                .Border(_theme.Border)
+            .BorderColor(_theme.BorderColor);
         }
 
         if (view.Phase == RaceSessionPhase.Finished)
@@ -135,7 +136,8 @@ public sealed partial class PitWallScreenRenderer
 
         return new Panel(table)
             .Header(_theme.Header("CHEQUERED FLAG - CLASSIFICATION"))
-            .Border(_theme.Border);
+            .Border(_theme.Border)
+            .BorderColor(_theme.BorderColor);
     }
 
     private Panel BuildFocusFooter()
@@ -147,9 +149,11 @@ public sealed partial class PitWallScreenRenderer
             "F3 TELEMETRY",
             "F4 STRATEGY",
             "F5 WEATHER",
-            "TAB NEXT");
+            "TAB NEXT",
+            "? HELP");
         return new Panel(new Markup(_theme.Muted(shortcuts)))
-            .Border(_theme.Border);
+            .Border(_theme.Border)
+            .BorderColor(_theme.BorderColor);
     }
 
     private Layout BuildWideLayout()
@@ -340,7 +344,8 @@ public sealed partial class PitWallScreenRenderer
 
         return new Panel(table)
             .Header(_theme.Section("TIMING"))
-            .Border(_theme.Border);
+            .Border(_theme.Border)
+            .BorderColor(_theme.BorderColor);
     }
 
     private static string BuildProgressBar(int currentLap, int totalLaps)
@@ -828,14 +833,16 @@ public sealed partial class PitWallScreenRenderer
     {
         return new Panel(new Markup(_theme.Muted(body)))
             .Header(_theme.Section(title))
-            .Border(_theme.Border);
+            .Border(_theme.Border)
+            .BorderColor(_theme.BorderColor);
     }
 
     private Panel BuildMarkupPanel(string title, string body)
     {
         return new Panel(new Markup(body))
             .Header(_theme.Section(title))
-            .Border(_theme.Border);
+            .Border(_theme.Border)
+            .BorderColor(_theme.BorderColor);
     }
 
     private Panel BuildCommandLine(RaceView view)
@@ -857,6 +864,7 @@ public sealed partial class PitWallScreenRenderer
         string body = $"{_theme.Header(prompt)} {commandInput}  " +
             $"{Markup.Escape(status)}{pendingPit}";
         return new Panel(new Markup(body))
-            .Border(_theme.Border);
+            .Border(_theme.Border)
+            .BorderColor(_theme.BorderColor);
     }
 }

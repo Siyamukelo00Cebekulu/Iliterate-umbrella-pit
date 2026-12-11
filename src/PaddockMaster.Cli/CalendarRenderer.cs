@@ -1,6 +1,7 @@
 using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Core;
 using Spectre.Console;
+using Spectre.Console.Rendering;
 
 namespace PaddockMaster.Cli;
 
@@ -10,7 +11,7 @@ namespace PaddockMaster.Cli;
 /// </summary>
 public sealed class CalendarRenderer
 {
-    public const int StripCellWidth = 7;
+    public const int StripCellWidth = 6;
     public const int StripLabelWidth = 9;
     public const int WinnerWidth = 16;
 
@@ -61,18 +62,24 @@ public sealed class CalendarRenderer
 
     public void RenderTable(CalendarSnapshot calendar)
     {
+        _console.Write(BuildTable(calendar));
+    }
+
+    public IRenderable BuildTable(CalendarSnapshot calendar)
+    {
+        var parts = new List<IRenderable>();
         if (calendar.IsPreview)
         {
-            _console.MarkupLine(_theme.Muted(
+            parts.Add(new Markup(_theme.Muted(
                 "Preview - the season has not started. Every round is " +
-                $"{SeasonCalendar.DefaultLapCount} laps."));
+                $"{SeasonCalendar.DefaultLapCount} laps.")));
         }
         else
         {
             int done = calendar.Rows.Count(row => row.Status == CalendarStatus.Done);
-            _console.MarkupLine(
+            parts.Add(new Markup(
                 $"{_theme.Section($"Rounds completed: {done}/{calendar.Rows.Count}")}   " +
-                $"{_theme.Section($"Your points: {calendar.PlayerPointsTotal}")}");
+                $"{_theme.Section($"Your points: {calendar.PlayerPointsTotal}")}"));
         }
 
         var table = new Table().Border(TableBorder.None);
@@ -111,11 +118,12 @@ public sealed class CalendarRenderer
                 done ? FormatPoints(row.PlayerPoints ?? 0) : Style("dim", "-"));
         }
 
-        _console.Write(
+        parts.Add(
             new Panel(table)
                 .Header(_theme.Header(calendar.IsPreview ? "Season preview" : "Season calendar"))
                 .Border(_theme.Border)
-                .BorderColor(_theme.NoColor ? Color.Grey : Color.Blue));
+                .BorderColor(_theme.BorderColor));
+        return new Rows(parts);
     }
 
     private (string Text, string Style) StripResult(CalendarRow row)

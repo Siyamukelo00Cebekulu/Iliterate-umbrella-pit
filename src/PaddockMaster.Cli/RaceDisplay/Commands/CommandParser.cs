@@ -7,7 +7,7 @@ public static class CommandParser
     private static readonly string[] CommandNames =
     {
         "pit", "pace", "batt", "fuel", "attack", "defend",
-        "orders", "radio", "speed", "skip"
+        "orders", "radio", "speed", "skip", "help"
     };
 
     public static CommandParseResult Parse(string input)
@@ -20,6 +20,12 @@ public static class CommandParser
         string[] tokens = input.Split(
             (char[]?)null,
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens[0].StartsWith('?'))
+        {
+            string topic = string.Join(' ', tokens.Skip(1).Prepend(tokens[0][1..])).Trim();
+            return Success(new ShowHelpCommand(topic.Length == 0 ? null : topic));
+        }
+
         // Pause and resume must be typed in full so they never steal the
         // existing `pa`/`p`/`r` abbreviations for pace, pit, and radio.
         if (tokens[0].Equals("pause", StringComparison.OrdinalIgnoreCase) ||
@@ -35,7 +41,7 @@ public static class CommandParser
 
         if (!TryResolve(tokens[0], CommandNames, out string? command, out string? error))
         {
-            return Failure(error!, "Use one of: pit, pace, batt, fuel, attack, defend, orders, radio, speed, skip, pause, resume.");
+            return Failure(error!, "Use one of: pit, pace, batt, fuel, attack, defend, orders, radio, speed, skip, pause, resume, help.");
         }
 
         return command switch
@@ -68,6 +74,8 @@ public static class CommandParser
             "radio" => ParseRadio(tokens),
             "speed" => ParseSpeed(tokens),
             "skip" => ParseSkip(tokens),
+            "help" => Success(new ShowHelpCommand(
+                tokens.Length == 1 ? null : string.Join(' ', tokens.Skip(1)))),
             _ => throw new InvalidOperationException("Command resolver returned an unknown command.")
         };
     }

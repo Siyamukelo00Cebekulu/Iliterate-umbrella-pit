@@ -1,6 +1,8 @@
+using PaddockMaster.Cli.Help;
 using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
+using PaddockMaster.Cli.Screens;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 using System.Text;
@@ -23,6 +25,9 @@ public sealed class PitWallScreenHost
     private int _historyIndex;
     private RaceView? _lastView;
     private PitWallScreenFocus _focus = PitWallScreenFocus.PitWall;
+    private readonly HelpOverlay? _help;
+    private bool _pausedBeforeHelp;
+    private readonly bool _tint;
 
     public PitWallScreenHost(
         IAnsiConsole console,
@@ -30,16 +35,24 @@ public sealed class PitWallScreenHost
         Guid playerTeamId,
         Theme theme,
         RacePacer? pacer = null,
-        IRaceKeyInput? keyInput = null)
+        IRaceKeyInput? keyInput = null,
+        HelpContent? help = null)
     {
         _console = console;
         _raceSession = raceSession;
         _playerTeamId = playerTeamId;
         _renderer = new PitWallScreenRenderer(theme);
+        _tint = !theme.NoColor;
         _pacer = pacer ?? new RacePacer();
         _keyInput = keyInput ?? new ConsoleInputPump();
         _commandController = new PitWallCommandController(raceSession);
+        help ??= TryLoadDefaultHelp();
+        _help = help is null ? null : new HelpOverlay(help, theme);
     }
+
+    public bool IsHelpOpen => _help?.IsOpen == true;
+
+    public HelpTopic? HelpTopic => _help?.Topic;
 
     public void RenderOnce(int speedMultiplier = 1)
     {
@@ -49,7 +62,13 @@ public sealed class PitWallScreenHost
 
     public CommandProcessingResult SubmitCommand(string input)
     {
-        return _commandController.Process(input);
+        CommandProcessingResult result = _commandController.Process(input);
+        if (result.ParseResult.Command is ShowHelpCommand help)
+        {
+            OpenHelp(help.Topic);
+        }
+
+        return result;
     }
 
     public PitWallScreenFocus Focus => _focus;
@@ -209,16 +228,35 @@ public sealed class PitWallScreenHost
             SelectedCar = selectedCar
         };
         _lastView = view;
-        return _renderer.Build(
-            view,
-            _console.Profile.Width,
-            _console.Profile.Height,
-            speedMultiplier,
-            _focus);
+        if (_help?.IsOpen == true)
+        {
+            return new AmberTint(
+                _help.Build(_console.Profile.Width, _console.Profile.Height, "RACE PAUSED"),
+                _tint);
+        }
+
+        return new AmberTint(
+            _renderer.Build(
+                view,
+                _console.Profile.Width,
+                _console.Profile.Height,
+                speedMultiplier,
+                _focus),
+            _tint);
     }
 
     private void HandleInput(ConsoleKeyInfo key)
     {
+        if (_help?.IsOpen == true)
+        {
+            if (!_help.HandleKey(key))
+            {
+                CloseHelp();
+            }
+
+            return;
+        }
+
         switch (key.Key)
         {
             case ConsoleKey.Enter:
@@ -254,6 +292,12 @@ public sealed class PitWallScreenHost
             (lineIsEmpty || !HotkeyMap.IsLineStartOnly(key)))
         {
             _commandController.TogglePause();
+            return;
+        }
+
+        if (action == RaceHotkeyAction.ShowHelp && lineIsEmpty)
+        {
+            OpenHelp(null);
             return;
         }
 
@@ -306,7 +350,7 @@ public sealed class PitWallScreenHost
     private void SubmitBuffer()
     {
         string input = _commandBuffer.ToString();
-        _commandController.Process(input);
+        SubmitCommand(input);
         _commandBuffer.Clear();
         if (!string.IsNullOrWhiteSpace(input) &&
             (_commandHistory.Count == 0 || _commandHistory[^1] != input))
@@ -333,6 +377,44 @@ public sealed class PitWallScreenHost
         if (_historyIndex < _commandHistory.Count)
         {
             _commandBuffer.Append(_commandHistory[_historyIndex]);
+        }
+    }
+
+    private void OpenHelp(string? topic)
+    {
+        if (_help is null)
+        {
+            _commandController.SetFeedback("HELP UNAVAILABLE: content/help.json was not found.");
+            return;
+        }
+
+        if (!_help.IsOpen)
+        {
+            _pausedBeforeHelp = _commandController.IsPaused;
+        }
+
+        _commandController.SetPaused(true);
+        _help.Open(topic);
+    }
+
+    private void CloseHelp()
+    {
+        _help?.Close();
+        _commandController.SetPaused(_pausedBeforeHelp);
+    }
+
+    private static HelpContent? TryLoadDefaultHelp()
+    {
+        try
+        {
+            return File.Exists(HelpContent.DefaultPath)
+                ? HelpContent.Load(HelpContent.DefaultPath)
+                : null;
+        }
+        catch (Exception exception) when (
+            exception is IOException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            return null;
         }
     }
 

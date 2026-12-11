@@ -29,6 +29,9 @@ public sealed record SkipToEndCommand : PitWallCommand;
 
 public sealed record SetPausedCommand(bool Paused) : PitWallCommand;
 
+/// <summary>Opens the help overlay. Handled by the screen, never the race.</summary>
+public sealed record ShowHelpCommand(string? Topic) : PitWallCommand;
+
 public enum PitWallTyre
 {
     Soft,

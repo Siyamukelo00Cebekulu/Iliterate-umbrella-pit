@@ -7,6 +7,7 @@ public enum RaceHotkeyAction
     IncreasePace,
     DecreasePace,
     TogglePause,
+    ShowHelp,
     SwitchFocus,
     FocusPitWall,
     FocusTiming,
@@ -19,7 +20,7 @@ public enum RaceHotkeyAction
 /// <summary>
 /// Maps keys to pit-wall actions. Typed commands are the primary input, so
 /// letters are never hotkeys. Function keys and Tab always act; the
-/// line-start keys (1, 2, +, -, Space) only act when the command line is empty
+/// line-start keys (1, 2, +, -, Space, ?) only act when the command line is empty
 /// and are typed as ordinary characters otherwise.
 /// </summary>
 public static class HotkeyMap
@@ -46,7 +47,8 @@ public static class HotkeyMap
                 RaceHotkeyAction.SelectCarTwo or
                 RaceHotkeyAction.IncreasePace or
                 RaceHotkeyAction.DecreasePace or
-                RaceHotkeyAction.TogglePause;
+                RaceHotkeyAction.TogglePause or
+                RaceHotkeyAction.ShowHelp;
     }
 
     private static RaceHotkeyAction MapCharacter(char key)
@@ -58,6 +60,7 @@ public static class HotkeyMap
             '+' or '=' => RaceHotkeyAction.IncreasePace,
             '-' => RaceHotkeyAction.DecreasePace,
             ' ' => RaceHotkeyAction.TogglePause,
+            '?' => RaceHotkeyAction.ShowHelp,
             _ => RaceHotkeyAction.Unknown
         };
     }

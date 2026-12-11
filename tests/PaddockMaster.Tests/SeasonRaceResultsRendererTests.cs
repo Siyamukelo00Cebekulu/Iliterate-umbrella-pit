@@ -19,7 +19,8 @@ public sealed class SeasonRaceResultsRendererTests
         SeasonRaceResultsRenderer.Render(console, "Silverstone", results);
 
         Assert.Contains("Race Results - Silverstone", console.Output);
-        Assert.Contains("Position", console.Output);
+        Assert.Contains("Pts", console.Output);
+        Assert.Contains("+25", console.Output);
         Assert.Contains("Driver", console.Output);
         Assert.Contains("Team", console.Output);
         Assert.Contains("Sam Racer", console.Output);

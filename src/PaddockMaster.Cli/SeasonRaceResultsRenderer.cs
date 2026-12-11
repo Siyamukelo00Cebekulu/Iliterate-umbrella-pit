@@ -1,5 +1,7 @@
+using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Core;
 using Spectre.Console;
+using Spectre.Console.Rendering;
 
 namespace PaddockMaster.Cli;
 
@@ -11,26 +13,44 @@ public static class SeasonRaceResultsRenderer
         IReadOnlyList<RaceResult> results)
     {
         console.Write(new Rule(
-                $"[bold cyan]Race Results - {Markup.Escape(eventName)}[/]")
+                $"[bold]Race Results - {Markup.Escape(eventName)}[/]")
             .RuleStyle("grey"));
+        console.Write(Build(results, null, new Theme()));
+    }
 
+    /// <summary>The classification, your team's rows highlighted, with points.</summary>
+    public static IRenderable Build(
+        IReadOnlyList<RaceResult> results,
+        string? playerTeamName,
+        Theme theme)
+    {
         var table = new Table()
-            .AddColumn("Position")
-            .AddColumn("Driver")
-            .AddColumn("Team")
-            .AddColumn("Laps")
-            .AddColumn("Status");
+            .Border(theme.TableBorder)
+            .BorderColor(theme.BorderColor);
+        table.AddColumn(new TableColumn(theme.Header("P")).RightAligned());
+        table.AddColumn(theme.Header("Driver"));
+        table.AddColumn(theme.Header("Team"));
+        table.AddColumn(new TableColumn(theme.Header("Laps")).RightAligned());
+        table.AddColumn(theme.Header("Status"));
+        table.AddColumn(new TableColumn(theme.Header("Pts")).RightAligned());
 
         foreach (RaceResult result in results.OrderBy(result => result.Position))
         {
+            bool own = playerTeamName is not null && result.TeamName == playerTeamName;
+            string Cell(string text) => own ? theme.Header(text) : Markup.Escape(text);
+            int points = SeasonEngine.GetPoints(result.Position);
+            string status = result.Status == "Retired"
+                ? theme.Bad("DNF")
+                : Cell(result.Status);
             table.AddRow(
-                result.Position.ToString(),
-                Markup.Escape(result.DriverName ?? "Unknown driver"),
-                Markup.Escape(result.TeamName),
-                result.LapsCompleted.ToString(),
-                Markup.Escape(result.Status));
+                Cell((own ? "> " : string.Empty) + result.Position),
+                Cell(result.DriverName ?? "Unknown driver"),
+                Cell(result.TeamName),
+                Cell(result.LapsCompleted.ToString()),
+                status,
+                points > 0 ? theme.Good($"+{points}") : theme.Muted("0"));
         }
 
-        console.Write(table);
+        return table;
     }
 }

@@ -1,3 +1,4 @@
+using PaddockMaster.Cli.Title;
 using PaddockMaster.Core;
 using Spectre.Console;
 
@@ -17,10 +18,30 @@ public sealed class Theme
 
     public BoxBorder Border => Ascii ? BoxBorder.Ascii : BoxBorder.Rounded;
 
+    /// <summary>The double-line frame drawn around whole screens.</summary>
+    public BoxBorder FrameBorder => Ascii ? BoxBorder.Ascii : BoxBorder.Double;
+
+    public TableBorder TableBorder => Ascii ? TableBorder.Ascii : TableBorder.Rounded;
+
+    /// <summary>Dim amber for panel and table borders; terminal default without colour.</summary>
+    public Color BorderColor => NoColor ? Color.Default : RetroPalette.AmberDim;
+
     public string Header(string text)
     {
-        return StyleText("bold cyan", text);
+        return StyleText("bold rgb(255,214,128)", text);
     }
+
+    /// <summary>A highlighted menu row: black on an amber bar.</summary>
+    public string Selected(string text)
+    {
+        return StyleText("black on rgb(255,176,0)", text);
+    }
+
+    public string Good(string text) => StyleText("green", text);
+
+    public string Warning(string text) => StyleText("yellow", text);
+
+    public string Bad(string text) => StyleText("red", text);
 
     public string Section(string text)
     {

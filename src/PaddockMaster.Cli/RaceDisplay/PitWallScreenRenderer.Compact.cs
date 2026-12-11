@@ -140,7 +140,8 @@ public sealed partial class PitWallScreenRenderer
 
         return new Panel(table)
             .Header(_theme.Section("TIMING"))
-            .Border(_theme.Border);
+            .Border(_theme.Border)
+            .BorderColor(_theme.BorderColor);
     }
 
     /// <summary>
@@ -324,7 +325,7 @@ public sealed partial class PitWallScreenRenderer
         string prompt = view.SelectedCar > 0 ? $"CAR {view.SelectedCar} >" : ">";
         string input = view.CommandInput ?? string.Empty;
         string status = string.IsNullOrWhiteSpace(view.CommandStatus)
-            ? "1/2 car  +/- pace  Space pause  pit now hard"
+            ? "? help  1/2 car  +/- pace  Space pause  pit now hard"
             : view.CommandStatus;
         if (!string.IsNullOrWhiteSpace(view.PendingPitCall))
         {
@@ -339,7 +340,8 @@ public sealed partial class PitWallScreenRenderer
         int room = Math.Max(0, innerWidth - prompt.Length - input.Length - 3);
         string body = $"{_theme.Header(prompt)} {Markup.Escape(input)}  " +
             Markup.Escape(Fit(status, room));
-        return new Panel(new Markup(body)).Border(_theme.Border);
+        return new Panel(new Markup(body)).Border(_theme.Border)
+            .BorderColor(_theme.BorderColor);
     }
 
     private static Panel Fill(Panel panel, int height)

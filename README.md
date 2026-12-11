@@ -73,8 +73,26 @@ Example:
 
 ### Management menu
 
-The management dashboard is controlled with the arrow keys and Enter. Use
-**View** to open:
+Management runs in one fixed amber frame the size of your terminal, redrawn
+in place so nothing scrolls away. The top bar shows the screen, your team and
+budget; under it are the calendar strip, a short team summary, and the action
+menu in two columns. Results of each action appear on the status line near the
+bottom, typed out like an old terminal.
+
+| Key | Action |
+|---|---|
+| Arrow keys | Move through the menu (Left/Right jump between columns) |
+| Enter | Choose |
+| `?` | Help |
+| Esc | Back, or jump to Exit on the home screen |
+
+Menu colours tell options apart: bright amber for screens to look at, green
+for moves that push the season on (start season, practice, race), plain amber
+for team decisions, and dim for save and exit. Choices and numbers (R&D split,
+salary, contract length) are picked inside the frame; Esc cancels.
+
+Use **View** to open a screen. Long screens scroll with Up/Down and
+PageUp/PageDown, and Left/Right move to the previous or next screen:
 
 - Team Overview
 - Season Calendar
@@ -92,9 +110,16 @@ The management dashboard is controlled with the arrow keys and Enter. Use
 **Season calendar** in the menu jumps straight to the calendar. It lists
 each round's circuit, country, laps, status (DONE / NEXT / UPCOMING), your
 drivers' finishes, the winner, and the points your team scored. Before the
-season starts it shows a preview of the rounds ahead. Every other dashboard
-screen shows a two-line calendar strip under the title: circuit codes on top,
-your best finish (or NEXT) beneath, and your season points on the left.
+season starts it shows a preview of the rounds ahead. The home screen shows a
+two-line calendar strip: circuit codes on top, your best finish (or NEXT)
+beneath, and your season points on the left.
+
+After a race the classification opens as a page with your drivers marked and
+the points each place scored; the career is saved automatically.
+
+The race screen and help use the same amber look. Colours that carry meaning
+stay: tyre compounds, flags, sector colours, and green/red for good and bad.
+`--no-color` turns all colour off.
 
 Management actions include advancing game phases, allocating R&D, upgrading
 facilities, starting or advancing development, signing and releasing drivers,
@@ -119,6 +144,7 @@ The race display accepts typed commands. Press Enter to submit a command.
 | `speed <1\|2\|4\|8>` | Change race simulation speed |
 | `pause` / `resume` | Freeze or restart the race clock (type in full) |
 | `skip` | Skip to the race finish |
+| `help [topic]` or `? [topic]` | Open the help overlay (pauses the race) |
 
 Examples:
 
@@ -158,6 +184,21 @@ ordinary characters:
 | `1` / `2` | Select car |
 | `+` (or `=`) / `-` | Step the selected car's pace up or down (conserve, standard, push) |
 | `Space` | Pause or resume the race |
+| `?` | Open the help overlay |
+
+### Help
+
+Help is available from the management menu (**Help**) and during a race
+(`?` on an empty command line, or `help <topic>`). It covers the race keys
+and commands, every pit-wall panel and timing column, strategy terms such as
+the pit window and undercut, the management screens, the calendar, scoring,
+and a glossary. In a race, help pauses the clock and closing it puts the
+pause back the way it was. Inside help: Up/Down to choose or scroll, Enter to
+open, Backspace for the topic list, Esc to close. `help gap` or `help tyre
+age` jumps straight to a glossary term.
+
+The text lives in `content/help.json`; each line is at most 74 characters so
+it fits an 80-column screen.
 
 ## Racing TUI
 
