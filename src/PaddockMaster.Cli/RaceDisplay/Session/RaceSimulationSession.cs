@@ -342,7 +342,7 @@ public sealed class RaceSimulationSession : IRaceSession
             projection.PitWindowEndLap is int end
                 ? start == end ? $"L{start}" : $"L{start}-L{end}"
                 : "No stop";
-        string timeDelta = $"{projection.TimeDeltaPittingNextLapSeconds:+0.0;-0.0;0.0}s";
+        string timeDelta = SignedSeconds(projection.TimeDeltaPittingNextLapSeconds);
         string? rejoin = projection.RejoinPosition is int position
             ? $"P{position}"
             : null;
@@ -363,12 +363,12 @@ public sealed class RaceSimulationSession : IRaceSession
                 .Select(rival => new RivalPitProjectionView(
                     rival.DriverName,
                     new EstimatedValueView(
-                        $"{rival.UndercutAdvantageSeconds:+0.0;-0.0;0.0}s",
+                        SignedSeconds(rival.UndercutAdvantageSeconds),
                         null,
                         null,
                         IsExact: true),
                     new EstimatedValueView(
-                        $"{rival.OvercutAdvantageSeconds:+0.0;-0.0;0.0}s",
+                        SignedSeconds(rival.OvercutAdvantageSeconds),
                         null,
                         null,
                         IsExact: true)))
@@ -963,6 +963,11 @@ public sealed class RaceSimulationSession : IRaceSession
             _playerDriverNames,
             name => string.Equals(name, driverName, StringComparison.Ordinal));
         return index < 0 ? 1 : index + 1;
+    }
+
+    private static string SignedSeconds(double seconds)
+    {
+        return seconds.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + "s";
     }
 
     private static int LapOfTick(int tick)

@@ -4,6 +4,7 @@ public enum PitWallLayoutMode
 {
     Wide,
     Standard,
+    Compact,
     TooSmall
 }
 
@@ -19,6 +20,11 @@ public static class PitWallLayoutSelector
         if (width >= 110 && height >= 32)
         {
             return PitWallLayoutMode.Standard;
+        }
+
+        if (width >= 80 && height >= 24)
+        {
+            return PitWallLayoutMode.Compact;
         }
 
         return PitWallLayoutMode.TooSmall;

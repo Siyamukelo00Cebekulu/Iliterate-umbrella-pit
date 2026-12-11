@@ -12,8 +12,12 @@ public sealed class PitWallSkeletonTests
     [Theory]
     [InlineData(140, 42, PitWallLayoutMode.Wide)]
     [InlineData(110, 32, PitWallLayoutMode.Standard)]
-    [InlineData(109, 42, PitWallLayoutMode.TooSmall)]
-    [InlineData(140, 31, PitWallLayoutMode.TooSmall)]
+    [InlineData(109, 42, PitWallLayoutMode.Compact)]
+    [InlineData(140, 31, PitWallLayoutMode.Compact)]
+    [InlineData(120, 30, PitWallLayoutMode.Compact)]
+    [InlineData(80, 24, PitWallLayoutMode.Compact)]
+    [InlineData(79, 24, PitWallLayoutMode.TooSmall)]
+    [InlineData(80, 23, PitWallLayoutMode.TooSmall)]
     public void LayoutSelectorUsesTheSpecifiedTerminalBreakpoints(
         int width,
         int height,
@@ -160,8 +164,8 @@ public sealed class PitWallSkeletonTests
     public void TooSmallTerminalShowsResizeMessageInsteadOfTheLayout()
     {
         var console = new TestConsole()
-            .Width(100)
-            .Height(31);
+            .Width(79)
+            .Height(24);
         var host = new PitWallScreenHost(
             console,
             new FakeRaceSession(CreateSampleView()),
@@ -171,7 +175,7 @@ public sealed class PitWallSkeletonTests
         host.RenderOnce();
 
         Assert.Contains("Terminal too small", console.Output);
-        Assert.Contains("110 columns by 32 rows", console.Output);
+        Assert.Contains("80 columns by 24 rows", console.Output);
         Assert.DoesNotContain("LAP 12/24", console.Output);
     }
 

@@ -184,6 +184,22 @@ rendering and `--ascii` or `--no-color` modes for constrained terminals.
 F1 Pit Wall  F2 Timing  F3 Telemetry  F4 Strategy  F5 Weather
 ```
 
+### Terminal sizes
+
+The pit wall picks a layout from the terminal size:
+
+| Size | Layout |
+|---|---|
+| 140x42 and larger | Wide: every panel, including battles |
+| 110x32 and larger | Standard: timing, car, strategy, weather, telemetry, commentary, radio |
+| 80x24 and larger | Compact: status bar, timing, selected car, strategy, radio, command line |
+| Smaller than 80x24 | A message asking you to resize |
+
+In the compact layout the timing table always shows the leader and your cars,
+then the cars nearest yours. The F2–F5 focus screens give the full timing,
+telemetry, strategy, and weather views at any size.
+
+
 The schematic above shows the layout concept. The live TUI adapts to terminal
 width and uses the active race's real timing and telemetry data.
 

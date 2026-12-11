@@ -6,7 +6,7 @@ using Spectre.Console.Rendering;
 
 namespace PaddockMaster.Cli.RaceDisplay;
 
-public sealed class PitWallScreenRenderer
+public sealed partial class PitWallScreenRenderer
 {
     private const string Placeholder = "Panel will populate as race data becomes available.";
     private readonly Theme _theme;
@@ -28,13 +28,20 @@ public sealed class PitWallScreenRenderer
         {
             return new Panel(new Markup(
                     _theme.Header("Terminal too small") + Environment.NewLine +
-                    _theme.Muted("Resize to at least 110 columns by 32 rows to view the pit wall.")))
+                    _theme.Muted("Resize to at least 80 columns by 24 rows to view the pit wall.")))
                 .Border(_theme.Border);
         }
 
         if (view.Phase == RaceSessionPhase.Finished)
         {
             return BuildClassificationScreen(view);
+        }
+
+        if (mode == PitWallLayoutMode.Compact)
+        {
+            return focus == PitWallScreenFocus.PitWall
+                ? BuildCompactLayout(view, width, height, speedMultiplier)
+                : BuildCompactFocusScreen(view, width, height, speedMultiplier, focus);
         }
 
         if (focus != PitWallScreenFocus.PitWall)
