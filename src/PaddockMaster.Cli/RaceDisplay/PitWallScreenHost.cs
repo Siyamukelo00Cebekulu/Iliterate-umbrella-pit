@@ -28,6 +28,7 @@ public sealed class PitWallScreenHost
     private readonly HelpOverlay? _help;
     private bool _pausedBeforeHelp;
     private readonly bool _tint;
+    private readonly Func<TimeSpan, CancellationToken, Task> _frameDelay;
 
     public PitWallScreenHost(
         IAnsiConsole console,
@@ -36,8 +37,10 @@ public sealed class PitWallScreenHost
         Theme theme,
         RacePacer? pacer = null,
         IRaceKeyInput? keyInput = null,
-        HelpContent? help = null)
+        HelpContent? help = null,
+        Func<TimeSpan, CancellationToken, Task>? frameDelay = null)
     {
+        _frameDelay = frameDelay ?? Task.Delay;
         _console = console;
         _raceSession = raceSession;
         _playerTeamId = playerTeamId;
@@ -108,6 +111,8 @@ public sealed class PitWallScreenHost
         IRenderable initialFrame = BuildCurrentFrame(_commandController.SpeedMultiplier);
         return _console.Live(initialFrame).StartAsync(async context =>
         {
+            // Show the grid at once instead of after the first key or race tick.
+            context.Refresh();
             using var runCancellation =
                 CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             Channel<ConsoleKeyInfo> input = Channel.CreateUnbounded<ConsoleKeyInfo>();
@@ -155,7 +160,7 @@ public sealed class PitWallScreenHost
                         break;
                     }
 
-                    await Task.Delay(
+                    await _frameDelay(
                         TimeSpan.FromMilliseconds(50),
                         runCancellation.Token).ConfigureAwait(false);
                 }

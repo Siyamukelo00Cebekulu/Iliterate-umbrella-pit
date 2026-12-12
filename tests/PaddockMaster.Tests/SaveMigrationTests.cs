@@ -1,0 +1,78 @@
+using System.Text.Json.Nodes;
+using PaddockMaster.Core;
+
+namespace PaddockMaster.Tests;
+
+public sealed class SaveMigrationTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(
+        Path.GetTempPath(),
+        "paddock-migration-" + Guid.NewGuid().ToString("N"));
+
+    [Fact]
+    public void NewGamesCarryTheCurrentVersion()
+    {
+        GameSession session = GameSession.Create(7, Pools());
+
+        Assert.Equal(SaveMigrations.CurrentVersion, session.State.SaveVersion);
+    }
+
+    [Fact]
+    public void SavesFromBeforeVersioningLoadAndAreUpgraded()
+    {
+        var store = new SaveSlotStore(_directory);
+        GameSession session = GameSession.Create(7, Pools());
+        Assert.True(session.Execute(new CreateTeamCommand("Northstar")).Succeeded);
+        store.Save("Northstar", session.State);
+        RewriteVersion(store.PathFor("Northstar"), version: null);
+
+        GameSession loaded = store.Load("Northstar", Pools());
+
+        Assert.Equal(SaveMigrations.CurrentVersion, loaded.State.SaveVersion);
+        Assert.Equal("Northstar", loaded.State.PlayerTeam!.Name);
+    }
+
+    [Fact]
+    public void SavesFromANewerVersionAreRefusedWithAClearReason()
+    {
+        var store = new SaveSlotStore(_directory);
+        GameSession session = GameSession.Create(7, Pools());
+        Assert.True(session.Execute(new CreateTeamCommand("Northstar")).Succeeded);
+        store.Save("Northstar", session.State);
+        RewriteVersion(store.PathFor("Northstar"), SaveMigrations.CurrentVersion + 1);
+
+        InvalidDataException error = Assert.Throws<InvalidDataException>(
+            () => store.Load("Northstar", Pools()));
+        Assert.Contains("newer version", error.Message);
+        SaveSlotInfo listed = Assert.Single(store.List());
+        Assert.False(listed.IsReadable);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_directory))
+        {
+            Directory.Delete(_directory, recursive: true);
+        }
+    }
+
+    private static void RewriteVersion(string path, int? version)
+    {
+        JsonObject json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        json.Remove("SaveVersion");
+        if (version is int value)
+        {
+            json["SaveVersion"] = value;
+        }
+
+        File.WriteAllText(path, json.ToJsonString());
+    }
+
+    private static NamePools Pools()
+    {
+        return new NamePools(
+            Enumerable.Range(1, 12).Select(index => $"Team {index}").ToArray(),
+            Enumerable.Range(1, 20).Select(index => $"Driver {index}").ToArray(),
+            Enumerable.Range(1, 4).Select(index => $"Staff {index}").ToArray());
+    }
+}

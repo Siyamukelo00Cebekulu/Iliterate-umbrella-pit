@@ -147,4 +147,5 @@ public sealed record GameState(
     Season? Season = null,
     IReadOnlyList<Driver>? AvailableDrivers = null,
     IReadOnlyList<Team>? AiTeams = null,
-    IReadOnlyList<AiCommandRecord>? AiCommandHistory = null);
+    IReadOnlyList<AiCommandRecord>? AiCommandHistory = null,
+    int SaveVersion = 0);

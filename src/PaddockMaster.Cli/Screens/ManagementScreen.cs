@@ -554,7 +554,12 @@ public sealed class ManagementScreen
     private void Run(Func<IRenderable> frame, Action<LiveDisplayContext> loop)
     {
         _console.Clear(true);
-        _console.Live(frame()).Start(loop);
+        _console.Live(frame()).Start(context =>
+        {
+            // Live draws nothing until the first refresh; draw now, not after a key.
+            context.Refresh();
+            loop(context);
+        });
     }
 
     /// <summary>Types the status line out letter by letter; any key finishes it.</summary>

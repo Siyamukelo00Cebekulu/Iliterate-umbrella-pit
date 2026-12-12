@@ -95,21 +95,25 @@ public static class SeasonEngine
         }
 
         var entries = new List<RaceEntry>();
-        RaceEntry firstPlayerEntry = PlayerRaceEntryBuilder.Build(playerTeam) with
-        {
-            DriverName = playerTeam.Drivers.Count > 0
-                ? playerTeam.Drivers[0].Name
-                : $"{playerTeam.Name} Reserve Driver"
-        };
+        // Each car carries its own driver's pace; the team build uses the best driver.
+        RaceEntry teamEntry = PlayerRaceEntryBuilder.Build(playerTeam);
+        RaceEntry firstPlayerEntry = playerTeam.Drivers.Count > 0
+            ? teamEntry with
+            {
+                DriverName = playerTeam.Drivers[0].Name,
+                DriverPace = playerTeam.Drivers[0].Pace
+            }
+            : teamEntry with { DriverName = $"{playerTeam.Name} Reserve Driver" };
         entries.Add(practice is null
             ? firstPlayerEntry
             : PracticeEngine.ApplyTo(firstPlayerEntry, practice));
 
         if (playerTeam.Drivers.Count > 1)
         {
-            RaceEntry secondPlayerEntry = PlayerRaceEntryBuilder.Build(playerTeam) with
+            RaceEntry secondPlayerEntry = teamEntry with
             {
-                DriverName = playerTeam.Drivers[1].Name
+                DriverName = playerTeam.Drivers[1].Name,
+                DriverPace = playerTeam.Drivers[1].Pace
             };
             entries.Add(practice is null
                 ? secondPlayerEntry

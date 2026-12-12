@@ -209,7 +209,8 @@ public sealed class GameSession
             new SeededRandom(seed).State,
             GamePhase.TeamCreation,
             null,
-            null);
+            null,
+            SaveVersion: SaveMigrations.CurrentVersion);
 
         return new GameSession(state, namePools);
     }

@@ -33,8 +33,9 @@ public static class GameStore
             throw new FileNotFoundException("Saved game was not found.", path);
         }
 
-        return JsonSerializer.Deserialize<GameState>(File.ReadAllText(path), Options)
+        GameState state = JsonSerializer.Deserialize<GameState>(File.ReadAllText(path), Options)
             ?? throw new InvalidDataException("Saved game is empty or invalid.");
+        return SaveMigrations.Upgrade(state);
     }
 
     public static GameSession Restore(string path, NamePools namePools)

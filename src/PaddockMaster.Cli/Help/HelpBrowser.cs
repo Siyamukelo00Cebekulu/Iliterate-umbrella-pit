@@ -23,6 +23,7 @@ public static class HelpBrowser
         console.Clear(true);
         console.Live(new AmberTint(overlay.Build(width, height), !theme.NoColor)).Start(context =>
         {
+            context.Refresh();
             while (overlay.HandleKey(keys.ReadKey()))
             {
                 context.UpdateTarget(new AmberTint(overlay.Build(width, height), !theme.NoColor));
