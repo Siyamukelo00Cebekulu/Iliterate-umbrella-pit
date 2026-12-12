@@ -38,6 +38,20 @@ begin a new career, **Load** to pick a saved career, or **Continue** (shown when
 you have a save) to resume the most recent one. Press any key to skip the
 lights-out intro.
 
+### Run from Linux or macOS
+
+From the repository root:
+
+```bash
+./run.sh
+```
+
+Pass CLI startup options after the script name, for example:
+
+```bash
+./run.sh --ascii
+```
+
 ### Saved games
 
 Each career is saved in its own slot, named after the team, in
