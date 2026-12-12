@@ -145,4 +145,5 @@ public sealed record GameState(
     IReadOnlyList<Driver>? AvailableDrivers = null,
     IReadOnlyList<Team>? AiTeams = null,
     IReadOnlyList<AiCommandRecord>? AiCommandHistory = null,
-    int SaveVersion = 0);
+    int SaveVersion = 0,
+    IReadOnlyList<NewsItem>? News = null);

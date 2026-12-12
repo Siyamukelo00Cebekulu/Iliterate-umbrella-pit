@@ -46,6 +46,12 @@ public sealed class GameSession
         return CarDevelopmentView.BuildTree(State.PlayerTeam, car, part);
     }
 
+    private void AddNews(NewsKind kind, string text)
+    {
+        int round = State.Season is null ? 0 : State.Season.CurrentEventIndex + 1;
+        State = State with { News = NewsLog.Add(State.News, new NewsItem(round, kind, text)) };
+    }
+
     /// <summary>The circuit of the next race still to run, or null outside a season.</summary>
     private Circuit? NextCircuit()
     {
@@ -219,7 +225,8 @@ public sealed class GameSession
             seasonSnapshot,
             driverMarket,
             GetMaximumContractRaces(),
-            SeasonCalendar.Build(State.Season, State.PlayerTeam?.Name));
+            SeasonCalendar.Build(State.Season, State.PlayerTeam?.Name),
+            State.News);
     }
 
     private GameSession(
@@ -947,6 +954,7 @@ public sealed class GameSession
             Season = updatedSeason
         };
 
+        AddNews(NewsKind.Team, $"{driver.Name} signs for {command.ContractRaces} races");
         var signedEvent = new DriverSignedEvent(
             DateTimeOffset.UtcNow,
             updatedTeam.Id,
@@ -1036,6 +1044,7 @@ public sealed class GameSession
             releaseFee,
             "Driver release",
             $"{driver.Name} contract release");
+        AddNews(NewsKind.Team, $"{driver.Name} released from the team");
         var releasedEvent = new DriverReleasedEvent(
             DateTimeOffset.UtcNow,
             updatedTeam.Id,
@@ -1112,6 +1121,7 @@ public sealed class GameSession
             cost,
             "Facility upgrade",
             $"{facility.Name} upgrade to level {facility.Level + 1}");
+        AddNews(NewsKind.Facility, $"{facility.Name} upgraded to level {facility.Level + 1}");
         var upgradedEvent = new FacilityUpgradedEvent(
             DateTimeOffset.UtcNow,
             updatedTeam.Id,
@@ -1298,6 +1308,7 @@ public sealed class GameSession
         };
         State = State with { PlayerTeam = updated };
 
+        AddNews(NewsKind.Upgrade, $"{CarDevelopment.PartName(spec.Part)} {spec.Label} in development, ready in {races} races");
         GameEvent[] events =
         {
             new FinancialTransactionEvent(
@@ -1343,6 +1354,7 @@ public sealed class GameSession
         };
         State = State with { PlayerTeam = updated };
 
+        AddNews(NewsKind.Parts, $"New {CarDevelopment.PartName(command.Part).ToLowerInvariant()} fitted ({part.Spec})");
         GameEvent[] events =
         {
             new FinancialTransactionEvent(
@@ -1763,12 +1775,44 @@ public sealed class GameSession
 
         // Every car on the grid wore its parts; projects move on a race.
         CircuitProfile circuit = SeasonCalendar.Find(seasonEvent.Name).Character;
+        AddNews(NewsKind.Result, NewsLog.RaceSummary(seasonEvent.Name, results, State.PlayerTeam.Name));
+        IReadOnlyList<FittedPart> partsBefore = CarDevelopment.PartsOf(State.PlayerTeam);
         (Team partsTeam, IReadOnlyList<GameEvent> partEvents) = ApplyPartRace(State.PlayerTeam, circuit);
         payrollEvents.AddRange(partEvents);
-        Team[]? partsAiTeams = State.AiTeams?
-            .Select(aiTeam => ApplyPartRace(aiTeam, circuit).Team)
-            .ToArray();
-        State = State with { PlayerTeam = partsTeam, AiTeams = partsAiTeams ?? State.AiTeams };
+        foreach (PartProjectFinishedEvent finished in partEvents.OfType<PartProjectFinishedEvent>())
+        {
+            PartSpec spec = CarDevelopment.Spec(finished.Part, finished.Spec);
+            PartSpec old = CarDevelopment.Spec(
+                finished.Part,
+                partsBefore.First(part => part.Part == finished.Part).Spec);
+            AddNews(NewsKind.Upgrade, finished.Succeeded
+                ? $"New {CarDevelopment.PartName(finished.Part).ToLowerInvariant()} {spec.Label} fitted: {CarDevelopmentView.Changes(old, spec)}"
+                : $"{CarDevelopment.PartName(finished.Part)} {spec.Label} failed testing; half the cost refunded");
+        }
+
+        foreach (FittedPart worn in CarDevelopment.PartsOf(partsTeam)
+                     .Where(part => part.Condition < CarDevelopment.WornThreshold &&
+                         partsBefore.First(before => before.Part == part.Part).Condition >= CarDevelopment.WornThreshold))
+        {
+            AddNews(NewsKind.Parts, $"{CarDevelopment.PartName(worn.Part)} down to {worn.Condition}%: replace it before it breaks");
+        }
+
+        var partsAiTeams = new List<Team>();
+        foreach (Team aiTeam in State.AiTeams ?? Array.Empty<Team>())
+        {
+            (Team updatedAi, IReadOnlyList<GameEvent> aiEvents) = ApplyPartRace(aiTeam, circuit);
+            partsAiTeams.Add(updatedAi);
+            foreach (PartProjectFinishedEvent finished in aiEvents.OfType<PartProjectFinishedEvent>().Where(item => item.Succeeded))
+            {
+                AddNews(NewsKind.Rival, $"{aiTeam.Name} bring a new {CarDevelopment.PartName(finished.Part).ToLowerInvariant()} ({CarDevelopment.Spec(finished.Part, finished.Spec).Name})");
+            }
+        }
+
+        State = State with
+        {
+            PlayerTeam = partsTeam,
+            AiTeams = State.AiTeams is null ? null : partsAiTeams
+        };
 
         var updatedEvent = seasonEvent with
         {

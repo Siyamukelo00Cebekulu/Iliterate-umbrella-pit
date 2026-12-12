@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Cli.Title;
 using PaddockMaster.Core;
@@ -40,6 +41,11 @@ public sealed record MenuItem(string Label, MenuKind Kind = MenuKind.Action);
 public sealed class ManagementScreen
 {
     private const int TypewriterDelayMs = 12;
+
+    /// <summary>The news ticker moves one column this often.</summary>
+    private const int TickerStepMs = 150;
+    private readonly Func<TimeSpan> _clock;
+    private bool _tickerOn;
     private readonly IAnsiConsole _console;
     private readonly IKeyReader _keys;
     private readonly Theme _theme;
@@ -58,8 +64,11 @@ public sealed class ManagementScreen
         Theme theme,
         Func<GameSnapshot> snapshot,
         bool animate = true,
-        Action<TimeSpan>? sleep = null)
+        Action<TimeSpan>? sleep = null,
+        Func<TimeSpan>? clock = null)
     {
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        _clock = clock ?? (() => stopwatch.Elapsed);
         _console = console;
         _keys = keys;
         _theme = theme;
@@ -105,6 +114,7 @@ public sealed class ManagementScreen
         int selected = Math.Max(0, items.ToList().FindIndex(item => item.Label == _lastHomeChoice));
         int rows = (items.Count + 1) / 2;
         string? chosen = null;
+        _tickerOn = true;
         Run(() => HomeFrame(items, selected, _status), context =>
         {
             TypeStatus(context, typed => HomeFrame(items, selected, typed));
@@ -144,6 +154,7 @@ public sealed class ManagementScreen
             }
         });
 
+        _tickerOn = false;
         _lastHomeChoice = chosen;
         ClearStatus();
         return chosen!;
@@ -412,7 +423,7 @@ public sealed class ManagementScreen
         parts.Add(_dashboard.BuildSummary(snapshot));
         parts.Add(Divider());
         parts.Add(new Markup(string.Join(Environment.NewLine, MenuLines(items, selected))));
-        return Frame("MANAGEMENT", parts, status, "ARROWS move  ENTER select  ? help");
+        return Frame("MANAGEMENT", parts, status, "ARROWS move  ENTER select  ? help", Ticker(snapshot));
     }
 
     private IRenderable ChooseFrame(string title, IReadOnlyList<string> options, int selected, string? detail)
@@ -499,15 +510,20 @@ public sealed class ManagementScreen
             hints);
     }
 
-    private IRenderable Frame(string screen, List<IRenderable> parts, string? status, string hints)
+    private IRenderable Frame(string screen, List<IRenderable> parts, string? status, string hints, string? ticker = null)
     {
         var rows = new List<IRenderable>
         {
             TopBar(screen),
-            new Viewport(new Rows(parts), 0, BodyHeight),
+            new Viewport(new Rows(parts), 0, BodyHeight - (ticker is null ? 0 : 1)),
             new Markup(StatusMarkup(status)),
             new Markup(_theme.Muted(Fit(hints, InnerWidth)))
         };
+        if (ticker is not null)
+        {
+            rows.Add(new Markup(ticker));
+        }
+
         var panel = new Panel(new Rows(rows))
         {
             Border = _theme.FrameBorder,
@@ -538,6 +554,82 @@ public sealed class ManagementScreen
         return new Markup(
             _theme.Header(Fit(left, InnerWidth)) + new string(' ', gap) + _theme.Section(right));
     }
+
+    /// <summary>
+    /// The news ticker: the latest team news, newest first, scrolling right
+    /// to left when it is wider than the screen. Null when there is no news.
+    /// </summary>
+    private string? Ticker(GameSnapshot snapshot)
+    {
+        NewsItem[] items = (snapshot.News ?? Array.Empty<NewsItem>()).Reverse().Take(8).ToArray();
+        if (items.Length == 0)
+        {
+            return null;
+        }
+
+        string label = _theme.Ascii ? "NEWS > " : "NEWS ▸ ";
+        string separator = _theme.Ascii ? "   *   " : "   ◆   ";
+        var text = new System.Text.StringBuilder();
+        var styles = new List<Func<string, string>>();
+        void Add(string value, Func<string, string> style)
+        {
+            text.Append(value);
+            styles.AddRange(Enumerable.Repeat(style, value.Length));
+        }
+
+        foreach (NewsItem item in items)
+        {
+            string tag = item.Kind switch
+            {
+                NewsKind.Result => "RESULT",
+                NewsKind.Upgrade => "UPGRADE",
+                NewsKind.Facility => "FACILITY",
+                NewsKind.Parts => "PARTS",
+                NewsKind.Team => "TEAM",
+                _ => "RIVALS"
+            };
+            Add((item.Round > 0 ? $"R{item.Round} " : string.Empty) + tag + " ", _theme.Header);
+            Add(item.Text, item.Kind switch
+            {
+                NewsKind.Result => _theme.Good,
+                NewsKind.Parts when item.Text.Contains("down to", StringComparison.Ordinal) => _theme.Warning,
+                NewsKind.Rival => _theme.Muted,
+                _ => Markup.Escape
+            });
+            Add(separator, _theme.Muted);
+        }
+
+        int width = InnerWidth - label.Length;
+        string all = text.ToString();
+        int[] window;
+        if (all.Length - separator.Length <= width)
+        {
+            window = Enumerable.Range(0, all.Length - separator.Length).ToArray();
+        }
+        else
+        {
+            int start = TickerOffset % all.Length;
+            window = Enumerable.Range(0, width).Select(index => (start + index) % all.Length).ToArray();
+        }
+
+        var markup = new System.Text.StringBuilder(_theme.Header(label));
+        for (int index = 0; index < window.Length;)
+        {
+            Func<string, string> style = styles[window[index]];
+            var run = new System.Text.StringBuilder();
+            while (index < window.Length && styles[window[index]] == style)
+            {
+                run.Append(all[window[index]]);
+                index++;
+            }
+
+            markup.Append(style(run.ToString()));
+        }
+
+        return markup.ToString();
+    }
+
+    private int TickerOffset => _animate ? (int)(_clock().TotalMilliseconds / TickerStepMs) : 0;
 
     private void AddStrip(List<IRenderable> parts, GameSnapshot snapshot)
     {
@@ -651,9 +743,16 @@ public sealed class ManagementScreen
     private ConsoleKeyInfo WaitKey(LiveDisplayContext context, Func<IRenderable> frame)
     {
         (int, int) size = (_console.Profile.Width, _console.Profile.Height);
+        int tick = TickerOffset;
         while (!_keys.KeyAvailable)
         {
             _sleep(TimeSpan.FromMilliseconds(40));
+            if (_tickerOn && TickerOffset != tick)
+            {
+                tick = TickerOffset;
+                context.UpdateTarget(frame());
+            }
+
             (int, int) now = (_console.Profile.Width, _console.Profile.Height);
             if (now != size)
             {
