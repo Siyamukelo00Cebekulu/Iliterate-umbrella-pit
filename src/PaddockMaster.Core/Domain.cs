@@ -106,7 +106,9 @@ public sealed record Team(
     IReadOnlyList<MeasurableObjective>? Objectives = null,
     DevelopmentProject? DevelopmentProject = null,
     IReadOnlyList<ComponentUpgrade>? ComponentUpgrades = null,
-    IReadOnlyList<DriverContract>? DriverContracts = null);
+    IReadOnlyList<DriverContract>? DriverContracts = null,
+    IReadOnlyList<FittedPart>? Parts = null,
+    IReadOnlyList<PartProject>? PartProjects = null);
 
 public sealed record LeagueTeam(
     Guid Id,

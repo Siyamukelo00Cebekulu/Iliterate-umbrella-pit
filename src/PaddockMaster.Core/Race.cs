@@ -9,7 +9,8 @@ public sealed record RaceEntry(
     TyreCompound StartingTyre = TyreCompound.Medium,
     string? DriverName = null,
     int StrategyRating = 50,
-    CarAttributes? Attributes = null)
+    CarAttributes? Attributes = null,
+    int WornPartRisk = 0)
 {
     /// <summary>
     /// The twelve attributes the race uses. Entries built without them (demo

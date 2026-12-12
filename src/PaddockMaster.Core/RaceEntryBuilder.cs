@@ -22,6 +22,7 @@ public static class PlayerRaceEntryBuilder
             ratings.Reliability.Value,
             driverPace,
             StrategyRating: strategyRating,
-            Attributes: ratings.Attributes);
+            Attributes: ratings.Attributes,
+            WornPartRisk: CarDevelopment.FailureRisk(team));
     }
 }

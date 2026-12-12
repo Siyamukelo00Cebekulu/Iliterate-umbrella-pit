@@ -89,7 +89,8 @@ public sealed record TeamSnapshot(
     IReadOnlyList<SponsorSnapshot>? Sponsors = null,
     IReadOnlyList<ObjectiveSnapshot>? Objectives = null,
     DevelopmentProjectSnapshot? DevelopmentProject = null,
-    IReadOnlyList<DriverContractSnapshot>? DriverContracts = null);
+    IReadOnlyList<DriverContractSnapshot>? DriverContracts = null,
+    CarDevelopmentSnapshot? Development = null);
 
 public sealed record GameSnapshot(
     int Seed,

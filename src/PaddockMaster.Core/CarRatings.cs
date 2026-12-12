@@ -101,13 +101,36 @@ public sealed class CarRatingResolver
             chassisModifiers.Add(new RatingModifier("Power and aero work", chassisBonus));
         }
 
-        // Today's levers act on whole families: every attribute in a family
-        // moves by the same amount as the family's modifiers (base excluded).
-        CarAttributes attributes = team.Car.Attributes
+        // Facilities, staff and the old R&D levers act on whole families:
+        // every attribute in a family moves by the family's modifiers.
+        CarAttributes familyLevel = team.Car.Attributes
             .AddToFamily(CarFamily.Power, Bonus(powerModifiers))
             .AddToFamily(CarFamily.Aero, Bonus(aeroModifiers))
             .AddToFamily(CarFamily.Chassis, Bonus(chassisModifiers))
             .AddToFamily(CarFamily.Reliability, Bonus(reliabilityModifiers));
+
+        // Fitted part specs move single attributes; worn parts cost reliability.
+        Dictionary<CarAttribute, int> values = familyLevel.ToDictionary();
+        foreach ((CarAttribute attribute, int delta) in CarDevelopment.AttributeDeltas(team))
+        {
+            values[attribute] += delta;
+        }
+
+        CarAttributes attributes = CarAttributes.FromValues(values);
+        AddPartsModifier(powerModifiers, CarFamily.Power);
+        AddPartsModifier(aeroModifiers, CarFamily.Aero);
+        AddPartsModifier(chassisModifiers, CarFamily.Chassis);
+        AddPartsModifier(reliabilityModifiers, CarFamily.Reliability);
+
+        // Keeps each family's rating equal to the average of its attributes.
+        void AddPartsModifier(List<RatingModifier> modifiers, CarFamily family)
+        {
+            int change = attributes.FamilyAverage(family) - familyLevel.FamilyAverage(family);
+            if (change != 0)
+            {
+                modifiers.Add(new RatingModifier("Parts", change));
+            }
+        }
 
         return new ResolvedCarRatings(
             Resolve(powerModifiers),

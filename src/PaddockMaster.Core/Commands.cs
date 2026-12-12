@@ -47,6 +47,12 @@ public sealed record StartDevelopmentCommand(VehicleComponent Component) : GameC
 
 public sealed record AdvanceDevelopmentCommand : GameCommand;
 
+/// <summary>Starts building a new spec of a part in a free development slot.</summary>
+public sealed record StartPartProjectCommand(CarPart Part, string Spec) : GameCommand;
+
+/// <summary>Fits a new copy of the current spec, restoring the part to full condition.</summary>
+public sealed record ReplacePartCommand(CarPart Part) : GameCommand;
+
 public sealed record CommandResult(
     bool Succeeded,
     string? Error,

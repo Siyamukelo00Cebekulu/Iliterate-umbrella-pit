@@ -34,7 +34,8 @@ public sealed partial class RaceSimulation
             TyreWearFactor = circuit.TyreStress * (1.25 - Car.TyreManagement / 200d);
             FuelBurnFactor = circuit.FuelDemand * (1.2 - Car.FuelEfficiency / 250d);
             double heat = Math.Max(0.5, 1 + (circuit.Heat - 1) * 2 * (1.5 - Car.Cooling / 100d));
-            FailureChancePercent = (100 - Car.Reliability) * 0.08 * heat;
+            // Worn parts add their own risk on top of the car's reliability.
+            FailureChancePercent = (100 - Car.Reliability) * 0.08 * heat + entry.WornPartRisk;
             HarvestPerSector = BatteryNeutralDeploy * (0.5 + Car.EnergyRecovery / 100d);
         }
 

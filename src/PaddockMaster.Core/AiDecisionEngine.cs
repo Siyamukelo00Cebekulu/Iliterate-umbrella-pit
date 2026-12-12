@@ -3,8 +3,9 @@ namespace PaddockMaster.Core;
 public static class AiDecisionEngine
 {
     private const int MinimumReserve = 2_000_000;
-    private const int RdAllocationCost = 500_000;
-    private const int DevelopmentCost = 750_000;
+
+    /// <summary>Money kept back for new parts before any development is started.</summary>
+    private const int PartsReserve = 1_500_000;
 
     public static IReadOnlyList<GameCommand> Decide(
         Team team,
@@ -36,27 +37,30 @@ public static class AiDecisionEngine
         long uncommittedBalance = projectedBalance -
             projectedContracts.Sum(contract =>
                 (long)contract.SalaryPerRace * contract.RacesRemaining);
-        VehicleComponent weakestComponent = FindWeakestComponent(team);
-
-        if (team.RdAllocation is null &&
-            uncommittedBalance >= MinimumReserve + RdAllocationCost)
+        // Worn parts first: a failure costs more than a new part.
+        foreach (FittedPart part in CarDevelopment.PartsOf(team)
+                     .Where(part => part.Condition < CarDevelopment.WornThreshold)
+                     .OrderBy(part => part.Condition)
+                     .ThenBy(part => part.Part))
         {
-            commands.Add(weakestComponent switch
+            int cost = CarDevelopment.ReplaceCost(part.Part);
+            if (uncommittedBalance >= MinimumReserve / 2 + cost)
             {
-                VehicleComponent.Engine => new AllocateRdCommand(100, 0, 0),
-                VehicleComponent.Aerodynamics => new AllocateRdCommand(0, 100, 0),
-                _ => new AllocateRdCommand(0, 0, 100)
-            });
-            uncommittedBalance -= RdAllocationCost;
+                commands.Add(new ReplacePartCommand(part.Part));
+                uncommittedBalance -= cost;
+            }
         }
 
-        if (team.DevelopmentProject is not null)
+        // Then development: one new project a turn, the best lap time per rand.
+        CarAttributes car = new CarRatingResolver().Resolve(team).Attributes;
+        PartSpec? project = CarDevelopment.BestAiProject(
+            team,
+            car,
+            uncommittedBalance - MinimumReserve - PartsReserve);
+        // A part that arrives after the last race is wasted money.
+        if (project is not null && project.BuildRaces < maximumContractRaces)
         {
-            commands.Add(new AdvanceDevelopmentCommand());
-        }
-        else if (uncommittedBalance >= MinimumReserve + DevelopmentCost)
-        {
-            commands.Add(new StartDevelopmentCommand(weakestComponent));
+            commands.Add(new StartPartProjectCommand(project.Part, project.Id));
         }
 
         return commands;
@@ -161,20 +165,5 @@ public static class AiDecisionEngine
             salary,
             affordableRaces));
         return true;
-    }
-
-    private static VehicleComponent FindWeakestComponent(Team team)
-    {
-        ResolvedCarRatings ratings = new CarRatingResolver().Resolve(team);
-        return new[]
-            {
-                (Component: VehicleComponent.Engine, Rating: ratings.Power.Value),
-                (Component: VehicleComponent.Aerodynamics, Rating: ratings.Aero.Value),
-                (Component: VehicleComponent.Reliability, Rating: ratings.Reliability.Value)
-            }
-            .OrderBy(item => item.Rating)
-            .ThenBy(item => item.Component)
-            .First()
-            .Component;
     }
 }

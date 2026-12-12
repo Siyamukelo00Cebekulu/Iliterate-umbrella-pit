@@ -194,6 +194,71 @@ public sealed class ManagementScreen
         return result;
     }
 
+    /// <summary>
+    /// A custom screen with a selectable row. Up/Down move the selection;
+    /// Enter, and any key <paramref name="handles"/> accepts, return it with
+    /// the selection. Esc returns null. <paramref name="body"/> draws the
+    /// body lines for a selection and the inner width.
+    /// </summary>
+    public (ConsoleKeyInfo Key, int Selected)? Browse(
+        string title,
+        int count,
+        int selected,
+        Func<int, int, IReadOnlyList<string>> body,
+        string hints,
+        Func<ConsoleKeyInfo, bool>? handles = null,
+        Func<int, string?>? advice = null)
+    {
+        selected = Math.Clamp(selected, 0, Math.Max(0, count - 1));
+        (ConsoleKeyInfo, int)? result = null;
+        bool done = false;
+        IRenderable Frame(string? status) => this.Frame(
+            title.ToUpperInvariant(),
+            new List<IRenderable> { new Markup(string.Join(Environment.NewLine, body(selected, InnerWidth))) },
+            status ?? advice?.Invoke(selected),
+            hints);
+        Run(() => Frame(_status), context =>
+        {
+            TypeStatus(context, Frame);
+            while (!done)
+            {
+                ConsoleKeyInfo key = WaitKey(context, () => Frame(_status));
+                switch (key.Key)
+                {
+                    case ConsoleKey.UpArrow when count > 0:
+                        selected = (selected + count - 1) % count;
+                        ClearStatus();
+                        break;
+                    case ConsoleKey.DownArrow when count > 0:
+                        selected = (selected + 1) % count;
+                        ClearStatus();
+                        break;
+                    case ConsoleKey.Escape:
+                    case ConsoleKey.Backspace:
+                        done = true;
+                        break;
+                    case ConsoleKey.Enter:
+                        result = (key, selected);
+                        done = true;
+                        break;
+                    default:
+                        if (handles?.Invoke(key) == true)
+                        {
+                            result = (key, selected);
+                            done = true;
+                        }
+
+                        break;
+                }
+
+                context.UpdateTarget(Frame(_status));
+            }
+        });
+
+        ClearStatus();
+        return result;
+    }
+
     /// <summary>Whole-number entry inside the frame. Returns null on Esc.</summary>
     public int? AskNumber(
         string title,

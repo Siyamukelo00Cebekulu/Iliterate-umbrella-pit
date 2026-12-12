@@ -300,6 +300,7 @@
         "  Driver Market    Drivers you can sign",
         "  Staff            Engineering, strategy and development",
         "  Car Ratings      Power, aero and reliability",
+        "  Parts & dev.     Part condition and development projects",
         "  Facilities       Facility levels and upgrade costs",
         "  Finances         Income, costs and balance",
         "  Sponsors         Payments and what they need from you",
@@ -309,7 +310,36 @@
         "The phases: team creation, management, race weekend, between",
         "races. Start season begins round 1. Run practice before a race",
         "for a small rating bonus. Save team saves to your slot; the game",
-        "also saves after every race."
+        "also saves after every race.",
+        "",
+        "Car & parts shows part wear and the upgrade trees. help parts"
+      ]
+    },
+    {
+      "id": "parts",
+      "title": "Car parts and development",
+      "aliases": ["development", "upgrades", "dev"],
+      "body": [
+        "The car has nine parts. Each wears every race; how fast depends",
+        "on the track (brakes at stop-start tracks, the power unit on",
+        "long straights and in the heat). Below 30% a part costs",
+        "reliability and can break: about one race in four at 10%, and",
+        "about every other race at 0%. Press R on a part for a new one.",
+        "",
+        "Each part has an upgrade tree. From v1 there are three ways:",
+        "  v2a / v2b   Two designs with a trade-off, e.g. downforce",
+        "              against drag. Each leads on to a stronger v3.",
+        "  v2c         DURABLE: more reliable and lasts longer.",
+        "Once a new spec is fitted the other branches close.",
+        "",
+        "A project is paid up front and takes a few races. When it is",
+        "done the new part is fitted at 100%. It can fail: you get half",
+        "the cost back and the old part stays. Two projects run at once,",
+        "three with a level 3 factory. The wind tunnel helps wings and",
+        "floor; the factory helps everything else.",
+        "",
+        "The tree shows each spec's lap time change at every circuit.",
+        "The circuit of the next race is underlined."
       ]
     },
     {

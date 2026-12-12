@@ -133,6 +133,29 @@ public sealed record DevelopmentStartedEvent(
     VehicleComponent Component,
     int Cost) : GameEvent(OccurredAt);
 
+public sealed record PartProjectStartedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    CarPart Part,
+    string Spec,
+    int Cost,
+    int Races) : GameEvent(OccurredAt);
+
+/// <summary>A project finished after a race. A failure refunds part of the cost.</summary>
+public sealed record PartProjectFinishedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    CarPart Part,
+    string Spec,
+    bool Succeeded,
+    int Refund) : GameEvent(OccurredAt);
+
+public sealed record PartReplacedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    CarPart Part,
+    int Cost) : GameEvent(OccurredAt);
+
 public sealed record DevelopmentProgressedEvent(
     DateTimeOffset OccurredAt,
     Guid TeamId,

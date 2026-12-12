@@ -264,36 +264,9 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 screen.SetStatus("Demo race finished. It does not count for the season.");
                 break;
             }
-            case "Allocate R&D":
-            {
-                int? power = screen.AskNumber(
-                    "Allocate R&D",
-                    "Power share, in percent:",
-                    0,
-                    100,
-                    detail: "Split R&D between power, aero and reliability. Reliability gets what is left.");
-                if (power is null)
-                {
-                    break;
-                }
-
-                int? aero = screen.AskNumber(
-                    "Allocate R&D",
-                    $"Aero share, in percent (power has {power}%):",
-                    0,
-                    100 - power.Value);
-                if (aero is null)
-                {
-                    break;
-                }
-
-                int reliability = 100 - power.Value - aero.Value;
-                Report(
-                    session.Execute(new AllocateRdCommand(power.Value, aero.Value, reliability)),
-                    $"R&D: {power}% power, {aero}% aero, {reliability}% reliability.",
-                    "Unable to allocate R&D.");
+            case "Car & parts":
+                CarAndParts();
                 break;
-            }
             case "Upgrade facility":
             {
                 FacilitySnapshot[] facilities = session.GetSnapshot().Team!.Facilities.ToArray();
@@ -311,28 +284,6 @@ async Task RunCareerAsync(GameSession session, string slotName)
 
                 break;
             }
-            case "Start development":
-            {
-                VehicleComponent[] components = Enum.GetValues<VehicleComponent>();
-                int? picked = screen.Choose(
-                    "Start development",
-                    components.Select(component => component.ToString()).ToArray());
-                if (picked is int index)
-                {
-                    Report(
-                        session.Execute(new StartDevelopmentCommand(components[index])),
-                        $"{components[index]} development started.",
-                        "Unable to start development.");
-                }
-
-                break;
-            }
-            case "Advance development":
-                Report(
-                    session.Execute(new AdvanceDevelopmentCommand()),
-                    "Development advanced.",
-                    "Unable to advance development.");
-                break;
             case "Sign driver":
                 SignDriver();
                 break;
@@ -367,6 +318,119 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 }
 
                 break;
+            }
+        }
+    }
+
+    void CarAndParts()
+    {
+        var renderer = new CarPartsRenderer(theme);
+        int selected = 0;
+        while (true)
+        {
+            IReadOnlyList<PartSnapshot> parts = session.GetSnapshot().Team!.Development!.Parts;
+            var picked = screen.Browse(
+                "Car & parts",
+                parts.Count,
+                selected,
+                (index, width) => renderer.CarParts(session.GetSnapshot().Team!, index, width),
+                "ARROWS move  ENTER upgrade tree  R replace part  ESC back",
+                key => char.ToUpperInvariant(key.KeyChar) == 'R',
+                index => CarPartsRenderer.PartAdvice(parts[index]));
+            if (picked is not var (key, index))
+            {
+                return;
+            }
+
+            selected = index;
+            PartSnapshot part = parts[index];
+            if (key.Key == ConsoleKey.Enter)
+            {
+                PartTree(part.Part, renderer);
+                continue;
+            }
+
+            string name = part.Name.ToLowerInvariant();
+            int? answer = screen.Choose(
+                $"Replace the {name}?",
+                new[] { $"Fit a new {name} ({part.Spec}) for {CarPartsRenderer.Money(part.ReplaceCost)}", "Keep it" },
+                detail: $"Condition {part.Condition}%, about {part.RacesLeft} races left. " +
+                    "Worn parts below 30% cost reliability; a new one starts at 100%.");
+            if (answer == 0)
+            {
+                Report(
+                    session.Execute(new ReplacePartCommand(part.Part)),
+                    $"New {name} fitted.",
+                    "Unable to replace the part.");
+            }
+        }
+    }
+
+    void PartTree(CarPart part, CarPartsRenderer renderer)
+    {
+        CarPart[] allParts = CarDevelopment.AllParts.ToArray();
+        int FirstReady(PartTreeSnapshot tree) => Math.Max(0, CarPartsRenderer.Ordered(tree)
+            .ToList()
+            .FindIndex(spec => spec.Status == SpecStatus.Available));
+
+        int selected = FirstReady(session.GetPartTree(part));
+        while (true)
+        {
+            PartTreeSnapshot tree = session.GetPartTree(part);
+            IReadOnlyList<SpecNodeSnapshot> ordered = CarPartsRenderer.Ordered(tree);
+            string? next = session.GetSnapshot().Team!.Development!.NextCircuitCode;
+            var picked = screen.Browse(
+                $"Development · {tree.Name}",
+                ordered.Count,
+                selected,
+                (index, width) => renderer.Tree(session.GetPartTree(part), index, next, width),
+                "ARROWS pick  ENTER start  LEFT/RIGHT other part  ESC back",
+                key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow,
+                index => ordered[index].BlockReason ??
+                    $"ENTER starts {ordered[index].Id} {ordered[index].Name} for {CarPartsRenderer.Money(ordered[index].Cost)}.");
+            if (picked is not var (key, index))
+            {
+                return;
+            }
+
+            if (key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow)
+            {
+                int step = key.Key == ConsoleKey.RightArrow ? 1 : -1;
+                part = allParts[(Array.IndexOf(allParts, part) + step + allParts.Length) % allParts.Length];
+                selected = FirstReady(session.GetPartTree(part));
+                continue;
+            }
+
+            selected = index;
+            SpecNodeSnapshot spec = ordered[index];
+            if (spec.BlockReason is not null)
+            {
+                screen.SetStatus(spec.BlockReason, StatusKind.Warning);
+                continue;
+            }
+
+            string[] closes = tree.Specs
+                .Where(other => other.Parent == spec.Parent && other.Id != spec.Id)
+                .Select(other => other.Id)
+                .ToArray();
+            string detail = $"{spec.Changes}. {spec.Summary}" +
+                (closes.Length == 0
+                    ? string.Empty
+                    : $" Once fitted, {string.Join(" and ", closes)} close for good.");
+            int? answer = screen.Choose(
+                $"Start {spec.Id} {spec.Name}?",
+                new[]
+                {
+                    $"Start for {CarPartsRenderer.Money(spec.Cost)}: {spec.BuildRaces} races, {spec.SuccessChance}% success",
+                    "Cancel"
+                },
+                detail: detail);
+            if (answer == 0)
+            {
+                Report(
+                    session.Execute(new StartPartProjectCommand(part, spec.Id)),
+                    $"{tree.Name} {spec.Id} {spec.Name} in development: ready in {spec.BuildRaces} races.",
+                    "Unable to start the project.");
             }
         }
     }
@@ -542,7 +606,7 @@ static List<MenuItem> BuildMenu(GameSession session)
                 items.Add(new(raceOpen ? "Continue race weekend" : "Continue between-races", MenuKind.Race));
             }
 
-            items.Add(new("Allocate R&D"));
+            items.Add(new("Car & parts"));
             items.Add(new("Upgrade facility"));
             GameSnapshot snapshot = session.GetSnapshot();
             if (state.PlayerTeam?.Drivers.Count < 2 &&
@@ -557,9 +621,6 @@ static List<MenuItem> BuildMenu(GameSession session)
                 items.Add(new("Release driver"));
             }
 
-            items.Add(new(state.PlayerTeam?.DevelopmentProject is null
-                ? "Start development"
-                : "Advance development"));
             items.Add(new("Apply recurring costs"));
             items.Add(new("Process sponsor payments"));
             break;
@@ -575,11 +636,14 @@ static List<MenuItem> BuildMenu(GameSession session)
                 items.Add(new("Complete current race", MenuKind.Race));
             }
 
+            items.Add(new("Car & parts"));
+
             items.Add(new("Run demo race", MenuKind.Race));
             items.Add(new("Return to Management", MenuKind.System));
             break;
         case GamePhase.BetweenRaces:
             items.Add(new("Advance to next season event", MenuKind.Race));
+            items.Add(new("Car & parts"));
             items.Add(new("Apply recurring costs"));
             items.Add(new("Process sponsor payments"));
             items.Add(new("Return to Management", MenuKind.System));

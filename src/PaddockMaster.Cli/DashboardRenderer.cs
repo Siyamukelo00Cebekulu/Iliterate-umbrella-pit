@@ -97,11 +97,22 @@ public sealed class DashboardRenderer
             lines.Add($"{_theme.Muted("car needs")} {Escape(keys)}");
         }
 
-        if (team.DevelopmentProject is not null)
+        if (team.Development is CarDevelopmentSnapshot development)
         {
-            lines.Add(
-                $"{_theme.Muted("development")} {Escape(team.DevelopmentProject.Component)} " +
-                $"{team.DevelopmentProject.Progress}%");
+            string projects = development.Projects.Count == 0
+                ? "no projects running"
+                : string.Join(", ", development.Projects.Select(project =>
+                    $"{project.PartName} {project.Spec} ({project.RacesRemaining} to go)"));
+            lines.Add($"{_theme.Muted("development")} {Escape(projects)}");
+            PartSnapshot[] worn = development.Parts.Where(part => part.Risk != "low").ToArray();
+            if (worn.Length > 0)
+            {
+                lines.Add(
+                    $"{_theme.Muted("parts")} " +
+                    string.Join(", ", worn.Select(part => part.Risk == "HIGH"
+                        ? _theme.Bad($"{part.Name} {part.Condition}%")
+                        : _theme.Warning($"{part.Name} {part.Condition}%"))));
+            }
         }
 
         return new Markup(string.Join(Environment.NewLine, lines));
@@ -209,7 +220,7 @@ public sealed class DashboardRenderer
             DashboardSection.Staff => "Staff",
             DashboardSection.Car => "Car Ratings",
             DashboardSection.Facilities => "Facilities",
-            DashboardSection.Development => "Component Development",
+            DashboardSection.Development => "Parts & development",
             DashboardSection.Finances => "Finances",
             DashboardSection.Sponsors => "Sponsors",
             DashboardSection.Objectives => "Objectives",
@@ -416,8 +427,48 @@ public sealed class DashboardRenderer
 
     private void RenderDevelopment(TeamSnapshot team)
     {
+        if (team.Development is CarDevelopmentSnapshot development)
+        {
+            var parts = CreateTable("Part", "Spec", "Condition", "Races left", "Risk", "New part");
+            foreach (PartSnapshot part in development.Parts)
+            {
+                parts.AddRow(
+                    Escape(part.Name),
+                    Escape(part.Spec),
+                    $"{part.Condition}%",
+                    part.RacesLeft.ToString(),
+                    part.Risk == "HIGH" ? "[red]HIGH[/]" : Escape(part.Risk),
+                    $"{part.ReplaceCost:C0}");
+            }
+
+            WriteTable(parts, "Parts");
+            if (development.Projects.Count == 0)
+            {
+                EmitLine($"[grey]No part projects running ({development.Slots} slots free).[/]");
+            }
+            else
+            {
+                var projects = CreateTable("Project", "Changes", "Races to go", "Success");
+                foreach (PartProjectSnapshot project in development.Projects)
+                {
+                    projects.AddRow(
+                        Escape($"{project.PartName} {project.Spec} {project.SpecName}"),
+                        Escape(project.Changes),
+                        project.RacesRemaining.ToString(),
+                        $"{project.SuccessChance}%");
+                }
+
+                WriteTable(projects, $"Projects {development.Projects.Count}/{development.Slots}");
+            }
+        }
+
         if (team.DevelopmentProject is null)
         {
+            if (team.Development is not null)
+            {
+                return;
+            }
+
             EmitLine("[grey]No component development project is active.[/]");
             return;
         }

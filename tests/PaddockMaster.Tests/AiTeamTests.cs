@@ -50,10 +50,10 @@ public sealed class AiTeamTests
         Assert.NotEmpty(firstHistory);
         Assert.Equal(firstHistory, second.State.AiCommandHistory);
         Assert.All(firstHistory, record => Assert.True(record.Succeeded, record.Error));
-        Assert.Contains(firstHistory, record => record.CommandType == nameof(AllocateRdCommand));
-        Assert.Contains(firstHistory, record => record.CommandType == nameof(StartDevelopmentCommand));
+        Assert.Contains(firstHistory, record => record.CommandType == nameof(StartPartProjectCommand));
+        Assert.DoesNotContain(firstHistory, record => record.CommandType == nameof(AllocateRdCommand));
         Assert.Contains(
-            first.Events.OfType<RdAllocatedEvent>(),
+            first.Events.OfType<PartProjectStartedEvent>(),
             gameEvent => first.State.AiTeams!.Any(team => team.Id == gameEvent.TeamId));
         Assert.Contains(
             first.Events.OfType<AiCommandExecutedEvent>(),
@@ -354,15 +354,13 @@ public sealed class AiTeamTests
         Assert.Contains(
             session.Events.OfType<SponsorPaidEvent>(),
             gameEvent => session.State.AiTeams!.Any(team => team.Id == gameEvent.TeamId));
+        // AI teams develop and fit new specs over a season.
         Assert.Contains(
             session.State.AiTeams!,
-            team => (team.ComponentUpgrades?.Count ?? 0) > 0);
+            team => CarDevelopment.PartsOf(team).Any(part => part.Spec != CarDevelopment.BaseSpec));
         Assert.Contains(
-            session.State.AiTeams!.SelectMany(team =>
-                new CarRatingResolver().Resolve(team).Power.Modifiers
-                    .Concat(new CarRatingResolver().Resolve(team).Aero.Modifiers)
-                    .Concat(new CarRatingResolver().Resolve(team).Reliability.Modifiers)),
-            modifier => modifier.Source.StartsWith("R&D:", StringComparison.Ordinal));
+            session.State.AiCommandHistory!,
+            record => record.CommandType == nameof(ReplacePartCommand));
         Assert.Equal(
             session.State.AiCommandHistory,
             replay.State.AiCommandHistory);

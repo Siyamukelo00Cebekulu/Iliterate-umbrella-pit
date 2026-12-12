@@ -34,6 +34,33 @@ public sealed class GameSession
         return new CarRatingResolver().Resolve(State.PlayerTeam);
     }
 
+    /// <summary>One part's upgrade tree, with lap time effects for the player's car.</summary>
+    public PartTreeSnapshot GetPartTree(CarPart part)
+    {
+        if (State.PlayerTeam is null)
+        {
+            throw new InvalidOperationException("Create a team before viewing parts.");
+        }
+
+        CarAttributes car = new CarRatingResolver().Resolve(State.PlayerTeam).Attributes;
+        return CarDevelopmentView.BuildTree(State.PlayerTeam, car, part);
+    }
+
+    /// <summary>The circuit of the next race still to run, or null outside a season.</summary>
+    private Circuit? NextCircuit()
+    {
+        Season? season = State.Season;
+        if (season is null)
+        {
+            return null;
+        }
+
+        int index = season.CurrentEventIndex +
+            (season.CurrentEventIndex < season.Calendar.Count &&
+             season.Calendar[season.CurrentEventIndex].RaceCompleted ? 1 : 0);
+        return index < season.Calendar.Count ? SeasonCalendar.Find(season.Calendar[index].Name) : null;
+    }
+
     public GameSnapshot GetSnapshot()
     {
         TeamSnapshot? team;
@@ -139,7 +166,8 @@ public sealed class GameSession
                             contract.RacesRemaining,
                             DriverContractRules.GetReleaseFee(contract));
                     })
-                    .ToArray());
+                    .ToArray(),
+                CarDevelopmentView.Build(State.PlayerTeam, NextCircuit()));
         }
 
         SeasonSnapshot? seasonSnapshot = State.Season is null
@@ -239,6 +267,8 @@ public sealed class GameSession
             SignDriverCommand signDriver => ExecuteSignDriver(signDriver),
             ReleaseDriverCommand releaseDriver => ExecuteReleaseDriver(releaseDriver),
             AdvanceDevelopmentCommand => ExecuteAdvanceDevelopment(),
+            StartPartProjectCommand startProject => ExecuteStartPartProject(startProject),
+            ReplacePartCommand replacePart => ExecuteReplacePart(replacePart),
             StartSeasonCommand startSeason => ExecuteStartSeason(startSeason),
             RunPracticeCommand practice => ExecuteRunPractice(practice),
             CompleteCurrentSeasonRaceCommand completeRace => ExecuteCompleteCurrentRace(completeRace),
@@ -1225,6 +1255,138 @@ public sealed class GameSession
         return new CommandResult(true, null, resultEvents);
     }
 
+    private CommandResult ExecuteStartPartProject(StartPartProjectCommand command)
+    {
+        if (State.PlayerTeam is null || State.Phase == GamePhase.TeamCreation)
+        {
+            return new CommandResult(false, "Create a team before developing parts.", Array.Empty<GameEvent>());
+        }
+
+        Team team = State.PlayerTeam;
+        PartSpec? spec = CarDevelopment.SpecsFor(command.Part)
+            .FirstOrDefault(item => item.Id == command.Spec && item.Parent is not null);
+        if (spec is null)
+        {
+            return new CommandResult(false, $"Unknown spec {command.Spec} for the {command.Part}.", Array.Empty<GameEvent>());
+        }
+
+        string? blocked = CarDevelopment.BlockReason(team, spec);
+        if (blocked is not null)
+        {
+            return new CommandResult(false, blocked, Array.Empty<GameEvent>());
+        }
+
+        FinancialState finances = team.Finances ??
+            new FinancialState(team.Budget, Array.Empty<FinancialTransaction>());
+        if (finances.Balance < spec.Cost)
+        {
+            return new CommandResult(false, "The team cannot afford this project.", Array.Empty<GameEvent>());
+        }
+
+        string description = $"{CarDevelopment.PartName(spec.Part)} {spec.Label} development";
+        Guid transactionId = _random.NextGuid();
+        finances = FinanceRules.ApplyTransaction(
+            finances, TransactionKind.Expense, spec.Cost, "R&D", description, transactionId);
+        int races = CarDevelopment.BuildRaces(team, spec);
+        var project = new PartProject(
+            spec.Part, spec.Id, races, races, spec.Cost, CarDevelopment.SuccessChance(team, spec));
+        Team updated = team with
+        {
+            Budget = finances.Balance,
+            Finances = finances,
+            PartProjects = CarDevelopment.ProjectsOf(team).Append(project).ToArray()
+        };
+        State = State with { PlayerTeam = updated };
+
+        GameEvent[] events =
+        {
+            new FinancialTransactionEvent(
+                DateTimeOffset.UtcNow, updated.Id, transactionId, TransactionKind.Expense, spec.Cost, "R&D", description),
+            new PartProjectStartedEvent(DateTimeOffset.UtcNow, updated.Id, spec.Part, spec.Id, spec.Cost, races)
+        };
+        _events.AddRange(events);
+        return new CommandResult(true, null, events);
+    }
+
+    private CommandResult ExecuteReplacePart(ReplacePartCommand command)
+    {
+        if (State.PlayerTeam is null || State.Phase == GamePhase.TeamCreation)
+        {
+            return new CommandResult(false, "Create a team before replacing parts.", Array.Empty<GameEvent>());
+        }
+
+        Team team = State.PlayerTeam;
+        IReadOnlyList<FittedPart> parts = CarDevelopment.PartsOf(team);
+        FittedPart part = parts.First(item => item.Part == command.Part);
+        if (part.Condition >= 100)
+        {
+            return new CommandResult(false, "That part is already new.", Array.Empty<GameEvent>());
+        }
+
+        int cost = CarDevelopment.ReplaceCost(command.Part);
+        FinancialState finances = team.Finances ??
+            new FinancialState(team.Budget, Array.Empty<FinancialTransaction>());
+        if (finances.Balance < cost)
+        {
+            return new CommandResult(false, "The team cannot afford a new part.", Array.Empty<GameEvent>());
+        }
+
+        string description = $"New {CarDevelopment.PartName(command.Part).ToLowerInvariant()} ({part.Spec})";
+        Guid transactionId = _random.NextGuid();
+        finances = FinanceRules.ApplyTransaction(
+            finances, TransactionKind.Expense, cost, "Parts", description, transactionId);
+        Team updated = team with
+        {
+            Budget = finances.Balance,
+            Finances = finances,
+            Parts = parts.Select(item => item.Part == command.Part ? item with { Condition = 100 } : item).ToArray()
+        };
+        State = State with { PlayerTeam = updated };
+
+        GameEvent[] events =
+        {
+            new FinancialTransactionEvent(
+                DateTimeOffset.UtcNow, updated.Id, transactionId, TransactionKind.Expense, cost, "Parts", description),
+            new PartReplacedEvent(DateTimeOffset.UtcNow, updated.Id, command.Part, cost)
+        };
+        _events.AddRange(events);
+        return new CommandResult(true, null, events);
+    }
+
+    /// <summary>Wears a team's parts and moves its projects on after a race.</summary>
+    private (Team Team, IReadOnlyList<GameEvent> Events) ApplyPartRace(Team team, CircuitProfile circuit)
+    {
+        PartRaceReport report = CarDevelopment.AfterRace(team, circuit, _random);
+        FinancialState finances = team.Finances ??
+            new FinancialState(team.Budget, Array.Empty<FinancialTransaction>());
+        var events = new List<GameEvent>();
+        foreach ((PartProject project, bool succeeded, int refund) in report.Finished)
+        {
+            if (refund > 0)
+            {
+                string description = $"Refund: failed {CarDevelopment.PartName(project.Part).ToLowerInvariant()} {project.Spec}";
+                Guid transactionId = _random.NextGuid();
+                finances = FinanceRules.ApplyTransaction(
+                    finances, TransactionKind.Income, refund, "R&D", description, transactionId);
+                events.Add(new FinancialTransactionEvent(
+                    DateTimeOffset.UtcNow, team.Id, transactionId, TransactionKind.Income, refund, "R&D", description));
+            }
+
+            events.Add(new PartProjectFinishedEvent(
+                DateTimeOffset.UtcNow, team.Id, project.Part, project.Spec, succeeded, refund));
+        }
+
+        Team updated = team with
+        {
+            Parts = report.Parts,
+            PartProjects = report.Projects,
+            Finances = team.Finances is null && report.Finished.All(item => item.Refund == 0) ? null : finances,
+            Budget = team.Finances is null && report.Finished.All(item => item.Refund == 0) ? team.Budget : finances.Balance
+        };
+        _events.AddRange(events);
+        return (updated, events);
+    }
+
     private static int FacilityUpgradeCost(int currentLevel)
     {
         return currentLevel >= 5
@@ -1598,6 +1760,15 @@ public sealed class GameSession
         {
             return sponsorResult;
         }
+
+        // Every car on the grid wore its parts; projects move on a race.
+        CircuitProfile circuit = SeasonCalendar.Find(seasonEvent.Name).Character;
+        (Team partsTeam, IReadOnlyList<GameEvent> partEvents) = ApplyPartRace(State.PlayerTeam, circuit);
+        payrollEvents.AddRange(partEvents);
+        Team[]? partsAiTeams = State.AiTeams?
+            .Select(aiTeam => ApplyPartRace(aiTeam, circuit).Team)
+            .ToArray();
+        State = State with { PlayerTeam = partsTeam, AiTeams = partsAiTeams ?? State.AiTeams };
 
         var updatedEvent = seasonEvent with
         {
