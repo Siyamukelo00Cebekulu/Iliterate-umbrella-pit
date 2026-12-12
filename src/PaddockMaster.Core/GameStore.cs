@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace PaddockMaster.Core;
 
@@ -33,9 +34,11 @@ public static class GameStore
             throw new FileNotFoundException("Saved game was not found.", path);
         }
 
-        GameState state = JsonSerializer.Deserialize<GameState>(File.ReadAllText(path), Options)
+        JsonObject save = JsonNode.Parse(File.ReadAllText(path)) as JsonObject
             ?? throw new InvalidDataException("Saved game is empty or invalid.");
-        return SaveMigrations.Upgrade(state);
+        SaveMigrations.Upgrade(save);
+        return save.Deserialize<GameState>(Options)
+            ?? throw new InvalidDataException("Saved game is empty or invalid.");
     }
 
     public static GameSession Restore(string path, NamePools namePools)

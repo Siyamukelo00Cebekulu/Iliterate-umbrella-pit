@@ -81,7 +81,9 @@ public sealed class GameSession
                         .Select(modifier => new RatingModifierSnapshot(
                             modifier.Source,
                             modifier.Value))
-                        .ToArray()),
+                        .ToArray(),
+                    ratings.Attributes,
+                    ratings.Chassis.Value),
                 State.PlayerTeam.Facilities
                     .Select(facility => new FacilitySnapshot(
                         facility.Name,
@@ -336,10 +338,11 @@ public sealed class GameSession
             10_000_000,
             drivers,
             staff,
-            new Car(
+            Car.FromLegacy(
                 _random.NextInt(55, 76),
                 _random.NextInt(55, 76),
-                _random.NextInt(55, 76)),
+                _random.NextInt(55, 76),
+                command.TeamName.Trim()),
             new List<Facility>
             {
                 new("Factory", 1),
@@ -472,10 +475,11 @@ public sealed class GameSession
             initialBudget,
             drivers,
             staff,
-            new Car(
+            Car.FromLegacy(
                 leagueTeam.Strength,
                 leagueTeam.Strength,
-                leagueTeam.Strength),
+                leagueTeam.Strength,
+                leagueTeam.Name),
             new[]
             {
                 new Facility("Factory", 1),
@@ -1476,7 +1480,8 @@ public sealed class GameSession
         var race = new RaceSimulation(
             grid,
             seasonEvent.LapCount,
-            seasonEvent.Seed);
+            seasonEvent.Seed,
+            SeasonCalendar.Find(seasonEvent.Name).Character);
         race.RunQualifying();
         race.Start();
         return race;

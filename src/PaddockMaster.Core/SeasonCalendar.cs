@@ -1,6 +1,10 @@
 namespace PaddockMaster.Core;
 
-public sealed record Circuit(string Name, string Code, string Country);
+public sealed record Circuit(string Name, string Code, string Country, CircuitProfile? Profile = null)
+{
+    /// <summary>What the track asks of a car; unknown tracks are balanced.</summary>
+    public CircuitProfile Character => Profile ?? CircuitProfile.Neutral;
+}
 
 public enum CalendarStatus
 {
@@ -35,16 +39,96 @@ public static class SeasonCalendar
 
     public static IReadOnlyList<Circuit> Circuits { get; } = new[]
     {
-        new Circuit("Silverstone", "SIL", "UK"),
-        new Circuit("Monza", "MNZ", "Italy"),
-        new Circuit("Spa", "SPA", "Belgium"),
-        new Circuit("Suzuka", "SUZ", "Japan"),
-        new Circuit("Austin", "AUS", "USA"),
-        new Circuit("Interlagos", "INT", "Brazil"),
-        new Circuit("Barcelona", "BCN", "Spain"),
-        new Circuit("Montreal", "MTL", "Canada"),
-        new Circuit("Melbourne", "MEL", "Australia"),
-        new Circuit("Bahrain", "BHR", "Bahrain")
+        new Circuit("Silverstone", "SIL", "UK", new CircuitProfile(
+            new[]
+            {
+            new CircuitSector("Copse-Becketts", 0.36, 3, 0, 6, 1),
+            new CircuitSector("Wellington", 0.30, 4, 3, 0, 3),
+            new CircuitSector("Stowe-Club", 0.34, 3, 1, 5, 1)
+            },
+            5.89, 1.15, 1.0, 0.9, 1.0, 0.3,
+            "Fast sweeping corners; heavy tyre load")),
+        new Circuit("Monza", "MNZ", "Italy", new CircuitProfile(
+            new[]
+            {
+            new CircuitSector("Rettifilo", 0.34, 6, 1, 0, 3),
+            new CircuitSector("Lesmo", 0.33, 5, 0, 3, 2),
+            new CircuitSector("Parabolica", 0.33, 6, 0, 3, 1)
+            },
+            5.79, 0.85, 1.15, 1.0, 1.35, 0.15,
+            "Temple of speed; low drag and braking")),
+        new Circuit("Spa", "SPA", "Belgium", new CircuitProfile(
+            new[]
+            {
+            new CircuitSector("Eau Rouge", 0.30, 5, 1, 4, 0),
+            new CircuitSector("Pouhon", 0.42, 0, 4, 4, 2),
+            new CircuitSector("Kemmel-Bus Stop", 0.28, 7, 0, 0, 3)
+            },
+            7.0, 1.05, 1.1, 0.9, 1.2, 0.4,
+            "Long straights and Eau Rouge; changeable")),
+        new Circuit("Suzuka", "SUZ", "Japan", new CircuitProfile(
+            new[]
+            {
+            new CircuitSector("Esses", 0.36, 1, 2, 7, 0),
+            new CircuitSector("Degner-Spoon", 0.34, 2, 3, 3, 2),
+            new CircuitSector("130R-Chicane", 0.30, 4, 0, 4, 2)
+            },
+            5.81, 1.2, 1.0, 1.0, 0.8, 0.3,
+            "Esses and 130R; high-speed handling")),
+        new Circuit("Austin", "AUS", "USA", new CircuitProfile(
+            new[]
+            {
+            new CircuitSector("Turn 1-Esses", 0.35, 2, 0, 5, 3),
+            new CircuitSector("Back straight", 0.33, 4, 3, 0, 3),
+            new CircuitSector("Stadium", 0.32, 0, 6, 2, 2)
+            },
+            5.51, 1.1, 1.0, 1.15, 1.1, 0.15,
+            "Esses into a long back straight")),
+        new Circuit("Interlagos", "INT", "Brazil", new CircuitProfile(
+            new[]
+            {
+            new CircuitSector("Senna S", 0.30, 3, 3, 0, 4),
+            new CircuitSector("Infield", 0.40, 0, 5, 3, 2),
+            new CircuitSector("Juncao-Pit", 0.30, 7, 0, 3, 0)
+            },
+            4.31, 1.0, 1.0, 1.1, 1.2, 0.35,
+            "Short lap, traction and rain")),
+        new Circuit("Barcelona", "BCN", "Spain", new CircuitProfile(
+            new[]
+            {
+            new CircuitSector("Turn 1-3", 0.34, 4, 0, 5, 1),
+            new CircuitSector("Campsa", 0.33, 0, 2, 6, 2),
+            new CircuitSector("Final chicane", 0.33, 1, 7, 0, 2)
+            },
+            4.66, 1.2, 0.95, 1.15, 0.75, 0.1,
+            "Aero test bench; hard to pass")),
+        new Circuit("Montreal", "MTL", "Canada", new CircuitProfile(
+            new[]
+            {
+            new CircuitSector("Senna", 0.33, 2, 4, 0, 4),
+            new CircuitSector("Hairpin", 0.34, 5, 2, 0, 3),
+            new CircuitSector("Wall of Champions", 0.33, 6, 0, 0, 4)
+            },
+            4.36, 0.9, 1.15, 1.05, 1.15, 0.25,
+            "Stop-start; brakes and traction")),
+        new Circuit("Melbourne", "MEL", "Australia", new CircuitProfile(
+            new[]
+            {
+            new CircuitSector("Turn 1-3", 0.33, 2, 3, 2, 3),
+            new CircuitSector("Lakeside", 0.35, 3, 2, 5, 0),
+            new CircuitSector("Final turns", 0.32, 3, 4, 0, 3)
+            },
+            5.28, 0.95, 1.0, 1.0, 0.95, 0.2,
+            "Park circuit; all-rounder")),
+        new Circuit("Bahrain", "BHR", "Bahrain", new CircuitProfile(
+            new[]
+            {
+            new CircuitSector("Turn 1-4", 0.33, 4, 2, 0, 4),
+            new CircuitSector("Infield", 0.37, 3, 3, 4, 0),
+            new CircuitSector("Final straights", 0.30, 5, 2, 0, 3)
+            },
+            5.41, 1.25, 1.05, 1.25, 1.25, 0.02,
+            "Desert heat; tyres and brakes"))
     };
 
     public static Circuit Find(string name)

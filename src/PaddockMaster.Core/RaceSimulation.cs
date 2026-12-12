@@ -7,8 +7,7 @@ public sealed class RaceSimulation
     private const double MinimumLapTimeSeconds = 58;
     private const double OvertakeWindowSeconds = 1.0;
     private const double OvertakeTimeLossSeconds = 0.25;
-    private static readonly double[] SectorDistancesKm = { 1.5, 2.0, 1.5 };
-    private static readonly double[] SectorTimeFractions = { 0.30, 0.42, 0.28 };
+    private const double BaseLapSeconds = 118;
 
     private sealed record ForecastPlan(
         int PitOffset,
@@ -17,13 +16,30 @@ public sealed class RaceSimulation
 
     private sealed class RuntimeEntry
     {
-        public RuntimeEntry(RaceEntry entry, int index)
+        public RuntimeEntry(RaceEntry entry, int index, CircuitProfile circuit)
         {
             Entry = entry;
             Index = index;
+            Car = entry.ResolveCar();
+            SectorPace = circuit.Sectors
+                .Select(sector => entry.DriverPace * 0.45 + CarPerformance.SectorScore(Car, sector) * 0.45)
+                .ToArray();
+            StraightScore = CarPerformance.StraightScore(Car);
+            TyreWearFactor = circuit.TyreStress * (1.25 - Car.TyreManagement / 200d);
+            FuelBurnFactor = circuit.FuelDemand * (1.2 - Car.FuelEfficiency / 250d);
+            double heat = Math.Max(0.5, 1 + (circuit.Heat - 1) * 2 * (1.5 - Car.Cooling / 100d));
+            FailureChancePercent = (100 - Car.Reliability) * 0.08 * heat;
         }
 
         public RaceEntry Entry { get; }
+        public CarAttributes Car { get; }
+
+        /// <summary>Combined driver and car pace (0-90) through each sector of this circuit.</summary>
+        public double[] SectorPace { get; }
+        public double StraightScore { get; }
+        public double TyreWearFactor { get; }
+        public double FuelBurnFactor { get; }
+        public double FailureChancePercent { get; }
         public int Index { get; }
         public double TotalTime { get; set; }
         public int LapsCompleted { get; set; }
@@ -48,6 +64,7 @@ public sealed class RaceSimulation
     }
 
     private readonly IReadOnlyList<RaceEntry> _entries;
+    private readonly CircuitProfile _circuit;
     private readonly int _lapCount;
     private readonly SeededRandom _random;
     private readonly RuntimeEntry[] _runtime;
@@ -72,9 +89,15 @@ public sealed class RaceSimulation
 
     public int LapCount => _lapCount;
 
+    public CircuitProfile Circuit => _circuit;
+
     private int CompletedLaps => _currentTick / SectorsPerLap;
 
-    public RaceSimulation(IReadOnlyList<RaceEntry> entries, int lapCount, int seed)
+    public RaceSimulation(
+        IReadOnlyList<RaceEntry> entries,
+        int lapCount,
+        int seed,
+        CircuitProfile? circuit = null)
     {
         if (entries.Count != 20)
         {
@@ -86,10 +109,18 @@ public sealed class RaceSimulation
             throw new ArgumentOutOfRangeException(nameof(lapCount));
         }
 
+        _circuit = circuit ?? CircuitProfile.Neutral;
+        if (_circuit.Sectors.Count != SectorsPerLap)
+        {
+            throw new ArgumentException(
+                $"A circuit needs exactly {SectorsPerLap} sectors.",
+                nameof(circuit));
+        }
+
         _entries = entries;
         _lapCount = lapCount;
         _random = new SeededRandom(seed);
-        _runtime = entries.Select((entry, index) => new RuntimeEntry(entry, index)
+        _runtime = entries.Select((entry, index) => new RuntimeEntry(entry, index, _circuit)
         {
             Tyre = entry.StartingTyre
         }).ToArray();
@@ -103,9 +134,8 @@ public sealed class RaceSimulation
             double variation = _random.NextInt(0, 21) / 10d;
             double score =
                 entry.DriverPace * 0.38 +
-                entry.Power * 0.24 +
-                entry.Aero * 0.24 +
-                entry.Reliability * 0.08 +
+                CarPerformance.LapScore(runtime.Car, _circuit) * 0.48 +
+                runtime.Car.Reliability * 0.08 +
                 variation;
             return (Runtime: runtime, Result: new QualifyingResult(entry.TeamName, score));
         })
@@ -227,7 +257,7 @@ public sealed class RaceSimulation
             runtime.SectorsCompleted++;
             runtime.Fuel = Math.Max(
                 0,
-                runtime.Fuel - FuelPerLap(runtime.PaceMode) / SectorsPerLap);
+                runtime.Fuel - FuelPerLap(runtime, runtime.PaceMode) / SectorsPerLap);
             runtime.TelemetrySamples.Add(CreateTelemetrySample(
                 runtime,
                 lap,
@@ -617,7 +647,7 @@ public sealed class RaceSimulation
                 !ahead.Retired
                     ? Math.Round(runtime.TotalTime - ahead.TotalTime, 3)
                     : null;
-            double fuelBurn = FuelPerLap(runtime.PaceMode);
+            double fuelBurn = FuelPerLap(runtime, runtime.PaceMode);
 
             snapshots[index] = new RaceCarSnapshot(
                 index + 1,
@@ -651,22 +681,29 @@ public sealed class RaceSimulation
 
     private double CalculateSectorTime(RuntimeEntry runtime, int sectorIndex)
     {
-        double fraction = SectorTimeFractions[sectorIndex];
-        double expectedLapTime = CalculateExpectedLapTime(
-            runtime.Entry,
+        double fraction = SectorFraction(sectorIndex);
+        double expectedSectorTime = CalculateExpectedSectorTime(
+            runtime,
+            sectorIndex,
             runtime.Tyre,
             runtime.TyreAge,
             runtime.Fuel,
             runtime.PaceMode);
-        // Three independent Â±1.7s sector draws give the same lap-time variance
-        // as the former single Â±3.0s lap draw.
+        // Three independent ±1.7s sector draws give the same lap-time variance
+        // as the former single ±3.0s lap draw.
         double randomVariation = _random.NextInt(-17, 18) / 10d;
         return Math.Max(
             MinimumLapTimeSeconds * fraction,
-            expectedLapTime * fraction + randomVariation);
+            expectedSectorTime + randomVariation);
     }
 
-    private static RaceTelemetrySample CreateTelemetrySample(
+    private double SectorFraction(int sectorIndex)
+    {
+        return _circuit.Sectors[sectorIndex].Share /
+            _circuit.Sectors.Sum(sector => sector.Share);
+    }
+
+    private RaceTelemetrySample CreateTelemetrySample(
         RuntimeEntry runtime,
         int lap,
         int sectorIndex,
@@ -695,7 +732,7 @@ public sealed class RaceSimulation
             _ => throw new ArgumentOutOfRangeException(nameof(runtime.Tyre))
         };
 
-        double speed = SectorDistancesKm[sectorIndex] / sectorSeconds * 3600;
+        double speed = _circuit.SectorDistanceKm(sectorIndex) / sectorSeconds * 3600;
         int gear = Math.Clamp(
             (int)Math.Round(speed / 34, MidpointRounding.AwayFromZero),
             1,
@@ -742,12 +779,12 @@ public sealed class RaceSimulation
         for (int offset = 1; offset <= lapsToProject; offset++)
         {
             totalTime += CalculateExpectedLapTime(
-                runtime.Entry,
+                runtime,
                 tyre,
                 tyreAge,
                 fuel,
                 paceMode);
-            fuel = Math.Max(0, fuel - FuelPerLap(paceMode));
+            fuel = Math.Max(0, fuel - FuelPerLap(runtime, paceMode));
             tyreAge++;
 
             // Pit stops are served as the car completes the lap.
@@ -822,18 +859,43 @@ public sealed class RaceSimulation
             rivalUndercut - playerOvercut);
     }
 
-    private static double CalculateExpectedLapTime(
-        RaceEntry entry,
+    private double CalculateExpectedLapTime(
+        RuntimeEntry runtime,
         TyreCompound tyre,
         int tyreAge,
         double fuel,
         PaceMode paceMode)
     {
-        double pace =
-            entry.DriverPace * 0.45 +
-            entry.Power * 0.25 +
-            entry.Aero * 0.20;
-        double degradation = TyreDegradation(tyre, tyreAge);
+        double total = 0;
+        for (int sectorIndex = 0; sectorIndex < SectorsPerLap; sectorIndex++)
+        {
+            total += CalculateExpectedSectorTime(
+                runtime,
+                sectorIndex,
+                tyre,
+                tyreAge,
+                fuel,
+                paceMode);
+        }
+
+        return Math.Max(MinimumLapTimeSeconds, total);
+    }
+
+    /// <summary>
+    /// A sector's expected time: the circuit's demands set how much each car
+    /// attribute matters, then tyre wear, fuel and pace mode add their share.
+    /// </summary>
+    private double CalculateExpectedSectorTime(
+        RuntimeEntry runtime,
+        int sectorIndex,
+        TyreCompound tyre,
+        int tyreAge,
+        double fuel,
+        PaceMode paceMode)
+    {
+        RaceEntry entry = runtime.Entry;
+        double fraction = SectorFraction(sectorIndex);
+        double degradation = TyreDegradation(tyre, tyreAge) * runtime.TyreWearFactor;
         double fuelEfficiencyFactor = Math.Clamp(
             1.5 - entry.StrategyRating / 100d,
             0.5,
@@ -845,9 +907,9 @@ public sealed class RaceSimulation
             PaceMode.Conserve => 3,
             _ => 0
         };
-        return Math.Max(
-            58,
-            118 - pace / 2.2 + degradation + fuelPenalty + paceAdjustment);
+        double lapEquivalent = BaseLapSeconds - runtime.SectorPace[sectorIndex] / 2.2 +
+            degradation + fuelPenalty + paceAdjustment;
+        return Math.Max(MinimumLapTimeSeconds, lapEquivalent) * fraction;
     }
 
     private static int CompoundPreference(TyreCompound tyre)
@@ -863,10 +925,10 @@ public sealed class RaceSimulation
 
     private bool HasMechanicalFailure(RuntimeEntry runtime)
     {
-        double chance = (100 - runtime.Entry.Reliability) * 0.0008;
+        double chance = runtime.FailureChancePercent;
         return runtime.PaceMode == PaceMode.Push
-            ? _random.NextInt(0, 10000) < chance * 100 * 1.25
-            : _random.NextInt(0, 10000) < chance * 100;
+            ? _random.NextInt(0, 10000) < chance * 1.25
+            : _random.NextInt(0, 10000) < chance;
     }
 
     private static double TyreDegradation(TyreCompound tyre, int age)
@@ -880,14 +942,15 @@ public sealed class RaceSimulation
         return age * rate;
     }
 
-    private static double FuelPerLap(PaceMode paceMode)
+    private static double FuelPerLap(RuntimeEntry runtime, PaceMode paceMode)
     {
-        return paceMode switch
+        double baseBurn = paceMode switch
         {
             PaceMode.Push => 3.6,
             PaceMode.Conserve => 2.4,
             _ => 3.0
         };
+        return Math.Round(baseBurn * runtime.FuelBurnFactor, 3);
     }
 
     /// <summary>
@@ -912,8 +975,13 @@ public sealed class RaceSimulation
                 continue;
             }
 
-            int paceDifference = challenger.Entry.DriverPace - defender.Entry.DriverPace;
-            int chance = 18 + Math.Max(-8, Math.Min(12, paceDifference));
+            // Driver skill and straight-line speed both help a pass; the
+            // circuit decides how easy passing is at all.
+            double paceDifference = challenger.Entry.DriverPace - defender.Entry.DriverPace +
+                (challenger.StraightScore - defender.StraightScore) / 2;
+            int chance = (int)Math.Round(
+                (18 + Math.Clamp(paceDifference, -8, 12)) * _circuit.OvertakingEase,
+                MidpointRounding.AwayFromZero);
             // The per-lap chance is spread across the lap's sectors.
             if (_random.NextInt(0, 100 * SectorsPerLap) >= chance)
             {

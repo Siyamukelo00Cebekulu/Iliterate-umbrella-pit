@@ -21,6 +21,7 @@ public static class PlayerRaceEntryBuilder
             ratings.Aero.Value,
             ratings.Reliability.Value,
             driverPace,
-            StrategyRating: strategyRating);
+            StrategyRating: strategyRating,
+            Attributes: ratings.Attributes);
     }
 }

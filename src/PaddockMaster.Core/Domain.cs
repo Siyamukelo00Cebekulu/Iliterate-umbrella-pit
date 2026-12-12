@@ -22,11 +22,6 @@ public sealed record Staff(
     int Strategy = 50,
     int Development = 50);
 
-public sealed record Car(
-    int Power,
-    int Aero,
-    int Reliability);
-
 public sealed record VehicleComponents(
     int Engine,
     int Aerodynamics,

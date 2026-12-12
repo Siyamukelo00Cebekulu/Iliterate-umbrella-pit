@@ -193,7 +193,7 @@ public sealed class ManagementDevelopmentTests
             1_000_000,
             Array.Empty<Driver>(),
             Array.Empty<Staff>(),
-            new Car(60, 60, 60),
+            Car.FromLegacy(60, 60, 60),
             Array.Empty<Facility>());
     }
 

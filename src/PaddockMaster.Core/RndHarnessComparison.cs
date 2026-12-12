@@ -59,7 +59,7 @@ public sealed class RndHarnessComparison
                 new Driver(Guid.Empty, "Test Driver", 75, new PotentialRange(75, 75))
             },
             Array.Empty<Staff>(),
-            new Car(65, 65, 80),
+            Car.FromLegacy(65, 65, 80),
             Array.Empty<Facility>(),
             allocation);
         return PlayerRaceEntryBuilder.Build(team);

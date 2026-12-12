@@ -6,10 +6,16 @@ public sealed record CarRatingBreakdown(
     int Value,
     IReadOnlyList<RatingModifier> Modifiers);
 
+/// <summary>
+/// The car as it races: the twelve resolved attributes, plus a breakdown per
+/// family showing where its average comes from.
+/// </summary>
 public sealed record ResolvedCarRatings(
     CarRatingBreakdown Power,
     CarRatingBreakdown Aero,
-    CarRatingBreakdown Reliability);
+    CarRatingBreakdown Reliability,
+    CarRatingBreakdown Chassis,
+    CarAttributes Attributes);
 
 public sealed class CarRatingResolver
 {
@@ -18,6 +24,10 @@ public sealed class CarRatingResolver
         var powerModifiers = new List<RatingModifier>
         {
             new("Base car", team.Car.Power)
+        };
+        var chassisModifiers = new List<RatingModifier>
+        {
+            new("Base car", team.Car.Chassis)
         };
         var aeroModifiers = new List<RatingModifier>
         {
@@ -81,10 +91,35 @@ public sealed class CarRatingResolver
             }
         }
 
+        // Chassis has no lever of its own until part development arrives; it
+        // sits between power and aero, as it does for converted cars.
+        int chassisBonus = (int)Math.Round(
+            (Bonus(powerModifiers) + Bonus(aeroModifiers)) / 2d,
+            MidpointRounding.AwayFromZero);
+        if (chassisBonus != 0)
+        {
+            chassisModifiers.Add(new RatingModifier("Power and aero work", chassisBonus));
+        }
+
+        // Today's levers act on whole families: every attribute in a family
+        // moves by the same amount as the family's modifiers (base excluded).
+        CarAttributes attributes = team.Car.Attributes
+            .AddToFamily(CarFamily.Power, Bonus(powerModifiers))
+            .AddToFamily(CarFamily.Aero, Bonus(aeroModifiers))
+            .AddToFamily(CarFamily.Chassis, Bonus(chassisModifiers))
+            .AddToFamily(CarFamily.Reliability, Bonus(reliabilityModifiers));
+
         return new ResolvedCarRatings(
             Resolve(powerModifiers),
             Resolve(aeroModifiers),
-            Resolve(reliabilityModifiers));
+            Resolve(reliabilityModifiers),
+            Resolve(chassisModifiers),
+            attributes);
+    }
+
+    private static int Bonus(IReadOnlyList<RatingModifier> modifiers)
+    {
+        return modifiers.Skip(1).Sum(modifier => modifier.Value);
     }
 
     private static CarRatingBreakdown Resolve(IReadOnlyList<RatingModifier> modifiers)

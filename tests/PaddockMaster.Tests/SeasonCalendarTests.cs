@@ -152,6 +152,38 @@ public sealed class SeasonCalendarTests
         Assert.DoesNotContain("CALENDAR SIL", calendarConsole.Output);
     }
 
+    [Fact]
+    public void CarScreenListsTwelveAttributesAndWhatTheNextTrackNeeds()
+    {
+        GameSession session = CreateSeasonSession();
+        var console = new TestConsole().Width(100).Height(60);
+
+        new DashboardRenderer(new Theme(noColor: true, ascii: true), console)
+            .Render(session.GetSnapshot(), DashboardSection.Car);
+
+        foreach (CarAttribute attribute in CarAttributes.All)
+        {
+            Assert.Contains(CarAttributes.DisplayName(attribute), console.Output);
+        }
+
+        Assert.Contains("Silverstone: > matters most", console.Output);
+        CarAttribute key = SeasonCalendar.Find("Silverstone").Character.KeyAttributes()[0];
+        Assert.Contains("> " + CarAttributes.DisplayName(key), console.Output);
+    }
+
+    [Fact]
+    public void HomeSummaryNamesTheNextTrackAndItsDemands()
+    {
+        GameSession session = CreateSeasonSession();
+        var console = new TestConsole().Width(100);
+
+        console.Write(new DashboardRenderer(new Theme(noColor: true), console)
+            .BuildSummary(session.GetSnapshot()));
+
+        Assert.Contains("next track Silverstone", console.Output);
+        Assert.Contains("car needs", console.Output);
+    }
+
     private static CalendarSnapshot CreateMidSeasonCalendar()
     {
         CalendarRow[] preview = SeasonCalendar.Build(null, null).Rows.ToArray();

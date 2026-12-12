@@ -34,7 +34,9 @@ public sealed record CarSnapshot(
     int Reliability,
     IReadOnlyList<RatingModifierSnapshot>? PowerBreakdown = null,
     IReadOnlyList<RatingModifierSnapshot>? AeroBreakdown = null,
-    IReadOnlyList<RatingModifierSnapshot>? ReliabilityBreakdown = null);
+    IReadOnlyList<RatingModifierSnapshot>? ReliabilityBreakdown = null,
+    CarAttributes? Attributes = null,
+    int? Chassis = null);
 
 public sealed record RatingModifierSnapshot(
     string Source,

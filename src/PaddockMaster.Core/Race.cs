@@ -8,7 +8,39 @@ public sealed record RaceEntry(
     int DriverPace,
     TyreCompound StartingTyre = TyreCompound.Medium,
     string? DriverName = null,
-    int StrategyRating = 50);
+    int StrategyRating = 50,
+    CarAttributes? Attributes = null)
+{
+    /// <summary>
+    /// The twelve attributes the race uses. Entries built without them (demo
+    /// grids, unsigned opponents) get a car derived from the three legacy
+    /// ratings. When both are set, a legacy rating that differs from its
+    /// family average (a practice bonus, a test override) shifts that family.
+    /// </summary>
+    public CarAttributes ResolveCar()
+    {
+        if (Attributes is null)
+        {
+            return CarAttributes.FromLegacy(Power, Aero, Reliability, TeamName);
+        }
+
+        CarAttributes car = Attributes;
+        car = Shift(car, CarFamily.Power, Power);
+        car = Shift(car, CarFamily.Aero, Aero);
+        return Shift(car, CarFamily.Reliability, Reliability);
+    }
+
+    private static CarAttributes Shift(CarAttributes car, CarFamily family, int target)
+    {
+        if (target >= 100)
+        {
+            return car.AddToFamily(family, 100);
+        }
+
+        int delta = target - car.FamilyAverage(family);
+        return delta == 0 ? car : car.AddToFamily(family, delta);
+    }
+}
 
 public enum TyreCompound
 {

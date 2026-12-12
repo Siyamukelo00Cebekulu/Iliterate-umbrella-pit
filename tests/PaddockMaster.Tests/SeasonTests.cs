@@ -55,7 +55,7 @@ public sealed class SeasonTests
                 new Driver(Guid.NewGuid(), "Sara Kovacs", 83, new PotentialRange(79, 95))
             },
             Array.Empty<Staff>(),
-            new Car(70, 68, 74),
+            Car.FromLegacy(70, 68, 74),
             Array.Empty<Facility>());
         var league = new League(new[]
         {

@@ -85,6 +85,18 @@ public sealed class DashboardRenderer
             $"{_theme.Muted("staff")} {team.Staff.Count}   {_theme.Muted("facilities")} {team.Facilities.Count}",
             $"{_theme.Muted("season")} {Escape(round)}   {_theme.Muted("practice")} {Escape(practice)}"
         };
+        if (NextCircuit(season) is Circuit circuit)
+        {
+            string keys = string.Join(
+                ", ",
+                circuit.Character.KeyAttributes()
+                    .Select(attribute => CarAttributes.DisplayName(attribute).ToLowerInvariant()));
+            lines.Add(
+                $"{_theme.Muted("next track")} {Escape(circuit.Name)}: " +
+                $"{Escape(circuit.Character.Traits)}");
+            lines.Add($"{_theme.Muted("car needs")} {Escape(keys)}");
+        }
+
         if (team.DevelopmentProject is not null)
         {
             lines.Add(
@@ -161,7 +173,7 @@ public sealed class DashboardRenderer
                 RenderStaff(snapshot.Team);
                 break;
             case DashboardSection.Car:
-                RenderCar(snapshot.Team.Car);
+                RenderCar(snapshot.Team.Car, NextCircuit(snapshot.Season));
                 break;
             case DashboardSection.Facilities:
                 RenderFacilities(snapshot.Team);
@@ -315,9 +327,9 @@ public sealed class DashboardRenderer
         WriteTable(table, "Team staff");
     }
 
-    private void RenderCar(CarSnapshot car)
+    private void RenderCar(CarSnapshot car, Circuit? nextCircuit)
     {
-        var table = CreateTable("Rating", "Value", "Breakdown");
+        var table = CreateTable("Family", "Value", "Breakdown");
         table.AddRow(
             "Power",
             $"[bold green]{car.Power}[/]",
@@ -326,11 +338,66 @@ public sealed class DashboardRenderer
             "Aero",
             $"[bold green]{car.Aero}[/]",
             FormatBreakdown(car.AeroBreakdown));
+        if (car.Chassis is int chassis)
+        {
+            table.AddRow("Chassis", $"[bold green]{chassis}[/]", "[grey]Half of power and aero work[/]");
+        }
+
         table.AddRow(
             "Reliability",
             $"[bold green]{car.Reliability}[/]",
             FormatBreakdown(car.ReliabilityBreakdown));
         WriteTable(table, "Car ratings and modifiers");
+
+        if (car.Attributes is not CarAttributes attributes)
+        {
+            return;
+        }
+
+        IReadOnlyList<CarAttribute> key = nextCircuit?.Character.KeyAttributes()
+            ?? Array.Empty<CarAttribute>();
+        var detail = CreateTable("Attribute", "Value", "", "Race effect");
+        foreach (CarAttribute attribute in CarAttributes.All)
+        {
+            int value = attributes[attribute];
+            bool matters = key.Contains(attribute);
+            string name = CarAttributes.DisplayName(attribute);
+            detail.AddRow(
+                matters ? _theme.Good($"> {name}") : $"  {Escape(name)}",
+                RatingColour(value),
+                Bar(value),
+                $"[grey]{Escape(CarAttributes.RaceEffect(attribute))}[/]");
+        }
+
+        string title = nextCircuit is null
+            ? "Car attributes"
+            : $"Car attributes ({Escape(nextCircuit.Name)}: > matters most)";
+        WriteTable(detail, title);
+    }
+
+    private static Circuit? NextCircuit(SeasonSnapshot? season)
+    {
+        return season is not null && season.CurrentEventIndex < season.Calendar.Count
+            ? SeasonCalendar.Find(season.Calendar[season.CurrentEventIndex].Name)
+            : null;
+    }
+
+    private string RatingColour(int value)
+    {
+        string text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return value >= 75 ? _theme.Good(text) : value >= 55 ? text : _theme.Bad(text);
+    }
+
+    private string Bar(int value)
+    {
+        int filled = Math.Clamp((value + 5) / 10, 0, 10);
+        string full = _theme.Ascii ? "#" : "\u2588";
+        string empty = _theme.Ascii ? "." : "\u2591";
+        string lit = string.Concat(Enumerable.Repeat(full, filled));
+        string unlit = string.Concat(Enumerable.Repeat(empty, 10 - filled));
+        return _theme.NoColor
+            ? lit + unlit
+            : $"[rgb(255,176,0)]{lit}[/][rgb(150,100,0)]{unlit}[/]";
     }
 
     private void RenderFacilities(TeamSnapshot team)
