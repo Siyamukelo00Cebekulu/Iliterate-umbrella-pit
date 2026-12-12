@@ -21,9 +21,14 @@ Paddock Master is designed in layers:
 
 ### Requirements
 
-- Windows or Linux
-- .NET 8 SDK
-- A terminal with ANSI color support for the full TUI experience
+## System requirements
+
+- **Operating system:** Windows or Linux
+- **Architecture:** 64-bit x64
+- **.NET:** .NET 8 SDK for building from source or running with `dotnet run`
+- **Runtime:** A compatible .NET runtime (the CLI supports major runtime roll-forward to a newer installed runtime)
+- **Terminal:** An interactive terminal with ANSI color support for the complete TUI experience
+- **Shell scripts:** Bash on Linux or macOS; Command Prompt or PowerShell on Windows
 
 ### Run from Windows Command Prompt or PowerShell
 
