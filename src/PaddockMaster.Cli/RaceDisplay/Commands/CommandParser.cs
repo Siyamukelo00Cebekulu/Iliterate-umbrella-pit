@@ -39,9 +39,17 @@ public static class CommandParser
                     "Use `pause` or `resume`, or press Space on an empty command line.");
         }
 
+        // Quitting retires both cars, so it is never matched from an abbreviation.
+        if (tokens[0].Equals("quit", StringComparison.OrdinalIgnoreCase))
+        {
+            return tokens.Length == 1
+                ? Success(new QuitRaceCommand())
+                : Failure("Quit does not take arguments.", "Type `quit` to leave the race (both cars retire).");
+        }
+
         if (!TryResolve(tokens[0], CommandNames, out string? command, out string? error))
         {
-            return Failure(error!, "Use one of: pit, pace, batt, fuel, attack, defend, orders, radio, speed, skip, pause, resume, help.");
+            return Failure(error!, "Use one of: pit, pace, batt, fuel, attack, defend, orders, radio, speed, skip, pause, resume, quit, help.");
         }
 
         return command switch

@@ -46,9 +46,10 @@
         "  speed 1|2|4|8             Race speed",
         "  pause / resume            Pause or resume the race",
         "  skip                      Simulate straight to the flag",
+        "  quit                      Leave the race: both cars retire",
         "  help [topic] or ?         Open help",
         "",
-        "More: help pit, help pace, help battery, help orders"
+        "More: help pit, help pace, help battery, help orders, help weather"
       ]
     },
     {
@@ -63,12 +64,55 @@
         "",
         "A stop fits fresh tyres and tops the fuel up. Leave the tyre out",
         "and the car gets a fresh set of the compound it is on.",
-        "Tyres: soft (fast, wears quickly), medium, hard (slow, lasts).",
-        "inter and wet are not simulated yet.",
+        "Tyres: soft (fast, wears quickly), medium, hard (slow, lasts),",
+        "inter (damp track) and wet (standing water). help weather",
         "",
         "A pending call shows on the command line: CAR 1 BOX IN 3 HARD.",
         "The stop costs time in the pit lane: see PIT DELTA under",
         "help strategy. You cannot call a stop after the final lap."
+      ]
+    },
+    {
+      "id": "weather",
+      "title": "Weather and wet tyres",
+      "aliases": ["rain", "wet", "inter"],
+      "body": [
+        "Rain makes the track wetter; when it stops the track dries.",
+        "The WEATHER screen (F5) shows the track (DRY, DAMP, WET), grip,",
+        "the rain forecast and your engineer's advice. The forecast is",
+        "good for the next two laps and vague after five.",
+        "",
+        "  DRY   slicks: soft, medium, hard",
+        "  DAMP  inter: slicks lose seconds a lap and can crash",
+        "  WET   wet: inters lose time and grip in standing water",
+        "",
+        "Inters and wets are slow on a dry track and wear out fast.",
+        "Wet weather favours skilled drivers.",
+        "When your car is on the wrong tyres the engineer asks on the",
+        "radio: answer `radio <car> 1` to box. A race that starts wet",
+        "starts on inters or wets."
+      ]
+    },
+    {
+      "id": "racecontrol",
+      "title": "Race control and flags",
+      "aliases": ["flags", "safetycar", "yellow"],
+      "body": [
+        "A crash or a car stopped on track can bring out a flag:",
+        "",
+        "  YELLOW  No overtaking for a sector.",
+        "  VSC     Virtual safety car: every car slows by the same",
+        "          amount, gaps freeze, no overtaking. A stop costs 12s.",
+        "  SC      Safety car: the field queues up behind it, so gaps",
+        "          close and leads vanish. No overtaking. A stop costs 9s.",
+        "          It comes in at the end of a lap: SC IN THIS LAP.",
+        "",
+        "Neutralised laps use half the fuel and little tyre wear.",
+        "Heavy rain can also bring out the safety car.",
+        "Rival teams take cheap stops too: watch who boxes.",
+        "",
+        "Leaving the race with `quit` (or Ctrl+C) retires both cars.",
+        "The result still counts: there is no re-roll."
       ]
     },
     {
@@ -193,7 +237,7 @@
         "  L / LAST   Last lap time    B / BEST   Best lap time",
         "  1 2 3  Sector times. Purple: fastest of anyone.",
         "         Green: the driver's own best. Yellow: slower.",
-        "  T / TYR    Tyre compound: S soft, M medium, H hard",
+        "  T / TYR    Tyre: S soft, M medium, H hard, I inter, W wet",
         "  A / AGE    Tyre age in laps",
         "  ST     Pit stops made     IN   Pit state (PIT IN, IN PIT...)",
         "  DELTA  Places gained (+) or lost (-) since the start",
@@ -240,7 +284,8 @@
         "OVERCUT    Stay out longer than a rival who stops first.",
         "           A positive number favours your car.",
         "",
-        "Under a safety car a stop costs less: SC PIT TIME SAVED."
+        "Under a safety car a stop costs 9s instead of 20s (12s under a",
+        "virtual safety car): SC PIT TIME SAVED. help racecontrol"
       ]
     },
     {
@@ -309,7 +354,7 @@
     { "term": "Undercut", "meaning": "Pitting before a rival so fresh tyres gain you time." },
     { "term": "Overcut", "meaning": "Staying out longer than a rival who has already pitted." },
     { "term": "Stint", "meaning": "The laps driven between two pit stops." },
-    { "term": "Compound", "meaning": "Tyre type: S soft, M medium, H hard." },
+    { "term": "Compound", "meaning": "Tyre type: S soft, M medium, H hard, I intermediate, W wet." },
     { "term": "Sector", "meaning": "A third of a lap. S1, S2 and S3." },
     { "term": "Purple", "meaning": "A sector time that is the fastest of anyone." },
     { "term": "SC", "aliases": ["safety car"], "meaning": "Safety car: the field slows and bunches up. Stops are cheaper." },

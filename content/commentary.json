@@ -23,6 +23,19 @@
     { "text": "{challenger} passes {overtaken} on lap {lap}.", "importance": 4 },
     { "text": "Position change: {challenger} ahead of {overtaken}, lap {lap}.", "importance": 4 }
   ],
+  "IncidentEvent": [
+    { "text": "Crash! {description}", "importance": 5 },
+    { "text": "Out of the race on lap {lap}: {description}", "importance": 5 }
+  ],
+  "FlagChangedEvent": [
+    { "text": "Race control: {description}", "importance": 4 }
+  ],
+  "WeatherChangedEvent": [
+    { "text": "Weather: {description}", "importance": 4 }
+  ],
+  "CarRetiredEvent": [
+    { "text": "{team} retire a car on lap {lap}.", "importance": 4 }
+  ],
   "RaceFinishedEvent": [
     { "text": "The race is finished. {winner} takes the win.", "importance": 5 },
     { "text": "Chequered flag: {winner} wins the race.", "importance": 5 }

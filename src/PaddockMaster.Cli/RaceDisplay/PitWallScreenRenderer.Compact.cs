@@ -379,6 +379,8 @@ public sealed partial class PitWallScreenRenderer
             Core.TyreCompound.Soft => "S",
             Core.TyreCompound.Medium => "M",
             Core.TyreCompound.Hard => "H",
+            Core.TyreCompound.Intermediate => "I",
+            Core.TyreCompound.Wet => "W",
             _ => "-"
         };
     }

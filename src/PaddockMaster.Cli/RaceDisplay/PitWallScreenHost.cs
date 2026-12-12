@@ -80,6 +80,9 @@ public sealed class PitWallScreenHost
 
     public int SelectedCar => _commandController.SelectedCar;
 
+    /// <summary>The player typed `quit` twice; the caller retires the cars.</summary>
+    public bool QuitRequested => _commandController.QuitRequested;
+
     public bool HandleFocusHotkey(ConsoleKeyInfo key)
     {
         RaceHotkeyAction action = HotkeyMap.Map(key);
@@ -135,11 +138,21 @@ public sealed class PitWallScreenHost
             {
                 while (!_raceSession.IsFinished)
                 {
+                    if (_commandController.QuitRequested)
+                    {
+                        return;
+                    }
+
                     bool refresh = Interlocked.Exchange(ref refreshRequested, 0) != 0;
                     while (input.Reader.TryRead(out ConsoleKeyInfo key))
                     {
                         HandleInput(key);
                         refresh = true;
+                    }
+
+                    if (_commandController.QuitRequested)
+                    {
+                        return;
                     }
 
                     if (refresh)

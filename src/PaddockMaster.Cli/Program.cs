@@ -459,12 +459,11 @@ async Task RunCareerAsync(GameSession session, string slotName)
         ClearScreen();
         await raceHost.RunUntilInterruptedAsync(speedMultiplier);
 
-        if (!raceDisplaySession.IsFinished)
+        // Leaving early is a DNF for both cars, never a free re-roll.
+        bool retired = !raceDisplaySession.IsFinished;
+        if (retired)
         {
-            screen.SetStatus(
-                "The race was stopped before the finish; the result was not recorded.",
-                StatusKind.Warning);
-            return;
+            raceDisplaySession.RetirePlayerCarsAndFinish();
         }
 
         CommandResult completed = session.Execute(
@@ -486,6 +485,15 @@ async Task RunCareerAsync(GameSession session, string slotName)
         }
 
         SaveCareer();
+        if (retired)
+        {
+            screen.SetStatus($"You left {eventName}: both cars retired (DNF). Autosaved.", StatusKind.Warning);
+            screen.ShowPage(
+                $"Results · {eventName}",
+                SeasonRaceResultsRenderer.Build(raceCompleted.Results, playerTeam.Name, theme));
+            return;
+        }
+
         int points = raceCompleted.Results
             .Where(result => result.TeamName == playerTeam.Name)
             .Sum(result => SeasonEngine.GetPoints(result.Position));

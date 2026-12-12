@@ -29,6 +29,9 @@ public sealed record SkipToEndCommand : PitWallCommand;
 
 public sealed record SetPausedCommand(bool Paused) : PitWallCommand;
 
+/// <summary>Leave the race. Both cars retire (DNF); asked twice before it happens.</summary>
+public sealed record QuitRaceCommand : PitWallCommand;
+
 /// <summary>Opens the help overlay. Handled by the screen, never the race.</summary>
 public sealed record ShowHelpCommand(string? Topic) : PitWallCommand;
 

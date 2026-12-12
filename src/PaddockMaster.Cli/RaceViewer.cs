@@ -15,7 +15,11 @@ public sealed class RaceViewer
     {
         IReadOnlyList<RaceEntry> entries = HarnessRaceEntryBuilder.CreateBalancedGrid(seed);
         RaceEntry playerEntry = entries.Single(entry => entry.TeamName == "Team 1");
-        var race = new RaceSimulation(entries, lapCount, seed);
+        var race = new RaceSimulation(
+            entries,
+            lapCount,
+            seed,
+            settings: RaceSettings.Full(playerEntry.TeamName));
         race.RunQualifying();
         race.Start();
         var commentary = CommentaryService.Load(

@@ -213,6 +213,47 @@ public sealed class CommentaryService
                 IsPlayerTeam(context, overtake.ChallengerTeamName) ||
                 IsPlayerTeam(context, overtake.OvertakenTeamName),
                 order),
+            IncidentEvent incident => Candidate(
+                incident,
+                incident.Lap,
+                new Dictionary<string, string>
+                {
+                    ["team"] = incident.TeamName,
+                    ["lap"] = incident.Lap.ToString(CultureInfo.InvariantCulture),
+                    ["description"] = incident.Description
+                },
+                IsPlayerTeam(context, incident.TeamName),
+                order),
+            FlagChangedEvent flag => Candidate(
+                flag,
+                flag.Lap,
+                new Dictionary<string, string>
+                {
+                    ["lap"] = flag.Lap.ToString(CultureInfo.InvariantCulture),
+                    ["description"] = flag.Description
+                },
+                involvesPlayer: false,
+                order),
+            WeatherChangedEvent weather => Candidate(
+                weather,
+                weather.Lap,
+                new Dictionary<string, string>
+                {
+                    ["lap"] = weather.Lap.ToString(CultureInfo.InvariantCulture),
+                    ["description"] = weather.Description
+                },
+                involvesPlayer: false,
+                order),
+            CarRetiredEvent retired => Candidate(
+                retired,
+                retired.Lap,
+                new Dictionary<string, string>
+                {
+                    ["team"] = retired.TeamName,
+                    ["lap"] = retired.Lap.ToString(CultureInfo.InvariantCulture)
+                },
+                IsPlayerTeam(context, retired.TeamName),
+                order),
             RaceFinishedEvent finished when finished.Results.Count > 0 => Candidate(
                 finished,
                 null,

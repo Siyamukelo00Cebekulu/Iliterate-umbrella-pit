@@ -440,6 +440,8 @@ public static class SeasonEngine
             TeamOrderCommand order => new RaceCommandRecord(
                 "TeamOrder", order.TeamName, null, null,
                 Mode: order.Order.ToString()),
+            RetireCarCommand retire => new RaceCommandRecord(
+                "RetireCar", retire.TeamName, null, null, retire.DriverName),
             _ => new RaceCommandRecord(command.GetType().Name, null, null, null)
         };
     }
@@ -469,6 +471,8 @@ public static class SeasonEngine
                 ParseMode<BattleStance>(record), record.TeamName, record.DriverName),
             "TeamOrder" when record.TeamName is not null => new TeamOrderCommand(
                 ParseMode<TeamOrderKind>(record), record.TeamName),
+            "RetireCar" when record.TeamName is not null => new RetireCarCommand(
+                record.TeamName, record.DriverName),
             _ => throw new InvalidDataException($"Unsupported race command record: {record.Kind}")
         };
     }

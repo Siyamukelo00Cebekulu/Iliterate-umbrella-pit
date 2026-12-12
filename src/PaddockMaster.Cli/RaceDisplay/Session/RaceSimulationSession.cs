@@ -29,6 +29,8 @@ public sealed class RaceSimulationSession : IRaceSession
     private readonly List<ScheduledRaceCommand> _pendingPitCalls = new();
     private readonly List<RadioHistoryEntry> _radioHistory = new();
     private readonly HashSet<int> _fuelAdviceActiveCars = new();
+    private readonly List<RaceControlMessageView> _raceControlMessages = new();
+    private int _flagChanges;
     private int _drainedEventCount;
     private int _processedEventCount;
 
@@ -130,6 +132,10 @@ public sealed class RaceSimulationSession : IRaceSession
                 .Where(car => !car.Retired)
                 .Select(car => (double?)car.TotalTimeSeconds)
                 .FirstOrDefault();
+            RaceConditionsSnapshot? conditions = snapshot.Conditions;
+            TrackFlag flag = snapshot.Status == RaceStatus.Finished
+                ? TrackFlag.Green
+                : conditions?.Flag ?? TrackFlag.Green;
 
             return new RaceView(
                 snapshot.CurrentLap,
@@ -139,9 +145,16 @@ public sealed class RaceSimulationSession : IRaceSession
                     : null,
                 snapshot.Status == RaceStatus.Finished
                     ? RaceSessionPhase.Finished
-                    : RaceSessionPhase.Racing,
-                RaceFlagState.Green,
-                false,
+                    : flag switch
+                    {
+                        TrackFlag.SafetyCar => RaceSessionPhase.SafetyCar,
+                        TrackFlag.VirtualSafetyCar => RaceSessionPhase.VirtualSafetyCar,
+                        _ => RaceSessionPhase.Racing
+                    },
+                ToFlagState(flag),
+                snapshot.Status != RaceStatus.Finished,
+                Weather: conditions is null ? null : BuildWeatherView(conditions, selectedCar),
+                RaceControl: new RaceControlLogView(_raceControlMessages.ToArray()),
                 TimingRows: timingRows,
                 OwnCars: ownCars
                     .Select(car => ToOwnCarView(car) with
@@ -158,7 +171,15 @@ public sealed class RaceSimulationSession : IRaceSession
                             string.Equals(
                                 advice.DriverName,
                                 strategyProjection.DriverName,
-                                StringComparison.Ordinal))?.Message),
+                                StringComparison.Ordinal))?.Message) with
+                {
+                    SafetyCarPitTimeSaved = flag switch
+                    {
+                        TrackFlag.SafetyCar => new EstimatedValueView("11s", null, null, IsExact: true),
+                        TrackFlag.VirtualSafetyCar => new EstimatedValueView("8s", null, null, IsExact: true),
+                        _ => null
+                    }
+                },
                 Battles: BuildBattles(cars, ownCars),
                 Commentary: _commentaryService?.History,
                 Radio: BuildRadioPanel(_simulation.CurrentTick),
@@ -211,6 +232,31 @@ public sealed class RaceSimulationSession : IRaceSession
         }
     }
 
+    /// <summary>
+    /// The player has left the race: both cars retire at once (a DNF, not a
+    /// re-roll) and the rest of the race runs to the flag without the display.
+    /// </summary>
+    public void RetirePlayerCarsAndFinish()
+    {
+        lock (_sync)
+        {
+            if (IsFinished)
+            {
+                return;
+            }
+
+            int tick = _simulation.CurrentTick + 1;
+            if (tick <= _simulation.TotalTicks)
+            {
+                _simulation.QueueCommand(new RetireCarCommand(_playerTeamName), tick);
+            }
+
+            _simulation.RunToEnd();
+            _pendingPitCalls.Clear();
+            ProcessRaceProgress();
+        }
+    }
+
     public void Step()
     {
         lock (_sync)
@@ -249,6 +295,11 @@ public sealed class RaceSimulationSession : IRaceSession
         RaceCarSnapshot[] ownCars = snapshot.Cars?
             .Where(car => string.Equals(car.TeamName, _playerTeamName, StringComparison.Ordinal))
             .ToArray() ?? Array.Empty<RaceCarSnapshot>();
+        if (snapshot.Conditions is RaceConditionsSnapshot conditions)
+        {
+            EnsureConditionsAdvice(snapshot.CurrentLap, conditions, ownCars);
+        }
+
         EnsureRadioAdvice(
             snapshot.CurrentLap,
             ownCars,
@@ -584,6 +635,8 @@ public sealed class RaceSimulationSession : IRaceSession
             TyreCompound.Soft => PitWallTyre.Soft,
             TyreCompound.Medium => PitWallTyre.Medium,
             TyreCompound.Hard => PitWallTyre.Hard,
+            TyreCompound.Intermediate => PitWallTyre.Intermediate,
+            TyreCompound.Wet => PitWallTyre.Wet,
             _ => throw new ArgumentOutOfRangeException(nameof(tyre), tyre, null)
         };
     }
@@ -798,12 +851,10 @@ public sealed class RaceSimulationSession : IRaceSession
             PitWallTyre.Soft => TyreCompound.Soft,
             PitWallTyre.Medium => TyreCompound.Medium,
             PitWallTyre.Hard => TyreCompound.Hard,
+            PitWallTyre.Intermediate => TyreCompound.Intermediate,
+            PitWallTyre.Wet => TyreCompound.Wet,
             _ => null
         };
-        if (command.Tyre is PitWallTyre.Intermediate or PitWallTyre.Wet)
-        {
-            return Reject("Intermediate and wet tyres are not modeled by Core.");
-        }
 
         int currentLap = _simulation.GetSnapshot().CurrentLap;
         int nextTick = _simulation.CurrentTick + 1;
@@ -1090,6 +1141,63 @@ public sealed class RaceSimulationSession : IRaceSession
                         actions: null,
                         strategyKey: $"team-order-{order.Lap}-{order.Order}-{_radioHistory.Count}");
                     break;
+                case FlagChangedEvent flagChange:
+                    AddRaceControlMessage(flagChange);
+                    break;
+                case WeatherChangedEvent weather:
+                    _raceControlMessages.Add(new RaceControlMessageView(
+                        weather.Lap,
+                        null,
+                        3,
+                        RaceControlMessageType.WeatherChanged,
+                        weather.Description,
+                        null));
+                    break;
+                case IncidentEvent incident:
+                {
+                    _raceControlMessages.Add(new RaceControlMessageView(
+                        incident.Lap,
+                        incident.Sector,
+                        4,
+                        RaceControlMessageType.Incident,
+                        incident.Description,
+                        new[] { incident.DriverName ?? incident.TeamName }));
+                    if (string.Equals(incident.TeamName, _playerTeamName, StringComparison.Ordinal))
+                    {
+                        int carNumber = FindCarNumber(incident.DriverName);
+                        AppendRadioMessage(
+                            carNumber,
+                            lap,
+                            RadioMessageType.Driver,
+                            incident.DriverName ?? "Driver",
+                            "Chief Engineer",
+                            "I'm off! The car is in the barrier. Sorry, guys.",
+                            needsReply: false,
+                            quickOptions: null,
+                            actions: null,
+                            strategyKey: $"incident-{carNumber}-{incident.Lap}");
+                    }
+
+                    break;
+                }
+                case MechanicalFailureEvent failure:
+                    _raceControlMessages.Add(new RaceControlMessageView(
+                        failure.Lap,
+                        null,
+                        3,
+                        RaceControlMessageType.Incident,
+                        $"{failure.TeamName} car stopped: mechanical failure.",
+                        new[] { failure.TeamName }));
+                    break;
+                case CarRetiredEvent retired:
+                    _raceControlMessages.Add(new RaceControlMessageView(
+                        retired.Lap,
+                        null,
+                        2,
+                        RaceControlMessageType.Incident,
+                        $"{retired.DriverName ?? retired.TeamName} retired by the team.",
+                        new[] { retired.DriverName ?? retired.TeamName }));
+                    break;
                 case OutOfFuelEvent dry when string.Equals(
                     dry.TeamName,
                     _playerTeamName,
@@ -1111,6 +1219,187 @@ public sealed class RaceSimulationSession : IRaceSession
                 }
             }
         }
+    }
+
+    private void AddRaceControlMessage(FlagChangedEvent flagChange)
+    {
+        RaceControlMessageType type = flagChange switch
+        {
+            { Ending: true } => RaceControlMessageType.SafetyCarEnding,
+            { Flag: TrackFlag.SafetyCar or TrackFlag.VirtualSafetyCar } =>
+                RaceControlMessageType.SafetyCarDeployed,
+            _ => RaceControlMessageType.FlagChanged
+        };
+        _raceControlMessages.Add(new RaceControlMessageView(
+            flagChange.Lap,
+            flagChange.Sector,
+            flagChange.Flag is TrackFlag.SafetyCar or TrackFlag.VirtualSafetyCar ? 5 : 3,
+            type,
+            flagChange.Description,
+            null));
+        if (_raceControlMessages.Count > 30)
+        {
+            _raceControlMessages.RemoveRange(0, _raceControlMessages.Count - 30);
+        }
+
+        if (!flagChange.Ending)
+        {
+            _flagChanges++;
+        }
+    }
+
+    /// <summary>
+    /// Engineer calls driven by the conditions: a box call when the car is on
+    /// the wrong tyre for the track, and a cheap-stop call under a safety car.
+    /// These come before ordinary strategy calls and replace an unanswered one.
+    /// </summary>
+    private void EnsureConditionsAdvice(
+        int currentLap,
+        RaceConditionsSnapshot conditions,
+        IReadOnlyList<RaceCarSnapshot> ownCars)
+    {
+        if (currentLap >= _totalLaps)
+        {
+            return;
+        }
+
+        foreach (RaceCarSnapshot car in ownCars.Where(car => !car.Retired))
+        {
+            int carNumber = CarNumberOrNull(car.DriverName) ?? 0;
+            if (carNumber < 1 ||
+                _pendingPitCalls.Any(call =>
+                    call.Command is PitCommand pit && pit.DriverName == car.DriverName))
+            {
+                continue;
+            }
+
+            TyreCompound ideal = conditions.IdealTyreFamily;
+            string key;
+            string text;
+            TyreCompound boxTyre;
+            if (!RaceWeather.SuitsTrack(car.Tyre, conditions.Wetness))
+            {
+                boxTyre = RaceWeather.IsSlick(ideal) ? TyreCompound.Medium : ideal;
+                key = $"weather-{carNumber}-{boxTyre}-{car.PitStops}";
+                text = RaceWeather.IsSlick(ideal)
+                    ? "The track is drying: slicks are faster now. Box for mediums?"
+                    : ideal == TyreCompound.Wet
+                        ? "Standing water out there. Box for full wets?"
+                        : RaceWeather.IsSlick(car.Tyre)
+                            ? "It's too wet for slicks, we're losing seconds and could crash. Box for inters?"
+                            : "Rain is easing: inters are faster now. Box for inters?";
+            }
+            else if (conditions.Flag is TrackFlag.SafetyCar or TrackFlag.VirtualSafetyCar &&
+                car.TyreAgeLaps >= 4)
+            {
+                boxTyre = RaceWeather.IsSlick(car.Tyre) ? car.Tyre : ideal;
+                bool safetyCar = conditions.Flag == TrackFlag.SafetyCar;
+                key = $"neutralised-{carNumber}-{_flagChanges}";
+                text = $"{(safetyCar ? "Safety car" : "Virtual safety car")}: a stop costs " +
+                    $"{(safetyCar ? 9 : 12)}s instead of 20s. Box this lap?";
+            }
+            else
+            {
+                continue;
+            }
+
+            if (_radioHistory.Any(entry =>
+                entry.CarNumber == carNumber &&
+                string.Equals(entry.StrategyKey, key, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            // This call is urgent: it replaces any older unanswered question.
+            MarkRadioRequestsHandled(carNumber);
+            AppendRadioMessage(
+                carNumber,
+                currentLap,
+                RadioMessageType.Engineer,
+                "Chief Engineer",
+                car.DriverName ?? "Driver",
+                text,
+                needsReply: true,
+                new[] { $"Box this lap ({boxTyre})", "Stay out" },
+                new PitWallCommand?[]
+                {
+                    new PitCallCommand(carNumber, 0, ToPitWallTyre(boxTyre)),
+                    null
+                },
+                key);
+        }
+    }
+
+    private static RaceFlagState ToFlagState(TrackFlag flag) => flag switch
+    {
+        TrackFlag.Yellow => RaceFlagState.Yellow,
+        TrackFlag.VirtualSafetyCar => RaceFlagState.VirtualSafetyCar,
+        TrackFlag.SafetyCar => RaceFlagState.SafetyCar,
+        _ => RaceFlagState.Green
+    };
+
+    private static WeatherView BuildWeatherView(
+        RaceConditionsSnapshot conditions,
+        RaceCarSnapshot? selectedCar)
+    {
+        double wetness = conditions.Wetness;
+        bool raining = RaceWeather.IsRaining(conditions.RainIntensity);
+        WeatherForecastPoint[] forecast = conditions.Forecast
+            .Select(point => new WeatherForecastPoint(
+                point.Lap,
+                point.RainProbabilityPercent,
+                point.LapsAhead <= 2
+                    ? EstimateConfidence.High
+                    : point.LapsAhead <= 5
+                        ? EstimateConfidence.Medium
+                        : EstimateConfidence.Low))
+            .ToArray();
+        int rainNow = raining
+            ? (int)Math.Round(55 + 45 * conditions.RainIntensity)
+            : forecast.FirstOrDefault()?.RainProbabilityPercent ?? 0;
+        return new WeatherView(
+            conditions.AirTemperatureCelsius,
+            conditions.TrackTemperatureCelsius,
+            null,
+            null,
+            (int)Math.Round(45 + 50 * conditions.RainIntensity),
+            wetness < RaceWeather.DampThreshold
+                ? TrackWetness.Dry
+                : wetness < RaceWeather.WetThreshold
+                    ? TrackWetness.Damp
+                    : TrackWetness.Wet,
+            Math.Round(1 - 0.45 * wetness, 2),
+            rainNow,
+            forecast,
+            forecast.Length == 0 ? null : EstimateConfidence.Medium,
+            WeatherAdvice(conditions, selectedCar, forecast));
+    }
+
+    private static string WeatherAdvice(
+        RaceConditionsSnapshot conditions,
+        RaceCarSnapshot? car,
+        IReadOnlyList<WeatherForecastPoint> forecast)
+    {
+        TyreCompound ideal = conditions.IdealTyreFamily;
+        if (car is not null && !car.Retired && !RaceWeather.SuitsTrack(car.Tyre, conditions.Wetness))
+        {
+            return RaceWeather.IsSlick(ideal)
+                ? "Dry enough for slicks: box."
+                : ideal == TyreCompound.Wet
+                    ? "Standing water: box for wets."
+                    : "Wrong tyres for a damp track: box for inters.";
+        }
+
+        if (RaceWeather.IsRaining(conditions.RainIntensity))
+        {
+            return $"Raining; the track is {RaceWeather.Describe(conditions.Wetness)}.";
+        }
+
+        WeatherForecastPoint? rain = forecast.FirstOrDefault(point =>
+            point.RainProbabilityPercent >= 60);
+        return rain is null
+            ? conditions.Wetness > 0.05 ? "Dry now; the track is drying." : "Dry. No rain expected."
+            : $"Rain likely around L{rain.Lap}.";
     }
 
     private int? CarNumberOrNull(string? driverName)
@@ -1158,6 +1447,8 @@ public sealed class RaceSimulationSession : IRaceSession
             TyreCompound.Soft => "S",
             TyreCompound.Medium => "M",
             TyreCompound.Hard => "H",
+            TyreCompound.Intermediate => "I",
+            TyreCompound.Wet => "W",
             _ => throw new ArgumentOutOfRangeException(nameof(tyre), tyre, null)
         };
     }

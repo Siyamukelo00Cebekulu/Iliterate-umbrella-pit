@@ -46,7 +46,23 @@ public enum TyreCompound
 {
     Soft,
     Medium,
-    Hard
+    Hard,
+    /// <summary>For a damp track; slow and short-lived once it dries.</summary>
+    Intermediate,
+    /// <summary>Full wets for standing water.</summary>
+    Wet
+}
+
+/// <summary>Race control's state of the track.</summary>
+public enum TrackFlag
+{
+    Green,
+    /// <summary>Local yellow: no overtaking for a sector.</summary>
+    Yellow,
+    /// <summary>Every car slows to the same delta; gaps freeze and stops are cheap.</summary>
+    VirtualSafetyCar,
+    /// <summary>The field queues behind the safety car; gaps close and stops are cheap.</summary>
+    SafetyCar
 }
 
 public enum PaceMode
@@ -145,6 +161,9 @@ public sealed record SetBattleStanceCommand(
 
 public sealed record TeamOrderCommand(TeamOrderKind Order, string TeamName) : RaceCommand;
 
+/// <summary>The team parks the car (for example when the player walks away mid-race).</summary>
+public sealed record RetireCarCommand(string TeamName, string? DriverName = null) : RaceCommand;
+
 public sealed record ScheduledRaceCommand(int ApplyAtTick, RaceCommand Command);
 
 public sealed record RaceSimulationSnapshot(
@@ -154,13 +173,31 @@ public sealed record RaceSimulationSnapshot(
     IReadOnlyList<RaceResult> Results,
     IReadOnlyList<RaceCarSnapshot>? Cars = null,
     int CurrentTick = 0,
-    int SectorsPerLap = 1)
+    int SectorsPerLap = 1,
+    RaceConditionsSnapshot? Conditions = null)
 {
     /// <summary>The sector (1-based) the next tick will run, or 0 when finished.</summary>
     public int NextSector => Status == RaceStatus.Finished || SectorsPerLap < 1
         ? 0
         : CurrentTick % SectorsPerLap + 1;
 }
+
+/// <summary>Weather and race control as the pit wall sees them.</summary>
+public sealed record RaceConditionsSnapshot(
+    TrackFlag Flag,
+    int? FlagLapsRemaining,
+    double Wetness,
+    double RainIntensity,
+    double AirTemperatureCelsius,
+    double TrackTemperatureCelsius,
+    IReadOnlyList<RainForecastSnapshot> Forecast)
+{
+    /// <summary>The tyre the track calls for right now.</summary>
+    public TyreCompound IdealTyreFamily => RaceWeather.IdealTyre(Wetness);
+}
+
+/// <summary>Forecast chance of rain on a coming lap; less certain further ahead.</summary>
+public sealed record RainForecastSnapshot(int Lap, int RainProbabilityPercent, int LapsAhead);
 
 public sealed record RaceCarSnapshot(
     int Position,
@@ -240,6 +277,34 @@ public sealed record PaceChangedEvent(
     string? DriverName = null) : RaceEvent;
 
 public sealed record MechanicalFailureEvent(string TeamName, int Lap) : RaceEvent;
+
+/// <summary>A car crashed or spun out of the race.</summary>
+public sealed record IncidentEvent(
+    string TeamName,
+    string? DriverName,
+    int Lap,
+    int Sector,
+    string Description) : RaceEvent;
+
+/// <summary>The team retired a car on purpose.</summary>
+public sealed record CarRetiredEvent(string TeamName, string? DriverName, int Lap) : RaceEvent;
+
+/// <summary>
+/// Race control changed the flag. <paramref name="Ending"/> marks the warning
+/// that a safety car comes in at the end of this lap.
+/// </summary>
+public sealed record FlagChangedEvent(
+    TrackFlag Flag,
+    int Lap,
+    int Sector,
+    string Description,
+    bool Ending = false) : RaceEvent;
+
+public sealed record WeatherChangedEvent(
+    int Lap,
+    double Wetness,
+    double RainIntensity,
+    string Description) : RaceEvent;
 
 public sealed record OutOfFuelEvent(string TeamName, int Lap, string? DriverName = null) : RaceEvent;
 

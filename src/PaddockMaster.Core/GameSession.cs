@@ -1481,7 +1481,8 @@ public sealed class GameSession
             grid,
             seasonEvent.LapCount,
             seasonEvent.Seed,
-            SeasonCalendar.Find(seasonEvent.Name).Character);
+            SeasonCalendar.Find(seasonEvent.Name).Character,
+            RaceSettings.Full(State.PlayerTeam!.Name));
         race.RunQualifying();
         race.Start();
         return race;

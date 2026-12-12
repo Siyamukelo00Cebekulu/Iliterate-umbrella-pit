@@ -67,6 +67,8 @@ public sealed class Theme
             TyreCompound.Soft => "S",
             TyreCompound.Medium => "M",
             TyreCompound.Hard => "H",
+            TyreCompound.Intermediate => "I",
+            TyreCompound.Wet => "W",
             _ => throw new ArgumentOutOfRangeException(nameof(compound), compound, null)
         };
         if (NoColor)
@@ -79,6 +81,8 @@ public sealed class Theme
             TyreCompound.Soft => "red",
             TyreCompound.Medium => "yellow",
             TyreCompound.Hard => "white",
+            TyreCompound.Intermediate => "green",
+            TyreCompound.Wet => "blue",
             _ => throw new ArgumentOutOfRangeException(nameof(compound), compound, null)
         };
         return $"[{color}]{letter}[/]";

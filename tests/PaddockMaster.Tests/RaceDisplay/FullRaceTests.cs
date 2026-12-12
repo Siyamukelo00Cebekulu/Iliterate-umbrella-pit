@@ -61,6 +61,33 @@ public sealed class FullRaceTests
     }
 
     [Fact]
+    public async Task QuittingMidRaceRetiresBothCarsAndTheResultIsRecorded()
+    {
+        PlayedRace played = await PlayScriptedRaceAsync(new Dictionary<int, string>
+        {
+            [4] = "quit\r",
+            [5] = "quit\r"
+        });
+
+        Assert.True(played.Host.QuitRequested);
+        Assert.NotEqual(RaceStatus.Finished, played.Race.Status);
+
+        played.RaceSession.RetirePlayerCarsAndFinish();
+        Assert.Equal(RaceStatus.Finished, played.Race.Status);
+        CommandResult completed = played.Session.Execute(
+            new CompleteCurrentSeasonRaceCommand(ScheduledCommands: played.RaceSession.CommandHistory));
+        Assert.True(completed.Succeeded, completed.Error);
+        IReadOnlyList<RaceResult> recorded = completed.Events
+            .OfType<SeasonRaceCompletedEvent>()
+            .Single()
+            .Results;
+        Assert.Equal(played.Race.GetResults(), recorded);
+        Assert.All(
+            recorded.Where(result => result.TeamName == Team),
+            result => Assert.Equal("Retired", result.Status));
+    }
+
+    [Fact]
     public void EachCarUsesItsOwnDriversPace()
     {
         GameSession session = CreateSeasonSession();
@@ -85,7 +112,8 @@ public sealed class FullRaceTests
         }
     }
 
-    private static async Task<PlayedRace> PlayScriptedRaceAsync()
+    private static async Task<PlayedRace> PlayScriptedRaceAsync(
+        IDictionary<int, string>? script = null)
     {
         GameSession session = CreateSeasonSession();
         Team team = session.State.PlayerTeam!;
@@ -96,7 +124,7 @@ public sealed class FullRaceTests
         var clock = new LockstepRaceClock(
             () => race.CurrentTick,
             () => raceSession.IsFinished,
-            new Dictionary<int, string>
+            script ?? new Dictionary<int, string>
             {
                 [0] = "2pace push\r",
                 [7] = "pit 1 now soft\r",
@@ -119,6 +147,7 @@ public sealed class FullRaceTests
         return new PlayedRace(
             session,
             race,
+            raceSession,
             host,
             raceSession.CommandHistory.ToArray(),
             drivers,
@@ -141,6 +170,7 @@ public sealed class FullRaceTests
     private sealed record PlayedRace(
         GameSession Session,
         RaceSimulation Race,
+        RaceSimulationSession RaceSession,
         PitWallScreenHost Host,
         IReadOnlyList<ScheduledRaceCommand> CommandHistory,
         IReadOnlyList<string> DriverNames,

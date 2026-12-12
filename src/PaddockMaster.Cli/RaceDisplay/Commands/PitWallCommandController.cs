@@ -25,6 +25,8 @@ public sealed class PitWallCommandController
     private bool _isPaused;
     private int _selectedCar = 1;
     private string? _feedback;
+    private bool _quitArmed;
+    private bool _quitRequested;
 
     public PitWallCommandController(IRaceSession session)
     {
@@ -71,6 +73,18 @@ public sealed class PitWallCommandController
             lock (_sync)
             {
                 return _feedback;
+            }
+        }
+    }
+
+    /// <summary>The player confirmed leaving the race.</summary>
+    public bool QuitRequested
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _quitRequested;
             }
         }
     }
@@ -214,7 +228,26 @@ public sealed class PitWallCommandController
     {
         RaceCommandSubmission submission;
         string? status = null;
-        if (command is SetRaceSpeedCommand speed)
+        bool armQuit = false;
+        if (command is QuitRaceCommand)
+        {
+            lock (_sync)
+            {
+                if (_quitArmed)
+                {
+                    _quitRequested = true;
+                    status = "LEAVING THE RACE · both cars retire";
+                }
+                else
+                {
+                    armQuit = true;
+                    status = "QUIT? Both cars retire (DNF). Type `quit` again to confirm.";
+                }
+            }
+
+            submission = new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted);
+        }
+        else if (command is SetRaceSpeedCommand speed)
         {
             _ = RacePacer.GetTickInterval(speed.Multiplier);
             lock (_sync)
@@ -247,6 +280,7 @@ public sealed class PitWallCommandController
         status ??= CommandFeedback.Format(submission);
         lock (_sync)
         {
+            _quitArmed = armQuit;
             _feedback = status;
             if (submission.Status is RaceCommandSubmissionStatus.Accepted or
                 RaceCommandSubmissionStatus.Queued)
