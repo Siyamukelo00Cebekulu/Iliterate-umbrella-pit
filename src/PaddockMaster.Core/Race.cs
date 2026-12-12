@@ -53,7 +53,48 @@ public enum PaceMode
 {
     Conserve,
     Neutral,
-    Push
+    Push,
+    /// <summary>Slower, but the tyres wear far less.</summary>
+    TyreSave,
+    /// <summary>Lift and coast: slower, but burns much less fuel.</summary>
+    FuelSave
+}
+
+/// <summary>How the hybrid battery is used each sector.</summary>
+public enum BatteryMode
+{
+    /// <summary>Recharge: no deployment, a little slower.</summary>
+    Harvest,
+    /// <summary>Deploy about what is harvested.</summary>
+    Balanced,
+    /// <summary>Deploy hard for lap time until the battery runs flat.</summary>
+    Attack,
+    /// <summary>Keep charge in reserve and spend it when a car is close behind.</summary>
+    Defend
+}
+
+public enum FuelMix
+{
+    Lean,
+    Standard,
+    Rich
+}
+
+public enum BattleStance
+{
+    None,
+    Attack,
+    Defend
+}
+
+public enum TeamOrderKind
+{
+    /// <summary>Team-mates hold position and do not race each other.</summary>
+    Hold,
+    /// <summary>The leading team-mate lets the other one past now.</summary>
+    Swap,
+    /// <summary>For one lap, do not fight faster cars from behind.</summary>
+    LetThrough
 }
 
 public enum RaceStatus
@@ -85,6 +126,24 @@ public sealed record PitCommand(
     TyreCompound? Tyre,
     string? TeamName = null,
     string? DriverName = null) : RaceCommand;
+
+public sealed record SetBatteryModeCommand(
+    BatteryMode Mode,
+    string? TeamName = null,
+    string? DriverName = null) : RaceCommand;
+
+public sealed record ChangeFuelMixCommand(
+    FuelMix Mix,
+    string? TeamName = null,
+    string? DriverName = null) : RaceCommand;
+
+/// <summary>Attack or defend flat out for <see cref="RaceSimulation.BattleStanceLaps"/> laps.</summary>
+public sealed record SetBattleStanceCommand(
+    BattleStance Stance,
+    string? TeamName = null,
+    string? DriverName = null) : RaceCommand;
+
+public sealed record TeamOrderCommand(TeamOrderKind Order, string TeamName) : RaceCommand;
 
 public sealed record ScheduledRaceCommand(int ApplyAtTick, RaceCommand Command);
 
@@ -123,7 +182,12 @@ public sealed record RaceCarSnapshot(
     double? FuelLapsRemaining,
     double? FuelBurnKgPerLap,
     IReadOnlyList<double>? LapTimes = null,
-    IReadOnlyList<RaceTelemetrySample>? TelemetrySamples = null);
+    IReadOnlyList<RaceTelemetrySample>? TelemetrySamples = null,
+    double? TyreWearPercent = null,
+    double? BatteryPercent = null,
+    BatteryMode? BatteryMode = null,
+    FuelMix? FuelMix = null,
+    BattleStance? Stance = null);
 
 public sealed record RaceTelemetrySample(
     int Lap,
@@ -176,6 +240,15 @@ public sealed record PaceChangedEvent(
     string? DriverName = null) : RaceEvent;
 
 public sealed record MechanicalFailureEvent(string TeamName, int Lap) : RaceEvent;
+
+public sealed record OutOfFuelEvent(string TeamName, int Lap, string? DriverName = null) : RaceEvent;
+
+public sealed record TeamOrderEvent(
+    string TeamName,
+    TeamOrderKind Order,
+    bool Applied,
+    string Detail,
+    int Lap) : RaceEvent;
 
 public sealed record OvertakeEvent(
     string ChallengerTeamName,

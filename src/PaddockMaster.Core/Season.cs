@@ -29,7 +29,8 @@ public sealed record RaceCommandRecord(
     PaceMode? PaceMode,
     TyreCompound? Tyre,
     string? DriverName = null,
-    int? ApplyAtTick = null);
+    int? ApplyAtTick = null,
+    string? Mode = null);
 
 public sealed record ChampionshipStanding(
     string Name,

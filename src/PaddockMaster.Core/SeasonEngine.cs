@@ -404,22 +404,7 @@ public static class SeasonEngine
             return Array.Empty<RaceCommandRecord>();
         }
 
-        return commands.Select(command => command switch
-        {
-            SetPaceModeCommand pace => new RaceCommandRecord(
-                "SetPaceMode",
-                pace.TeamName,
-                pace.PaceMode,
-                null,
-                pace.DriverName),
-            PitCommand pit => new RaceCommandRecord(
-                "Pit",
-                pit.TeamName,
-                null,
-                pit.Tyre,
-                pit.DriverName),
-            _ => new RaceCommandRecord(command.GetType().Name, null, null, null)
-        }).ToArray();
+        return commands.Select(ToRecord).ToArray();
     }
 
     public static RaceCommandRecord[] ToRecords(
@@ -430,30 +415,33 @@ public static class SeasonEngine
             return Array.Empty<RaceCommandRecord>();
         }
 
-        return commands.Select(scheduledCommand =>
+        return commands
+            .Select(scheduled => ToRecord(scheduled.Command) with { ApplyAtTick = scheduled.ApplyAtTick })
+            .ToArray();
+    }
+
+    private static RaceCommandRecord ToRecord(RaceCommand command)
+    {
+        return command switch
         {
-            RaceCommandRecord record = scheduledCommand.Command switch
-            {
-                SetPaceModeCommand pace => new RaceCommandRecord(
-                    "SetPaceMode",
-                    pace.TeamName,
-                    pace.PaceMode,
-                    null,
-                    pace.DriverName),
-                PitCommand pit => new RaceCommandRecord(
-                    "Pit",
-                    pit.TeamName,
-                    null,
-                    pit.Tyre,
-                    pit.DriverName),
-                _ => new RaceCommandRecord(
-                    scheduledCommand.Command.GetType().Name,
-                    null,
-                    null,
-                    null)
-            };
-            return record with { ApplyAtTick = scheduledCommand.ApplyAtTick };
-        }).ToArray();
+            SetPaceModeCommand pace => new RaceCommandRecord(
+                "SetPaceMode", pace.TeamName, pace.PaceMode, null, pace.DriverName),
+            PitCommand pit => new RaceCommandRecord(
+                "Pit", pit.TeamName, null, pit.Tyre, pit.DriverName),
+            SetBatteryModeCommand battery => new RaceCommandRecord(
+                "SetBatteryMode", battery.TeamName, null, null, battery.DriverName,
+                Mode: battery.Mode.ToString()),
+            ChangeFuelMixCommand fuel => new RaceCommandRecord(
+                "SetFuelMix", fuel.TeamName, null, null, fuel.DriverName,
+                Mode: fuel.Mix.ToString()),
+            SetBattleStanceCommand battle => new RaceCommandRecord(
+                "SetBattleStance", battle.TeamName, null, null, battle.DriverName,
+                Mode: battle.Stance.ToString()),
+            TeamOrderCommand order => new RaceCommandRecord(
+                "TeamOrder", order.TeamName, null, null,
+                Mode: order.Order.ToString()),
+            _ => new RaceCommandRecord(command.GetType().Name, null, null, null)
+        };
     }
 
     public static RaceCommand[] FromRecords(IReadOnlyList<RaceCommandRecord>? records)
@@ -463,26 +451,35 @@ public static class SeasonEngine
             return Array.Empty<RaceCommand>();
         }
 
-        return records.Select(record =>
+        return records.Select(FromRecord).ToArray();
+    }
+
+    private static RaceCommand FromRecord(RaceCommandRecord record)
+    {
+        return record.Kind switch
         {
-            if (record.Kind == "SetPaceMode" && record.PaceMode.HasValue)
-            {
-                return (RaceCommand)new SetPaceModeCommand(
-                    record.PaceMode.Value,
-                    record.TeamName,
-                    record.DriverName);
-            }
+            "SetPaceMode" when record.PaceMode.HasValue => new SetPaceModeCommand(
+                record.PaceMode.Value, record.TeamName, record.DriverName),
+            "Pit" => new PitCommand(record.Tyre, record.TeamName, record.DriverName),
+            "SetBatteryMode" => new SetBatteryModeCommand(
+                ParseMode<BatteryMode>(record), record.TeamName, record.DriverName),
+            "SetFuelMix" => new ChangeFuelMixCommand(
+                ParseMode<FuelMix>(record), record.TeamName, record.DriverName),
+            "SetBattleStance" => new SetBattleStanceCommand(
+                ParseMode<BattleStance>(record), record.TeamName, record.DriverName),
+            "TeamOrder" when record.TeamName is not null => new TeamOrderCommand(
+                ParseMode<TeamOrderKind>(record), record.TeamName),
+            _ => throw new InvalidDataException($"Unsupported race command record: {record.Kind}")
+        };
+    }
 
-            if (record.Kind == "Pit")
-            {
-                return new PitCommand(
-                    record.Tyre,
-                    record.TeamName,
-                    record.DriverName);
-            }
-
-            throw new InvalidDataException($"Unsupported race command record: {record.Kind}");
-        }).ToArray();
+    private static T ParseMode<T>(RaceCommandRecord record)
+        where T : struct, Enum
+    {
+        return Enum.TryParse(record.Mode, out T value)
+            ? value
+            : throw new InvalidDataException(
+                $"Race command record `{record.Kind}` has an unknown mode `{record.Mode}`.");
     }
 
     public static ScheduledRaceCommand[] FromScheduledRecords(

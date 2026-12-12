@@ -37,17 +37,18 @@
         "  pit [1|2] now [tyre]      Box at the end of this lap",
         "  pit [1|2] in <n> [tyre]   Box at the end of the lap n laps on",
         "  pit cancel [1|2]          Cancel a pit call",
-        "  pace [1|2] push|std|conserve",
+        "  pace [1|2] push|std|conserve|tyresave|fuelsave",
+        "  batt [1|2] harvest|balanced|attack|defend",
+        "  fuel [1|2] lean|std|rich  Fuel mixture",
+        "  attack [1|2] / defend [1|2]  Fight hard for three laps",
+        "  orders hold|swap|letthrough  Team orders for both cars",
         "  radio <1|2> <option>      Answer a driver's question",
         "  speed 1|2|4|8             Race speed",
         "  pause / resume            Pause or resume the race",
         "  skip                      Simulate straight to the flag",
         "  help [topic] or ?         Open help",
         "",
-        "Not simulated yet (the pit wall says REJECTED):",
-        "  batt, fuel, attack, defend, orders, pace tyresave / fuelsave",
-        "",
-        "More: help pit, help pace, help radio, help speed"
+        "More: help pit, help pace, help battery, help orders"
       ]
     },
     {
@@ -78,6 +79,8 @@
         "  pace push       Faster laps, more tyre wear and more risk",
         "  pace std        The normal balance (shown as STD)",
         "  pace conserve   Slower laps, saves tyres (shown as SAVE)",
+        "  pace tyresave   About 2s a lap slower, tyres wear 40% less",
+        "  pace fuelsave   Lift and coast: about 2s slower, much less fuel",
         "",
         "+ and - on an empty command line step the selected car along",
         "conserve, std, push. The PC column and the CAR panel show the",
@@ -85,6 +88,44 @@
         "",
         "Pushing on old tyres brings the wear cliff closer: watch WEAR",
         "and CLIFF in the CAR panel."
+      ]
+    },
+    {
+      "id": "battery",
+      "title": "Battery and fuel mix",
+      "aliases": ["batt", "ers", "mix"],
+      "body": [
+        "The battery charges every sector and is spent for speed.",
+        "",
+        "  batt harvest    Recharge fast, a little slower",
+        "  batt balanced   Spend what you harvest (the default)",
+        "  batt attack     Spend hard for lap time until it runs flat",
+        "  batt defend     Keep charge, spend it when a car is close",
+        "",
+        "Deploying hard helps most on straights and helps you pass or",
+        "hold a place. Energy recovery on the car sets the charge rate.",
+        "",
+        "  fuel lean       Saves fuel, about 1s a lap slower",
+        "  fuel rich       About 1s a lap faster, burns more, more strain",
+        "",
+        "A car that runs out of fuel stops and retires. Pit stops refuel.",
+        "",
+        "  attack [1|2]    Fight for three laps: more passes, more wear",
+        "  defend [1|2]    Cover the inside for three laps: harder to pass"
+      ]
+    },
+    {
+      "id": "orders",
+      "title": "Team orders",
+      "aliases": ["swap", "hold", "letthrough"],
+      "body": [
+        "  orders hold        Your cars keep position and do not race",
+        "  orders swap        The leading car lets the other one past now",
+        "                     (only when they are 3s apart or closer)",
+        "  orders letthrough  For one lap, do not fight faster cars",
+        "                     from behind: you lose less time to them",
+        "",
+        "Swap and letthrough end a hold. The radio confirms each order."
       ]
     },
     {

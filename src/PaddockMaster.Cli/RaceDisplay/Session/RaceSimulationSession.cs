@@ -197,6 +197,10 @@ public sealed class RaceSimulationSession : IRaceSession
             return command switch
             {
                 SetPaceCommand pace => SubmitPace(pace),
+                SetBatteryCommand battery => SubmitBattery(battery),
+                SetFuelMixCommand fuel => SubmitFuelMix(fuel),
+                BattleCommand battle => SubmitBattle(battle),
+                SetTeamOrdersCommand orders => SubmitTeamOrders(orders),
                 PitCallCommand pit => SubmitPitCall(pit),
                 CancelPitCallCommand cancel => CancelPitCall(cancel),
                 ReplyToRadioCommand reply => ReplyToRadio(reply),
@@ -283,7 +287,9 @@ public sealed class RaceSimulationSession : IRaceSession
             PitStops: car.PitStops,
             PitStatus: car.Retired ? "Retired" : "OnTrack",
             PositionDelta: car.PositionDelta,
-            BatteryPercent: null,
+            BatteryPercent: car.BatteryPercent is double battery
+                ? (int)Math.Round(battery, MidpointRounding.AwayFromZero)
+                : null,
             PaceMode: car.PaceMode?.ToString(),
             IsPlayerCar: car.PaceMode.HasValue,
             TotalTime: FormatLapTime(car.TotalTimeSeconds));
@@ -296,14 +302,20 @@ public sealed class RaceSimulationSession : IRaceSession
         DriverName: car.DriverName ?? "Unknown driver",
         TyreCompound: car.Tyre,
         TyreAgeLaps: car.TyreAgeLaps,
-        TyreWearPercent: null,
+        TyreWearPercent: car.TyreWearPercent is double wear
+            ? new CornerValues(wear, wear, wear, wear)
+            : null,
         TyreTemperatureCelsius: null,
         FuelMassKg: car.FuelMassKg,
         FuelLapsRemaining: car.FuelLapsRemaining,
         FuelBurnKgPerLap: car.FuelBurnKgPerLap,
-        FuelMix: null,
-        BatteryChargePercent: null,
-        BatteryDeploymentMode: null,
+        FuelMix: car.FuelMix?.ToString(),
+        BatteryChargePercent: car.BatteryPercent is double charge
+            ? (int)Math.Round(charge, MidpointRounding.AwayFromZero)
+            : null,
+        BatteryDeploymentMode: car.Stance is BattleStance stance && stance != BattleStance.None
+            ? $"{car.BatteryMode} ({stance} {RaceSimulation.BattleStanceLaps}L)"
+            : car.BatteryMode?.ToString(),
         PaceMode: car.PaceMode?.ToString(),
         EngineHealthPercent: null,
         BrakeHealthPercent: null,
@@ -583,6 +595,8 @@ public sealed class RaceSimulationSession : IRaceSession
             CorePaceMode.Conserve => PitWallPaceMode.Conserve,
             CorePaceMode.Neutral => PitWallPaceMode.Standard,
             CorePaceMode.Push => PitWallPaceMode.Push,
+            CorePaceMode.TyreSave => PitWallPaceMode.TyreSave,
+            CorePaceMode.FuelSave => PitWallPaceMode.FuelSave,
             _ => throw new ArgumentOutOfRangeException(nameof(paceMode), paceMode, null)
         };
     }
@@ -638,11 +652,13 @@ public sealed class RaceSimulationSession : IRaceSession
             PitWallPaceMode.Push => CorePaceMode.Push,
             PitWallPaceMode.Standard => CorePaceMode.Neutral,
             PitWallPaceMode.Conserve => CorePaceMode.Conserve,
+            PitWallPaceMode.TyreSave => CorePaceMode.TyreSave,
+            PitWallPaceMode.FuelSave => CorePaceMode.FuelSave,
             _ => null
         };
         if (mode is null)
         {
-            return Reject("Tyre-save and fuel-save pace modes are not modeled by Core.");
+            return Reject("That pace mode is not available.");
         }
 
         int tick = _simulation.CurrentTick + 1;
@@ -666,6 +682,103 @@ public sealed class RaceSimulationSession : IRaceSession
             quickOptions: null,
             actions: null,
             strategyKey: $"pace-call-{tick}-{driverName}-{mode}");
+        return new RaceCommandSubmission(
+            RaceCommandSubmissionStatus.Queued,
+            tick,
+            AppliesOnLap: lap);
+    }
+
+    private RaceCommandSubmission SubmitBattery(SetBatteryCommand command)
+    {
+        BatteryMode mode = command.Mode switch
+        {
+            BatteryDeploymentMode.Harvest => BatteryMode.Harvest,
+            BatteryDeploymentMode.Attack => BatteryMode.Attack,
+            BatteryDeploymentMode.Defend => BatteryMode.Defend,
+            _ => BatteryMode.Balanced
+        };
+        return SubmitCarCall(
+            command.CarNumber,
+            driver => new SetBatteryModeCommand(mode, _playerTeamName, driver),
+            $"Battery: {mode}",
+            "battery");
+    }
+
+    private RaceCommandSubmission SubmitFuelMix(SetFuelMixCommand command)
+    {
+        FuelMix mix = command.Mode switch
+        {
+            FuelMixMode.Lean => FuelMix.Lean,
+            FuelMixMode.Rich => FuelMix.Rich,
+            _ => FuelMix.Standard
+        };
+        return SubmitCarCall(
+            command.CarNumber,
+            driver => new ChangeFuelMixCommand(mix, _playerTeamName, driver),
+            $"Fuel mix: {mix}",
+            "fuel-mix");
+    }
+
+    private RaceCommandSubmission SubmitBattle(BattleCommand command)
+    {
+        BattleStance stance = command.Attack ? BattleStance.Attack : BattleStance.Defend;
+        return SubmitCarCall(
+            command.CarNumber,
+            driver => new SetBattleStanceCommand(stance, _playerTeamName, driver),
+            $"{stance} for {RaceSimulation.BattleStanceLaps} laps",
+            "battle");
+    }
+
+    private RaceCommandSubmission SubmitTeamOrders(SetTeamOrdersCommand command)
+    {
+        TeamOrderKind order = command.Order switch
+        {
+            TeamOrder.Swap => TeamOrderKind.Swap,
+            TeamOrder.LetThrough => TeamOrderKind.LetThrough,
+            _ => TeamOrderKind.Hold
+        };
+        int tick = _simulation.CurrentTick + 1;
+        if (!TryQueue(new TeamOrderCommand(order, _playerTeamName), tick))
+        {
+            return Reject("There are no race ticks remaining for this command.");
+        }
+
+        return new RaceCommandSubmission(
+            RaceCommandSubmissionStatus.Queued,
+            tick,
+            AppliesOnLap: LapOfTick(tick));
+    }
+
+    /// <summary>Queues a per-car call for the next sector and confirms it on the radio.</summary>
+    private RaceCommandSubmission SubmitCarCall(
+        int? carNumber,
+        Func<string?, RaceCommand> create,
+        string description,
+        string key)
+    {
+        if (!TryResolveDriver(carNumber, out string? driverName, out string? error))
+        {
+            return Reject(error!);
+        }
+
+        int tick = _simulation.CurrentTick + 1;
+        int lap = LapOfTick(tick);
+        if (!TryQueue(create(driverName), tick))
+        {
+            return Reject("There are no race ticks remaining for this command.");
+        }
+
+        AppendRadioMessage(
+            carNumber ?? 1,
+            _simulation.GetSnapshot().CurrentLap,
+            RadioMessageType.Engineer,
+            "Chief Engineer",
+            driverName ?? "Team",
+            $"{description} from the next sector (lap {lap}).",
+            needsReply: false,
+            quickOptions: null,
+            actions: null,
+            strategyKey: $"{key}-{tick}-{driverName}-{description}");
         return new RaceCommandSubmission(
             RaceCommandSubmissionStatus.Queued,
             tick,
@@ -957,6 +1070,43 @@ public sealed class RaceSimulationSession : IRaceSession
                         quickOptions: null,
                         actions: null,
                         strategyKey: $"pace-applied-{carNumber}-{lap}-{pace.PaceMode}");
+                    break;
+                }
+                case TeamOrderEvent order when string.Equals(
+                    order.TeamName,
+                    _playerTeamName,
+                    StringComparison.Ordinal):
+                    AppendRadioMessage(
+                        1,
+                        lap,
+                        RadioMessageType.Engineer,
+                        "Chief Engineer",
+                        "Team",
+                        order.Applied
+                            ? $"Team order {order.Order}: {order.Detail}"
+                            : $"Team order {order.Order} not possible: {order.Detail}",
+                        needsReply: false,
+                        quickOptions: null,
+                        actions: null,
+                        strategyKey: $"team-order-{order.Lap}-{order.Order}-{_radioHistory.Count}");
+                    break;
+                case OutOfFuelEvent dry when string.Equals(
+                    dry.TeamName,
+                    _playerTeamName,
+                    StringComparison.Ordinal):
+                {
+                    int carNumber = FindCarNumber(dry.DriverName);
+                    AppendRadioMessage(
+                        carNumber,
+                        lap,
+                        RadioMessageType.Driver,
+                        dry.DriverName ?? "Driver",
+                        "Chief Engineer",
+                        "No fuel, no fuel! The car has stopped.",
+                        needsReply: false,
+                        quickOptions: null,
+                        actions: null,
+                        strategyKey: $"out-of-fuel-{carNumber}-{dry.Lap}");
                     break;
                 }
             }
