@@ -106,9 +106,13 @@ public sealed class FullRaceTests
             new SeededRandom(1),
             aiTeams: session.State.AiTeams);
 
-        foreach (Driver driver in team.Drivers.Take(2))
+        // Each car's race engineer adds their own bonus to that driver.
+        for (int car = 1; car <= 2; car++)
         {
-            Assert.Equal(driver.Pace, grid.Single(entry => entry.DriverName == driver.Name).DriverPace);
+            Driver driver = team.Drivers[car - 1];
+            Assert.Equal(
+                driver.Pace + StaffRules.PaceBonus(team, car),
+                grid.Single(entry => entry.DriverName == driver.Name).DriverPace);
         }
     }
 

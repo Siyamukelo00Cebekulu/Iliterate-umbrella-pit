@@ -5,43 +5,34 @@ namespace PaddockMaster.Tests;
 public sealed class ManagementDevelopmentTests
 {
     [Fact]
-    public void ChiefEngineerEngineeringContributesToPower()
+    public void ThePowertrainEngineerMovesThePowerAttributes()
     {
-        Team team = CreateTeam() with
+        Team team = CreateTeam();
+        Team strong = team with
         {
-            Staff = new[]
-            {
-                new Staff(
-                    Guid.NewGuid(),
-                    "Engineer",
-                    "Chief Engineer",
-                    80,
-                    Engineering: 80)
-            }
+            Staff = new[] { new Staff(Guid.NewGuid(), "Engineer", StaffRules.Powertrain, 90) }
+        };
+        Team weak = team with
+        {
+            Staff = new[] { new Staff(Guid.NewGuid(), "Engineer", StaffRules.Powertrain, 40) }
         };
 
-        ResolvedCarRatings ratings = new CarRatingResolver().Resolve(team);
+        CarAttributes good = new CarRatingResolver().Resolve(strong).Attributes;
+        CarAttributes poor = new CarRatingResolver().Resolve(weak).Attributes;
 
-        Assert.Equal(63, ratings.Power.Value);
-        Assert.Contains(
-            ratings.Power.Modifiers,
-            modifier => modifier.Source == "Chief engineer" && modifier.Value == 3);
+        // 90 is +3 on each powertrain attribute, 40 is -2.
+        Assert.Equal(poor.EnginePower + 5, good.EnginePower);
+        Assert.Equal(poor.EnergyRecovery + 5, good.EnergyRecovery);
+        Assert.Equal(poor.Downforce, good.Downforce);
+        Assert.Contains(new CarRatingResolver().Resolve(strong).Power.Modifiers, modifier => modifier.Source == "Staff");
     }
 
     [Fact]
-    public void RaceStrategistSkillFlowsIntoRaceEntry()
+    public void HeadOfStrategyFlowsIntoRaceEntry()
     {
         Team team = CreateTeam() with
         {
-            Staff = new[]
-            {
-                new Staff(
-                    Guid.NewGuid(),
-                    "Strategist",
-                    "Race Strategist",
-                    80,
-                    Strategy: 80)
-            }
+            Staff = new[] { new Staff(Guid.NewGuid(), "Strategist", StaffRules.HeadOfStrategy, 80) }
         };
 
         RaceEntry entry = PlayerRaceEntryBuilder.Build(team);

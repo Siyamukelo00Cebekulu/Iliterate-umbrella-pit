@@ -167,16 +167,15 @@ public static class CarDevelopment
     {
         int baseChance = spec.WearFactor < 1 ? 90 : spec.Tier >= 3 ? 65 : 75;
         int facility = (FacilityLevel(team, Facility(spec.Part)) - 1) * 4;
-        int staff = team.Staff.Count == 0
-            ? 0
-            : (int)Math.Round((team.Staff.Average(member => member.Development) - 50) / 3);
+        int staff = StaffRules.ProjectOddsFor(team, spec.Part);
         return Math.Clamp(baseChance + facility + staff, 35, 95);
     }
 
     /// <summary>Races to build; a level 4 supporting facility saves one.</summary>
     public static int BuildRaces(Team team, PartSpec spec)
     {
-        int races = spec.BuildRaces - (FacilityLevel(team, Facility(spec.Part)) >= 4 ? 1 : 0);
+        int races = spec.BuildRaces - (FacilityLevel(team, Facility(spec.Part)) >= 4 ? 1 : 0) -
+            (StaffRules.EffectsOf(team).FasterBuilds ? 1 : 0);
         return Math.Max(1, races);
     }
 
@@ -225,7 +224,8 @@ public static class CarDevelopment
     /// </summary>
     public static int FailureRisk(Team team)
     {
-        return (int)Math.Round(PartsOf(team).Sum(part =>
+        // A good chief mechanic keeps worn parts going longer.
+        return (int)Math.Round(StaffRules.EffectsOf(team).FailureRiskScale * PartsOf(team).Sum(part =>
         {
             int worn = Math.Max(0, WornThreshold - part.Condition);
             return worn * worn * 0.35;
@@ -271,10 +271,11 @@ public static class CarDevelopment
     /// <summary>Wears every part and moves projects on by one race.</summary>
     public static PartRaceReport AfterRace(Team team, CircuitProfile circuit, SeededRandom random)
     {
+        double care = StaffRules.EffectsOf(team).PartWearScale;
         var parts = PartsOf(team)
             .Select(part =>
             {
-                double wear = WearPerRace(part.Part, part.Spec, circuit) * (0.85 + random.NextInt(0, 31) / 100d);
+                double wear = WearPerRace(part.Part, part.Spec, circuit) * care * (0.85 + random.NextInt(0, 31) / 100d);
                 return part with { Condition = Math.Max(0, part.Condition - (int)Math.Round(wear)) };
             })
             .ToList();

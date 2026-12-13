@@ -9,11 +9,7 @@ public static class PlayerRaceEntryBuilder
         int driverPace = team.Drivers.Count == 0
             ? 50
             : team.Drivers.Max(driver => driver.Pace);
-        int strategyRating = team.Staff
-            .Where(staff => staff.Role == "Race Strategist")
-            .Select(staff => staff.Strategy)
-            .DefaultIfEmpty(50)
-            .Max();
+        StaffEffects staff = StaffRules.EffectsOf(team);
 
         return new RaceEntry(
             team.Name,
@@ -21,8 +17,12 @@ public static class PlayerRaceEntryBuilder
             ratings.Aero.Value,
             ratings.Reliability.Value,
             driverPace,
-            StrategyRating: strategyRating,
+            StrategyRating: staff.Strategy,
             Attributes: ratings.Attributes,
-            WornPartRisk: CarDevelopment.FailureRisk(team));
+            WornPartRisk: CarDevelopment.FailureRisk(team),
+            PitStopDelta: staff.PitStopDelta,
+            PitErrorPerMille: staff.PitErrorPerMille,
+            PenaltyPerMille: staff.PenaltyPerMille,
+            TyreWearScale: staff.TyreWearScale);
     }
 }

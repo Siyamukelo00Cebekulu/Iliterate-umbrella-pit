@@ -142,7 +142,10 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 DriverMarket();
                 break;
             case "Staff":
-                TeamView(TeamTab.Staff);
+                StaffScreen();
+                break;
+            case "Staff market":
+                StaffMarket();
                 break;
             case "Standings":
                 TeamView(TeamTab.Standings);
@@ -369,8 +372,204 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 case TeamTab.Facilities when key.Key == ConsoleKey.Enter:
                     UpgradeFacility(selected);
                     break;
+                case TeamTab.Staff when char.ToUpperInvariant(key.KeyChar) == 'M':
+                    StaffMarket();
+                    break;
+                case TeamTab.Staff when key.Key == ConsoleKey.Enter:
+                    StaffScreen();
+                    break;
             }
         }
+    }
+
+    // Staff: the roster by department, a card for the chosen seat.
+    void StaffScreen(int selected = 0)
+    {
+        var renderer = new StaffRenderer(theme);
+        if (session.GetSnapshot().StaffOffer is StaffOfferSnapshot pending)
+        {
+            int offered = StaffRules.Seats.ToList().FindIndex(seat =>
+                session.GetSnapshot().Team!.Staff.Any(member =>
+                    member.Id == pending.StaffId && member.Role == seat.Role && member.Seat == seat.Seat));
+            selected = offered >= 0 ? offered : selected;
+        }
+
+        while (true)
+        {
+            var picked = screen.Browse(
+                "Staff",
+                StaffRenderer.SeatCount,
+                selected,
+                (index, width) => renderer.Roster(session.GetSnapshot(), index, width),
+                StaffRenderer.RosterHints,
+                key => char.ToUpperInvariant(key.KeyChar) is 'M' or 'F',
+                _ => StaffRenderer.Advice(session.GetSnapshot()));
+            if (picked is not var (key, index))
+            {
+                return;
+            }
+
+            selected = index;
+            GameSnapshot snapshot = session.GetSnapshot();
+            StaffSnapshot? member = StaffRenderer.Holder(snapshot.Team!, index);
+            (string role, int seat) = StaffRules.Seats[index];
+            switch (char.ToUpperInvariant(key.KeyChar))
+            {
+                case 'M':
+                    StaffMarket(role, seat);
+                    break;
+                case 'F' when member is not null:
+                    ReleaseStaff(member);
+                    break;
+                case 'F':
+                    screen.SetStatus("That seat is already empty.", StatusKind.Info);
+                    break;
+                default:
+                    StaffOptions(snapshot, member, role, seat);
+                    break;
+            }
+        }
+    }
+
+    void StaffOptions(GameSnapshot snapshot, StaffSnapshot? member, string role, int seat)
+    {
+        if (member is null)
+        {
+            StaffMarket(role, seat);
+            return;
+        }
+
+        var options = new List<(string Label, Action Run)>();
+        if (snapshot.StaffOffer is StaffOfferSnapshot offer && offer.StaffId == member.Id)
+        {
+            options.Add(($"Match {offer.RivalTeam}: pay {CarPartsRenderer.Money(offer.OfferedSalary)} a race", () => Report(
+                session.Execute(new AnswerStaffOfferCommand(true)),
+                $"{member.Name} stays on {CarPartsRenderer.Money(offer.OfferedSalary)} a race.",
+                "Unable to match the offer.")));
+            options.Add(($"Let {member.Name} go: {offer.RivalTeam} pay {CarPartsRenderer.Money(offer.ReleaseFee)}", () =>
+            {
+                Report(
+                    session.Execute(new AnswerStaffOfferCommand(false)),
+                    $"{member.Name} leaves for {offer.RivalTeam}. Hire a replacement from the market (M).",
+                    "Unable to answer the offer.");
+            }));
+        }
+
+        options.Add(("Find a replacement in the market", () => StaffMarket(role, seat)));
+        options.Add(($"Release {member.Name} (severance {CarPartsRenderer.Money(member.Severance)})", () => ReleaseStaff(member)));
+        options.Add(("Back", () => { }));
+        int? answer = screen.Choose(
+            $"{member.Name}, {StaffRenderer.SeatLabel(role, seat).ToLowerInvariant()}",
+            options.Select(option => option.Label).ToArray(),
+            detail: $"Rating {member.Rating}, {member.RacesRemaining} races left at {CarPartsRenderer.Money(member.SalaryPerRace)} a race. " +
+                "Contracts renew by themselves at the going rate.");
+        if (answer is int chosen)
+        {
+            options[chosen].Run();
+        }
+    }
+
+    void ReleaseStaff(StaffSnapshot member)
+    {
+        int? answer = screen.Choose(
+            $"Release {member.Name}?",
+            new[] { $"Release for {CarPartsRenderer.Money(member.Severance)} severance", "Keep" },
+            detail: "The seat stays empty until you hire someone: the team works as if it had a 30-rated stand-in.");
+        if (answer == 0)
+        {
+            Report(
+                session.Execute(new FireStaffCommand(member.Id)),
+                $"{member.Name} has left. Hire a replacement from the market (M).",
+                "Unable to release them.");
+        }
+    }
+
+    // The staff market: LEFT/RIGHT for the role, UP/DOWN for a candidate.
+    void StaffMarket(string? role = null, int seat = 0)
+    {
+        var renderer = new StaffRenderer(theme);
+        int roleIndex = Math.Max(0, StaffRules.Roles.ToList().FindIndex(item => item.Name == role));
+        var selectedByRole = new Dictionary<int, int>();
+        while (true)
+        {
+            int current = roleIndex;
+            int currentSeat = seat;
+            var picked = screen.Browse(
+                "Staff market",
+                StaffRenderer.Candidates(session.GetSnapshot(), current).Count,
+                selectedByRole.GetValueOrDefault(current),
+                (index, width) => renderer.Market(session.GetSnapshot(), current, index, currentSeat, width),
+                StaffRenderer.MarketHints,
+                key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab);
+            if (picked is not var (key, selected))
+            {
+                return;
+            }
+
+            selectedByRole[current] = selected;
+            if (key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab)
+            {
+                bool back = key.Key == ConsoleKey.LeftArrow ||
+                    (key.Key == ConsoleKey.Tab && key.Modifiers.HasFlag(ConsoleModifiers.Shift));
+                roleIndex = StaffRenderer.StepRole(current, back ? -1 : 1);
+                seat = 0;
+                continue;
+            }
+
+            GameSnapshot snapshot = session.GetSnapshot();
+            IReadOnlyList<StaffCandidateSnapshot> candidates = StaffRenderer.Candidates(snapshot, current);
+            if (selected >= candidates.Count)
+            {
+                continue;
+            }
+
+            if (SignStaff(snapshot, candidates[selected], currentSeat))
+            {
+                return;
+            }
+        }
+    }
+
+    bool SignStaff(GameSnapshot snapshot, StaffCandidateSnapshot candidate, int seat)
+    {
+        TeamSnapshot team = snapshot.Team!;
+        if (candidate.Role == StaffRules.RaceEngineer && seat == 0 &&
+            team.Staff.Count(member => member.Role == StaffRules.RaceEngineer) >= 2)
+        {
+            StaffSnapshot[] engineers = team.Staff
+                .Where(member => member.Role == StaffRules.RaceEngineer)
+                .OrderBy(member => member.Seat)
+                .ToArray();
+            int? which = screen.Choose(
+                "Which car?",
+                engineers.Select(member => $"Car {member.Seat}: replace {member.Name} ({member.Rating})").ToArray());
+            if (which is not int pickedSeat)
+            {
+                return false;
+            }
+
+            seat = engineers[pickedSeat].Seat;
+        }
+
+        (int fee, int severance, StaffSnapshot? outgoing) = StaffRenderer.SigningCost(team, candidate, seat);
+        string costs = string.Join(", ", new[]
+        {
+            fee > 0 ? $"release fee {CarPartsRenderer.Money(fee)} to {candidate.TeamName}" : null,
+            severance > 0 ? $"severance {CarPartsRenderer.Money(severance)} to {outgoing!.Name}" : null,
+            $"{CarPartsRenderer.Money(candidate.AskingSalary)} a race for {StaffRules.ContractRaces} races"
+        }.Where(item => item is not null));
+        int? answer = screen.Choose(
+            $"Sign {candidate.Name}?",
+            new[] { $"Sign for {CarPartsRenderer.Money(candidate.AskingSalary)} a race", "Not now" },
+            detail: $"Costs: {costs}." + (outgoing is null ? string.Empty : $" {outgoing.Name} goes to the market."));
+        if (answer != 0)
+        {
+            return false;
+        }
+
+        CommandResult result = session.Execute(new HireStaffCommand(candidate.Id, seat));
+        Report(result, $"{candidate.Name} joins the team.", "Unable to sign them.");
+        return result.Succeeded;
     }
 
     void DriverOptions(int index)

@@ -101,7 +101,7 @@ public static class SeasonEngine
             ? teamEntry with
             {
                 DriverName = playerTeam.Drivers[0].Name,
-                DriverPace = playerTeam.Drivers[0].Pace
+                DriverPace = playerTeam.Drivers[0].Pace + StaffRules.PaceBonus(playerTeam, 1)
             }
             : teamEntry with { DriverName = $"{playerTeam.Name} Reserve Driver" };
         entries.Add(practice is null
@@ -113,7 +113,7 @@ public static class SeasonEngine
             RaceEntry secondPlayerEntry = teamEntry with
             {
                 DriverName = playerTeam.Drivers[1].Name,
-                DriverPace = playerTeam.Drivers[1].Pace
+                DriverPace = playerTeam.Drivers[1].Pace + StaffRules.PaceBonus(playerTeam, 2)
             };
             entries.Add(practice is null
                 ? secondPlayerEntry
@@ -143,11 +143,13 @@ public static class SeasonEngine
                 }
 
                 RaceEntry aiEntry = PlayerRaceEntryBuilder.Build(aiTeam);
+                int car = 0;
                 foreach (Driver driver in aiTeam.Drivers.Take(2))
                 {
+                    car++;
                     entries.Add(aiEntry with
                     {
-                        DriverPace = driver.Pace,
+                        DriverPace = driver.Pace + StaffRules.PaceBonus(aiTeam, car),
                         DriverName = driver.Name
                     });
                     if (entries.Count >= 20)

@@ -80,7 +80,7 @@ public sealed class TeamViewTests
 
         Assert.Equal("Race operations - Second", finances.Transactions[0].Description);
         FinanceCategorySnapshot staff = finances.Categories!.Single(category => category.Category == "Staff");
-        Assert.Equal(2 * FinanceRules.StaffCost, staff.Expense);
+        Assert.Equal(2 * StaffRules.Wages(session.State.PlayerTeam!), staff.Expense);
         Assert.Equal(
             finances.Balance,
             finances.Categories!.Sum(category => category.Income - category.Expense));

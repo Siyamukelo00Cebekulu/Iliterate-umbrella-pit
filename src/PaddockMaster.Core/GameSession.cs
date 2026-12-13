@@ -1,6 +1,6 @@
 namespace PaddockMaster.Core;
 
-public sealed class GameSession
+public sealed partial class GameSession
 {
     private readonly SeededRandom _random;
     private readonly NamePools _namePools;
@@ -88,13 +88,7 @@ public sealed class GameSession
                         driver.Id))
                     .ToArray(),
                 State.PlayerTeam.Staff
-                    .Select(staff => new StaffSnapshot(
-                        staff.Name,
-                        staff.Role,
-                        staff.Rating,
-                        staff.Engineering,
-                        staff.Strategy,
-                        staff.Development))
+                    .Select(ToSnapshot)
                     .ToArray(),
                 new CarSnapshot(
                     ratings.Power.Value,
@@ -234,7 +228,9 @@ public sealed class GameSession
             driverMarket,
             GetMaximumContractRaces(),
             SeasonCalendar.Build(State.Season, State.PlayerTeam?.Name),
-            State.News);
+            State.News,
+            StaffMarketSnapshot(),
+            StaffOfferSnapshot());
     }
 
     private GameSession(
@@ -262,7 +258,7 @@ public sealed class GameSession
 
     internal static GameSession Restore(GameState state, NamePools namePools)
     {
-        return new GameSession(state, namePools);
+        return new GameSession(WithFullStaff(state), namePools);
     }
 
     public CommandResult Execute(GameCommand command)
@@ -284,6 +280,9 @@ public sealed class GameSession
             AdvanceDevelopmentCommand => ExecuteAdvanceDevelopment(),
             StartPartProjectCommand startProject => ExecuteStartPartProject(startProject),
             ReplacePartCommand replacePart => ExecuteReplacePart(replacePart),
+            HireStaffCommand hire => ExecuteHireStaff(hire),
+            FireStaffCommand fire => ExecuteFireStaff(fire),
+            AnswerStaffOfferCommand answer => ExecuteAnswerStaffOffer(answer),
             StartSeasonCommand startSeason => ExecuteStartSeason(startSeason),
             RunPracticeCommand practice => ExecuteRunPractice(practice),
             CompleteCurrentSeasonRaceCommand completeRace => ExecuteCompleteCurrentRace(completeRace),
@@ -442,6 +441,8 @@ public sealed class GameSession
             AiTeams = aiTeams,
             AiCommandHistory = Array.Empty<AiCommandRecord>()
         };
+        State = WithFullStaff(State);
+        team = State.PlayerTeam!;
 
         var createdEvent = new TeamCreatedEvent(
             DateTimeOffset.UtcNow,
@@ -708,10 +709,14 @@ public sealed class GameSession
             return new CommandResult(false, "Recurring costs for this period were already applied.", Array.Empty<GameEvent>());
         }
 
+        // Staff are paid their wages; a good operations manager trims running costs.
+        int staffCost = StaffRules.Wages(State.PlayerTeam);
+        int raceCost = (int)Math.Round(
+            FinanceRules.RaceCost * StaffRules.EffectsOf(State.PlayerTeam).OperationsCostScale / 1_000d) * 1_000;
         finances = FinanceRules.ApplyTransaction(
             finances,
             TransactionKind.Expense,
-            FinanceRules.StaffCost,
+            staffCost,
             "Staff",
             staffDescription,
             _random.NextGuid());
@@ -721,14 +726,14 @@ public sealed class GameSession
             State.PlayerTeam.Id,
             finances.Transactions[^1].Id,
             TransactionKind.Expense,
-            FinanceRules.StaffCost,
+            staffCost,
             "Staff",
             staffDescription));
 
         finances = FinanceRules.ApplyTransaction(
             finances,
             TransactionKind.Expense,
-            FinanceRules.RaceCost,
+            raceCost,
             "Race operations",
             raceDescription,
             _random.NextGuid());
@@ -737,7 +742,7 @@ public sealed class GameSession
             State.PlayerTeam.Id,
             finances.Transactions[^1].Id,
             TransactionKind.Expense,
-            FinanceRules.RaceCost,
+            raceCost,
             "Race operations",
             raceDescription));
 
@@ -1822,6 +1827,7 @@ public sealed class GameSession
             PlayerTeam = partsTeam,
             AiTeams = State.AiTeams is null ? null : partsAiTeams
         };
+        payrollEvents.AddRange(ApplyStaffRace());
 
         var updatedEvent = seasonEvent with
         {

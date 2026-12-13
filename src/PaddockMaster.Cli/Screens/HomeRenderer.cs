@@ -68,6 +68,11 @@ public sealed class HomeRenderer
             return "You need two drivers to race: sign one in Driver market.";
         }
 
+        if (snapshot.StaffOffer is StaffOfferSnapshot offer)
+        {
+            return $"{offer.RivalTeam} want {offer.StaffName}: answer in Staff before the next race or they go.";
+        }
+
         string where = NextCircuit(snapshot) is Circuit circuit ? $" before {circuit.Name}" : string.Empty;
         PartSnapshot? worn = team.Development?.Parts
             .Where(part => part.Risk == "HIGH")

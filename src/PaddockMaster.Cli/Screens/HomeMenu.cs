@@ -81,6 +81,11 @@ public static class HomeMenu
         }
 
         items.Add(new("Staff", MenuKind.Info, Team));
+        if (state.Phase != GamePhase.TeamCreation)
+        {
+            items.Add(new("Staff market", MenuKind.Action, Team));
+        }
+
         items.Add(new("Standings", MenuKind.Info, Team));
         if (state.Phase != GamePhase.TeamCreation)
         {

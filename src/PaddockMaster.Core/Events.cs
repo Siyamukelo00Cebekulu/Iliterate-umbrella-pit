@@ -150,6 +150,38 @@ public sealed record PartProjectFinishedEvent(
     bool Succeeded,
     int Refund) : GameEvent(OccurredAt);
 
+public sealed record StaffHiredEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid StaffId,
+    string Name,
+    string Role,
+    int SalaryPerRace,
+    int Fee) : GameEvent(OccurredAt);
+
+public sealed record StaffLeftEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid StaffId,
+    string Name,
+    string Role,
+    string? NewTeam,
+    int Payment) : GameEvent(OccurredAt);
+
+public sealed record StaffOfferEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid StaffId,
+    string RivalTeam,
+    int SalaryPerRace) : GameEvent(OccurredAt);
+
+public sealed record StaffOfferAnsweredEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid StaffId,
+    bool Matched,
+    int SalaryPerRace) : GameEvent(OccurredAt);
+
 public sealed record PartReplacedEvent(
     DateTimeOffset OccurredAt,
     Guid TeamId,

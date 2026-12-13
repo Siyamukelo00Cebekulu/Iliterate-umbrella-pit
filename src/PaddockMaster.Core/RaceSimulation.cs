@@ -31,7 +31,7 @@ public sealed partial class RaceSimulation
                 .Select(sector => entry.DriverPace * 0.45 + CarPerformance.SectorScore(Car, sector) * 0.45)
                 .ToArray();
             StraightScore = CarPerformance.StraightScore(Car);
-            TyreWearFactor = circuit.TyreStress * (1.25 - Car.TyreManagement / 200d);
+            TyreWearFactor = circuit.TyreStress * (1.25 - Car.TyreManagement / 200d) * entry.TyreWearScale;
             FuelBurnFactor = circuit.FuelDemand * (1.2 - Car.FuelEfficiency / 250d);
             double heat = Math.Max(0.5, 1 + (circuit.Heat - 1) * 2 * (1.5 - Car.Cooling / 100d));
             // Worn parts add their own risk on top of the car's reliability.
@@ -430,7 +430,7 @@ public sealed partial class RaceSimulation
             runtime.TyreAge = 0;
             runtime.TyreWear = 0;
             runtime.Fuel = 100;
-            runtime.TotalTime += PitLoss();
+            runtime.TotalTime += PitLoss() + runtime.Entry.PitStopDelta + PitMishaps(runtime);
             runtime.PitStops++;
             runtime.PitRequested = false;
             runtime.PitRequestedTyre = null;
@@ -848,6 +848,33 @@ public sealed partial class RaceSimulation
         runtime.Battery = Math.Clamp(available - deploy, 0, 100);
     }
 
+    /// <summary>
+    /// A pit crew can fumble a stop and a sporting director can let an unsafe
+    /// release through. Only entries with staff risk roll, so grids without
+    /// staff race exactly as before.
+    /// </summary>
+    private double PitMishaps(RuntimeEntry runtime)
+    {
+        RaceEntry entry = runtime.Entry;
+        double lost = 0;
+        if (entry.PitErrorPerMille > 0 && _incidentRandom.NextInt(0, 1000) < entry.PitErrorPerMille)
+        {
+            double slow = 2 + _incidentRandom.NextInt(0, 31) / 10d;
+            lost += slow;
+            _events.Add(new PitStopIssueEvent(
+                entry.TeamName, entry.DriverName, runtime.LapsCompleted, $"Slow stop: {slow.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}s lost on a wheel", slow));
+        }
+
+        if (entry.PenaltyPerMille > 0 && _incidentRandom.NextInt(0, 1000) < entry.PenaltyPerMille)
+        {
+            lost += 5;
+            _events.Add(new PitStopIssueEvent(
+                entry.TeamName, entry.DriverName, runtime.LapsCompleted, "5s time penalty: unsafe release", 5));
+        }
+
+        return lost;
+    }
+
     private double LapWear(RuntimeEntry runtime)
     {
         double stance = runtime.Stance == BattleStance.Attack ? 1.15 : 1.0;
@@ -1071,7 +1098,7 @@ public sealed partial class RaceSimulation
             // Pit stops are served as the car completes the lap.
             if (pitOffset == offset)
             {
-                totalTime += PitLoss();
+                totalTime += PitLoss() + runtime.Entry.PitStopDelta;
                 fuel = 100;
                 tyreWear = 0;
                 if (pitTyre is TyreCompound newTyre)

@@ -54,6 +54,7 @@ public sealed class TeamViewRenderer
         TeamTab.Drivers => "LEFT/RIGHT tab  UP/DOWN driver  ENTER contract  M market  ESC back",
         TeamTab.Car => "LEFT/RIGHT tab  UP/DOWN part  ENTER car & parts  ESC back",
         TeamTab.Facilities => "LEFT/RIGHT tab  UP/DOWN facility  ENTER upgrade  ESC back",
+        TeamTab.Staff => "LEFT/RIGHT tab  ENTER staff  M staff market  ESC back",
         _ => "LEFT/RIGHT tab  ESC back"
     };
 
@@ -727,25 +728,34 @@ public sealed class TeamViewRenderer
 
     private IEnumerable<string> Staff(TeamSnapshot team, int width)
     {
-        int nameWidth = Math.Max(12, width - 1 - 20 - 8 - 7 - 7 - 7);
+        const int roleWidth = 20;
+        const int ratingWidth = 8;
+        const int contractWidth = 10;
+        const int salaryWidth = 12;
+        int nameWidth = Math.Max(12, width - 1 - roleWidth - ratingWidth - contractWidth - salaryWidth);
         var lines = new List<string>
         {
-            " " + _theme.Muted(Pad("NAME", nameWidth) + Pad("ROLE", 20) + Pad("RATING", 8) + Pad("ENG", 7) + Pad("STRAT", 7) + "DEV")
+            " " + _theme.Muted(Pad("ROLE", roleWidth) + Pad("NAME", nameWidth) + Pad("RATING", ratingWidth) + Pad("CONTRACT", contractWidth) + "SALARY")
         };
-        foreach (StaffSnapshot staff in team.Staff)
+        for (int index = 0; index < StaffRenderer.SeatCount; index++)
         {
-            lines.Add(" " + Markup.Escape(Pad(Fit(staff.Name, nameWidth - 1), nameWidth) + Pad(Fit(staff.Role, 19), 20)) +
-                _theme.Header(Pad(staff.Rating.ToString(), 8)) +
-                Markup.Escape(Pad(staff.Engineering.ToString(), 7) + Pad(staff.Strategy.ToString(), 7) + staff.Development));
+            (string role, int seat) = StaffRules.Seats[index];
+            string label = Pad(StaffRenderer.SeatLabel(role, seat), roleWidth);
+            StaffSnapshot? member = StaffRenderer.Holder(team, index);
+            if (member is null)
+            {
+                lines.Add(" " + Markup.Escape(label) + _theme.Warning("vacant"));
+                continue;
+            }
+
+            lines.Add(" " + Markup.Escape(label + Pad(Fit(member.Name, nameWidth - 1), nameWidth)) +
+                _theme.Header(Pad(member.Rating.ToString(), ratingWidth)) +
+                Markup.Escape(Pad($"{member.RacesRemaining} races", contractWidth) + CarPartsRenderer.Money(member.SalaryPerRace)));
         }
 
-        if (team.Staff.Count == 0)
-        {
-            lines.Add(" " + _theme.Muted("No staff hired."));
-        }
-
-        lines.Add(string.Empty);
-        lines.Add(" " + _theme.Muted(Fit("Development skill raises the success chance of part projects.", width - 1)));
+        lines.Add(" " + _theme.Muted(Fit(
+            $"Wages {CarPartsRenderer.Money(team.Staff.Sum(member => member.SalaryPerRace))} a race. ENTER for the staff screen, M for the market.",
+            width - 1)));
         return lines;
     }
 

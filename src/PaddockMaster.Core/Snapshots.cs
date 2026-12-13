@@ -26,7 +26,42 @@ public sealed record StaffSnapshot(
     int Rating,
     int Engineering = 50,
     int Strategy = 50,
-    int Development = 50);
+    int Development = 50,
+    Guid Id = default,
+    int Seat = 0,
+    int SalaryPerRace = 0,
+    int RacesRemaining = 0,
+    int Age = 0,
+    string Department = "",
+    IReadOnlyList<string>? Effects = null,
+    int Severance = 0);
+
+/// <summary>
+/// Someone you could sign: a free agent, or a rival's staff (TeamName set,
+/// with a release fee). ShownRating is what your scouts report; Estimated
+/// means it may be off.
+/// </summary>
+public sealed record StaffCandidateSnapshot(
+    Guid Id,
+    string Name,
+    string Role,
+    int Age,
+    string? TeamName,
+    int ShownRating,
+    bool Estimated,
+    int AskingSalary,
+    int ReleaseFee,
+    IReadOnlyList<string> Effects);
+
+/// <summary>A rival's offer for one of your staff.</summary>
+public sealed record StaffOfferSnapshot(
+    Guid StaffId,
+    string StaffName,
+    string Role,
+    string RivalTeam,
+    int CurrentSalary,
+    int OfferedSalary,
+    int ReleaseFee);
 
 public sealed record CarSnapshot(
     int Power,
@@ -111,4 +146,6 @@ public sealed record GameSnapshot(
     IReadOnlyList<DriverMarketSnapshot>? DriverMarket = null,
     int MaximumContractRaces = 10,
     CalendarSnapshot? Calendar = null,
-    IReadOnlyList<NewsItem>? News = null);
+    IReadOnlyList<NewsItem>? News = null,
+    IReadOnlyList<StaffCandidateSnapshot>? StaffMarket = null,
+    StaffOfferSnapshot? StaffOffer = null);

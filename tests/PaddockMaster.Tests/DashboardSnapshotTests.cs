@@ -23,7 +23,7 @@ public sealed class DashboardSnapshotTests
                 Assert.True(driver.Potential.Minimum <= driver.Potential.Maximum);
                 Assert.Equal(driver.Potential, driver.Potential);
             });
-        Assert.Equal(2, snapshot.Team.Staff.Count);
+        Assert.Equal(StaffRules.Seats.Count, snapshot.Team.Staff.Count);
         Assert.Equal(2, snapshot.Team.Facilities.Count);
         Assert.True(snapshot.Team.Car.Power >= 0);
     }

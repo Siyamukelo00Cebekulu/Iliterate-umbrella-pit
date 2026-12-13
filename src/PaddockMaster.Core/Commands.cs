@@ -53,6 +53,19 @@ public sealed record StartPartProjectCommand(CarPart Part, string Spec) : GameCo
 /// <summary>Fits a new copy of the current spec, restoring the part to full condition.</summary>
 public sealed record ReplacePartCommand(CarPart Part) : GameCommand;
 
+/// <summary>
+/// Signs a free agent or a rival's staff member. A rival is paid the release
+/// fee. Whoever holds the seat now leaves with severance. For a race
+/// engineer, <paramref name="Seat"/> picks the car (1 or 2).
+/// </summary>
+public sealed record HireStaffCommand(Guid StaffId, int Seat = 0) : GameCommand;
+
+/// <summary>Lets a member of staff go, paying up to three races of salary.</summary>
+public sealed record FireStaffCommand(Guid StaffId) : GameCommand;
+
+/// <summary>Answers a rival's offer: match their salary, or let your staff member go for the release fee.</summary>
+public sealed record AnswerStaffOfferCommand(bool Match) : GameCommand;
+
 public sealed record CommandResult(
     bool Succeeded,
     string? Error,

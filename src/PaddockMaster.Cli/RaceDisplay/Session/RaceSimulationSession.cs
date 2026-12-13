@@ -1189,6 +1189,33 @@ public sealed class RaceSimulationSession : IRaceSession
                         $"{failure.TeamName} car stopped: mechanical failure.",
                         new[] { failure.TeamName }));
                     break;
+                case PitStopIssueEvent issue:
+                {
+                    _raceControlMessages.Add(new RaceControlMessageView(
+                        issue.Lap,
+                        null,
+                        2,
+                        RaceControlMessageType.Incident,
+                        $"{issue.DriverName ?? issue.TeamName}: {issue.Description}.",
+                        new[] { issue.DriverName ?? issue.TeamName }));
+                    if (string.Equals(issue.TeamName, _playerTeamName, StringComparison.Ordinal))
+                    {
+                        int carNumber = FindCarNumber(issue.DriverName);
+                        AppendRadioMessage(
+                            carNumber,
+                            lap,
+                            RadioMessageType.Engineer,
+                            "Pit Crew Chief",
+                            "Team",
+                            $"{issue.Description}. Sorry, we'll tidy that up.",
+                            needsReply: false,
+                            quickOptions: null,
+                            actions: null,
+                            strategyKey: $"pit-issue-{carNumber}-{issue.Lap}-{_radioHistory.Count}");
+                    }
+
+                    break;
+                }
                 case CarRetiredEvent retired:
                     _raceControlMessages.Add(new RaceControlMessageView(
                         retired.Lap,

@@ -122,7 +122,10 @@ public sealed class CarDevelopmentTests
         };
 
         Assert.Equal(reliability - 6, new CarRatingResolver().Resolve(worn).Attributes.Reliability);
-        Assert.Equal(140, CarDevelopment.FailureRisk(worn));
+        // 20 points under the threshold: 20 x 20 x 0.35 = 140, scaled by the chief mechanic.
+        Assert.Equal(
+            (int)Math.Round(140 * StaffRules.EffectsOf(worn).FailureRiskScale),
+            CarDevelopment.FailureRisk(worn));
         Assert.Equal("HIGH", CarDevelopment.Risk(10));
 
         string path = Path.Combine(Path.GetTempPath(), $"paddock-parts-{Guid.NewGuid():N}.json");

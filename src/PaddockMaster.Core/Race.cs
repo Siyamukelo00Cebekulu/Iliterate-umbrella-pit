@@ -10,7 +10,11 @@ public sealed record RaceEntry(
     string? DriverName = null,
     int StrategyRating = 50,
     CarAttributes? Attributes = null,
-    int WornPartRisk = 0)
+    int WornPartRisk = 0,
+    double PitStopDelta = 0,
+    int PitErrorPerMille = 0,
+    int PenaltyPerMille = 0,
+    double TyreWearScale = 1)
 {
     /// <summary>
     /// The twelve attributes the race uses. Entries built without them (demo
@@ -271,6 +275,14 @@ public sealed record PitCompletedEvent(
     string TeamName,
     TyreCompound Tyre,
     string? DriverName = null) : RaceEvent;
+
+/// <summary>A slow stop or a penalty at a pit stop: time lost, and why.</summary>
+public sealed record PitStopIssueEvent(
+    string TeamName,
+    string? DriverName,
+    int Lap,
+    string Description,
+    double SecondsLost) : RaceEvent;
 
 public sealed record PaceChangedEvent(
     string TeamName,

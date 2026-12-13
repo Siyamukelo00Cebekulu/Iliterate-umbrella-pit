@@ -55,15 +55,6 @@ public sealed class CarRatingResolver
             aeroModifiers.Add(new RatingModifier("Wind tunnel", modifier));
         }
 
-        Staff? chiefEngineer = team.Staff.FirstOrDefault(
-            staff => staff.Role == "Chief Engineer");
-        if (chiefEngineer is not null)
-        {
-            powerModifiers.Add(new RatingModifier(
-                "Chief engineer",
-                (chiefEngineer.Engineering - 50) / 10));
-        }
-
         RdAllocation allocation = team.RdAllocation ?? new RdAllocation(0, 0, 0);
         powerModifiers.Add(new RatingModifier("R&D allocation", allocation.Power / 10));
         aeroModifiers.Add(new RatingModifier("R&D allocation", allocation.Aero / 10));
@@ -116,19 +107,33 @@ public sealed class CarRatingResolver
             values[attribute] += delta;
         }
 
+        CarAttributes withParts = CarAttributes.FromValues(values);
+
+        // Engineering staff move the attributes their department works on.
+        foreach ((CarAttribute attribute, int delta) in StaffRules.EffectsOf(team).AttributeDeltas)
+        {
+            values[attribute] += delta;
+        }
+
         CarAttributes attributes = CarAttributes.FromValues(values);
-        AddPartsModifier(powerModifiers, CarFamily.Power);
-        AddPartsModifier(aeroModifiers, CarFamily.Aero);
-        AddPartsModifier(chassisModifiers, CarFamily.Chassis);
-        AddPartsModifier(reliabilityModifiers, CarFamily.Reliability);
+        AddModifier(powerModifiers, CarFamily.Power);
+        AddModifier(aeroModifiers, CarFamily.Aero);
+        AddModifier(chassisModifiers, CarFamily.Chassis);
+        AddModifier(reliabilityModifiers, CarFamily.Reliability);
 
         // Keeps each family's rating equal to the average of its attributes.
-        void AddPartsModifier(List<RatingModifier> modifiers, CarFamily family)
+        void AddModifier(List<RatingModifier> modifiers, CarFamily family)
         {
-            int change = attributes.FamilyAverage(family) - familyLevel.FamilyAverage(family);
-            if (change != 0)
+            int parts = withParts.FamilyAverage(family) - familyLevel.FamilyAverage(family);
+            if (parts != 0)
             {
-                modifiers.Add(new RatingModifier("Parts", change));
+                modifiers.Add(new RatingModifier("Parts", parts));
+            }
+
+            int staff = attributes.FamilyAverage(family) - withParts.FamilyAverage(family);
+            if (staff != 0)
+            {
+                modifiers.Add(new RatingModifier("Staff", staff));
             }
         }
 

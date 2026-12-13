@@ -6,22 +6,13 @@ public static class PracticeEngine
     {
         int skill = focus switch
         {
-            PracticeFocus.Power or
-            PracticeFocus.Aerodynamics or
-            PracticeFocus.Reliability => team.Staff
-                .Where(staff => staff.Role == "Chief Engineer")
-                .Select(staff => staff.Engineering)
-                .DefaultIfEmpty(50)
-                .Max(),
+            PracticeFocus.Power or PracticeFocus.Reliability => StaffRules.RatingOf(team, StaffRules.Powertrain),
+            PracticeFocus.Aerodynamics => StaffRules.RatingOf(team, StaffRules.ChiefAerodynamicist),
             PracticeFocus.DriverPreparation => team.Drivers
                 .Select(driver => driver.Pace)
                 .DefaultIfEmpty(50)
                 .Max(),
-            PracticeFocus.RaceStrategy => team.Staff
-                .Where(staff => staff.Role == "Race Strategist")
-                .Select(staff => staff.Strategy)
-                .DefaultIfEmpty(50)
-                .Max(),
+            PracticeFocus.RaceStrategy => StaffRules.RatingOf(team, StaffRules.HeadOfStrategy),
             _ => throw new ArgumentOutOfRangeException(nameof(focus), focus, null)
         };
 

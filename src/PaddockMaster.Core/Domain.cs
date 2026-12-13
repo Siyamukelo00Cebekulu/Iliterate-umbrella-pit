@@ -13,6 +13,10 @@ public sealed record DriverContract(
     int SalaryPerRace,
     int RacesRemaining);
 
+/// <summary>
+/// A member of staff. <paramref name="Seat"/> is 1 or 2 for a race engineer
+/// (which car), 0 otherwise. Free agents have no races left on a contract.
+/// </summary>
 public sealed record Staff(
     Guid Id,
     string Name,
@@ -20,7 +24,11 @@ public sealed record Staff(
     int Rating,
     int Engineering = 50,
     int Strategy = 50,
-    int Development = 50);
+    int Development = 50,
+    int Seat = 0,
+    int SalaryPerRace = 0,
+    int RacesRemaining = 0,
+    int Age = 0);
 
 public sealed record VehicleComponents(
     int Engine,
@@ -146,4 +154,6 @@ public sealed record GameState(
     IReadOnlyList<Team>? AiTeams = null,
     IReadOnlyList<AiCommandRecord>? AiCommandHistory = null,
     int SaveVersion = 0,
-    IReadOnlyList<NewsItem>? News = null);
+    IReadOnlyList<NewsItem>? News = null,
+    IReadOnlyList<Staff>? StaffMarket = null,
+    StaffOffer? StaffOffer = null);

@@ -42,9 +42,11 @@ public sealed class FinanceTests
 
         Assert.True(first.Succeeded);
         Assert.False(second.Succeeded);
+        Team team = session.State.PlayerTeam!;
+        int raceCost = (int)Math.Round(FinanceRules.RaceCost * StaffRules.EffectsOf(team).OperationsCostScale / 1_000d) * 1_000;
         Assert.Equal(
-            9_450_000,
-            session.State.PlayerTeam!.Finances!.Balance);
+            10_000_000 - StaffRules.Wages(team) - raceCost,
+            team.Finances!.Balance);
     }
 
     [Fact]
