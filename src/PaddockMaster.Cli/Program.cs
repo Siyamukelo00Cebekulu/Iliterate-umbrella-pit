@@ -136,18 +136,16 @@ async Task RunCareerAsync(GameSession session, string slotName)
         switch (choice)
         {
             case "View":
-            {
-                DashboardSection[] sections = Enum.GetValues<DashboardSection>();
-                int? picked = screen.Choose(
-                    "View",
-                    sections.Select(DashboardRenderer.GetSectionTitle).ToArray());
-                if (picked is int index)
+                if (session.GetSnapshot().Team is null)
                 {
-                    screen.ShowSection(sections[index]);
+                    screen.ShowSection(DashboardSection.Overview);
+                }
+                else
+                {
+                    TeamView();
                 }
 
                 break;
-            }
             case "Season calendar":
                 screen.ShowSection(DashboardSection.Calendar);
                 break;
@@ -268,22 +266,8 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 CarAndParts();
                 break;
             case "Upgrade facility":
-            {
-                FacilitySnapshot[] facilities = session.GetSnapshot().Team!.Facilities.ToArray();
-                int? picked = screen.Choose(
-                    "Upgrade facility",
-                    facilities.Select(facility =>
-                        $"{facility.Name,-24} level {facility.Level}   next {facility.NextUpgradeCost:C0}").ToArray());
-                if (picked is int index)
-                {
-                    Report(
-                        session.Execute(new UpgradeFacilityCommand(facilities[index].Name)),
-                        $"{facilities[index].Name} upgraded.",
-                        "Upgrade failed.");
-                }
-
+                TeamView(TeamTab.Facilities);
                 break;
-            }
             case "Sign driver":
                 SignDriver();
                 break;
@@ -301,31 +285,167 @@ async Task RunCareerAsync(GameSession session, string slotName)
                     break;
                 }
 
-                DriverContractSnapshot contract = contracts[index];
-                CommandResult result = session.Execute(new ReleaseDriverCommand(contract.DriverId));
-                if (result.Succeeded && session.State.PlayerTeam!.Drivers.Count < 2)
-                {
-                    screen.SetStatus(
-                        $"Released {contract.DriverName}. Sign a replacement before the next race.",
-                        StatusKind.Warning);
-                }
-                else
-                {
-                    Report(
-                        result,
-                        $"Released {contract.DriverName} for {contract.ReleaseFee:C0}.",
-                        "Unable to release driver.");
-                }
-
+                ReleaseDriver(contracts[index]);
                 break;
             }
         }
     }
 
-    void CarAndParts()
+    void ReleaseDriver(DriverContractSnapshot contract)
+    {
+        CommandResult result = session.Execute(new ReleaseDriverCommand(contract.DriverId));
+        if (result.Succeeded && session.State.PlayerTeam!.Drivers.Count < 2)
+        {
+            screen.SetStatus(
+                $"Released {contract.DriverName}. Sign a replacement before the next race.",
+                StatusKind.Warning);
+        }
+        else
+        {
+            Report(
+                result,
+                $"Released {contract.DriverName} for {contract.ReleaseFee:C0}.",
+                "Unable to release driver.");
+        }
+    }
+
+    // The team view: one screen per tab, LEFT/RIGHT (or TAB) to switch.
+    void TeamView(TeamTab tab = TeamTab.Drivers)
+    {
+        var view = new TeamViewRenderer(theme);
+        var selectedByTab = new Dictionary<TeamTab, int>();
+        while (true)
+        {
+            GameSnapshot snapshot = session.GetSnapshot();
+            TeamTab current = tab;
+            var picked = screen.Browse(
+                "Team view",
+                TeamViewRenderer.Count(snapshot, current),
+                selectedByTab.GetValueOrDefault(current),
+                (index, width) => view.Body(session.GetSnapshot(), current, index, width),
+                TeamViewRenderer.Hints(current),
+                key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab ||
+                    (current == TeamTab.Drivers && char.ToUpperInvariant(key.KeyChar) == 'M'),
+                index => TeamViewRenderer.Advice(session.GetSnapshot(), current, index));
+            if (picked is not var (key, selected))
+            {
+                return;
+            }
+
+            selectedByTab[current] = selected;
+            if (key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab)
+            {
+                bool back = key.Key == ConsoleKey.LeftArrow ||
+                    (key.Key == ConsoleKey.Tab && key.Modifiers.HasFlag(ConsoleModifiers.Shift));
+                tab = TeamViewRenderer.Step(current, back ? -1 : 1);
+                continue;
+            }
+
+            switch (current)
+            {
+                case TeamTab.Drivers when char.ToUpperInvariant(key.KeyChar) == 'M':
+                    DriverMarket();
+                    break;
+                case TeamTab.Drivers when key.Key == ConsoleKey.Enter:
+                    DriverOptions(selected);
+                    break;
+                case TeamTab.Car when key.Key == ConsoleKey.Enter:
+                    CarAndParts(selected);
+                    break;
+                case TeamTab.Facilities when key.Key == ConsoleKey.Enter:
+                    UpgradeFacility(selected);
+                    break;
+            }
+        }
+    }
+
+    void DriverOptions(int index)
+    {
+        TeamSnapshot team = session.GetSnapshot().Team!;
+        if (index >= team.Drivers.Count)
+        {
+            return;
+        }
+
+        DriverSnapshot driver = team.Drivers[index];
+        DriverContractSnapshot? contract = team.DriverContracts?.FirstOrDefault(item =>
+            item.DriverId == driver.Id || item.DriverName == driver.Name);
+        if (contract is null)
+        {
+            screen.SetStatus($"{driver.Name} has no contract on file.", StatusKind.Warning);
+            return;
+        }
+
+        if (team.Drivers.Count < 2)
+        {
+            screen.SetStatus("Sign a second driver before releasing one.", StatusKind.Warning);
+            return;
+        }
+
+        int? answer = screen.Choose(
+            $"{driver.Name}",
+            new[] { $"Release {driver.Name} for {contract.ReleaseFee:C0}", "Keep" },
+            detail: $"{contract.RacesRemaining} races left at {contract.SalaryPerRace:C0} a race. " +
+                "After a release, sign a replacement from the market (M) before the next race.");
+        if (answer == 0)
+        {
+            ReleaseDriver(contract);
+        }
+    }
+
+    void DriverMarket()
+    {
+        GameSnapshot snapshot = session.GetSnapshot();
+        bool canSign = session.State.PlayerTeam?.Drivers.Count < 2 &&
+            snapshot.DriverMarket?.Count > 0 &&
+            snapshot.MaximumContractRaces > 0;
+        if (canSign)
+        {
+            SignDriver();
+            return;
+        }
+
+        screen.SetStatus(
+            snapshot.DriverMarket is { Count: > 0 }
+                ? "Your seats are full: release a driver to sign one of these."
+                : "There are no free agents right now.",
+            StatusKind.Info);
+        screen.ShowPage(
+            "Driver market",
+            new DashboardRenderer(theme, AnsiConsole.Console).Build(snapshot, DashboardSection.DriverMarket, includeHeader: false));
+    }
+
+    void UpgradeFacility(int index)
+    {
+        FacilitySnapshot[] facilities = session.GetSnapshot().Team!.Facilities.ToArray();
+        if (index >= facilities.Length)
+        {
+            return;
+        }
+
+        FacilitySnapshot facility = facilities[index];
+        if (facility.Level >= 5)
+        {
+            screen.SetStatus($"{facility.Name} is already at the top level.", StatusKind.Warning);
+            return;
+        }
+
+        int? answer = screen.Choose(
+            $"Upgrade {facility.Name}?",
+            new[] { $"Upgrade to level {facility.Level + 1} for {facility.NextUpgradeCost:C0}", "Not now" },
+            detail: "Upgrades work at once and last the whole career.");
+        if (answer == 0)
+        {
+            Report(
+                session.Execute(new UpgradeFacilityCommand(facility.Name)),
+                $"{facility.Name} upgraded to level {facility.Level + 1}.",
+                "Upgrade failed.");
+        }
+    }
+
+    void CarAndParts(int selected = 0)
     {
         var renderer = new CarPartsRenderer(theme);
-        int selected = 0;
         while (true)
         {
             IReadOnlyList<PartSnapshot> parts = session.GetSnapshot().Team!.Development!.Parts;

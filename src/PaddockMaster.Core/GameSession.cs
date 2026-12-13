@@ -129,13 +129,20 @@ public sealed class GameSession
                         State.PlayerTeam.Finances.Balance,
                         FinanceRules.IsBankrupt(State.PlayerTeam.Finances),
                         State.PlayerTeam.Finances.Transactions
-                            .OrderByDescending(transaction => transaction.Id)
+                            .Reverse()
                             .Take(10)
                             .Select(transaction => new FinancialTransactionSnapshot(
                                 transaction.Kind.ToString(),
                                 transaction.Amount,
                                 transaction.Category,
                                 transaction.Description))
+                            .ToArray(),
+                        State.PlayerTeam.Finances.Transactions
+                            .GroupBy(transaction => transaction.Category)
+                            .Select(group => new FinanceCategorySnapshot(
+                                group.Key,
+                                group.Where(item => item.Kind == TransactionKind.Income).Sum(item => item.Amount),
+                                group.Where(item => item.Kind == TransactionKind.Expense).Sum(item => item.Amount)))
                             .ToArray()),
                 State.PlayerTeam.Sponsors?
                     .Select(sponsor => new SponsorSnapshot(
@@ -188,7 +195,8 @@ public sealed class GameSession
                             ? null
                             : new PracticeResultSnapshot(
                                 seasonEvent.Practice.Focus,
-                                seasonEvent.Practice.RatingBonus)))
+                                seasonEvent.Practice.RatingBonus),
+                        seasonEvent.Results))
                     .ToArray(),
                 State.Season.CurrentEventIndex,
                 State.Season.DriverStandings
@@ -1399,7 +1407,8 @@ public sealed class GameSession
         return (updated, events);
     }
 
-    private static int FacilityUpgradeCost(int currentLevel)
+    /// <summary>What it costs to take a facility from <paramref name="currentLevel"/> to the next level; 0 at the top.</summary>
+    public static int FacilityUpgradeCost(int currentLevel)
     {
         return currentLevel >= 5
             ? 0

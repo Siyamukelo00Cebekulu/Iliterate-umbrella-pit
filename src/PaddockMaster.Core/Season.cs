@@ -83,7 +83,8 @@ public sealed record SeasonEventSnapshot(
     string Name,
     int LapCount,
     bool RaceCompleted,
-    PracticeResultSnapshot? Practice = null);
+    PracticeResultSnapshot? Practice = null,
+    IReadOnlyList<RaceResult>? Results = null);
 
 public sealed record PracticeResultSnapshot(
     PracticeFocus Focus,

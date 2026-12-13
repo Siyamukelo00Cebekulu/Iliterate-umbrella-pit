@@ -57,10 +57,21 @@ public sealed record FinancialTransactionSnapshot(
     string Category,
     string Description);
 
+/// <summary>Everything one category has earned and cost so far.</summary>
+public sealed record FinanceCategorySnapshot(
+    string Category,
+    int Income,
+    int Expense);
+
+/// <summary>
+/// The team's money. <see cref="Transactions"/> holds the latest ones, newest
+/// first; <see cref="Categories"/> totals every transaction so far.
+/// </summary>
 public sealed record FinanceSnapshot(
     int Balance,
     bool Bankrupt,
-    IReadOnlyList<FinancialTransactionSnapshot> Transactions);
+    IReadOnlyList<FinancialTransactionSnapshot> Transactions,
+    IReadOnlyList<FinanceCategorySnapshot>? Categories = null);
 
 public sealed record SponsorSnapshot(
     string Name,
