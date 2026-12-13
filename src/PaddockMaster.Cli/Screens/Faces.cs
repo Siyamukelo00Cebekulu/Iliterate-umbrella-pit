@@ -267,7 +267,7 @@ public static class Faces
 
         string Pick(string[] options, int shift) => options[(int)((hash >> shift) % (uint)options.Length)];
         string hair = Pick(new[] { "   .-~~-.   ", "   ,;;;;,   ", "   ______   ", "   ((((((   ", "   .----.   ", "   //////   " }, 0);
-        string brow = Pick(new[] { "  /      \\  ", "  /\\  ", "  |      |  ", "  /~~~~~~\\  " }, 3);
+        string brow = Pick(new[] { "  /      \\  ", "  /''''''\\  ", "  |      |  ", "  /~~~~~~\\  " }, 3);
         string eyes = Pick(new[] { " o  o ", "[o][o]", " -  - ", " ^  ^ ", " .  . ", " O  o " }, 6);
         string nose = Pick(new[] { "  >   ", "  L   ", "   )  ", "  ..  " }, 9);
         string mouth = Pick(new[] { " \\__/ ", "  --  ", " ____ ", "  ~~  ", " #### " }, 12);

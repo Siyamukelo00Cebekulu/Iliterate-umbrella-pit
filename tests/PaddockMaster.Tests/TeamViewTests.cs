@@ -37,7 +37,10 @@ public sealed class TeamViewTests
         GameSession session = CreateSeasonSession(races: 3);
         GameSnapshot snapshot = session.GetSnapshot();
 
-        string text = string.Join('\n', Render(session, TeamTab.Drivers, 0));
+        string[] frame = Render(session, TeamTab.Drivers, 0);
+        string text = string.Join('\n', frame);
+        Assert.Equal(23, frame.Length);
+        Assert.All(frame, line => Assert.Equal(80, line.Length));
 
         foreach (DriverSnapshot driver in snapshot.Team!.Drivers)
         {
@@ -46,8 +49,9 @@ public sealed class TeamViewTests
 
         Assert.Contains("FORM", text);
         Assert.Matches(@"(P\d+|DNF)", text);
-        Assert.Contains("in drivers'", text);
-        Assert.Contains("CONTRACT", text);
+        Assert.Contains("PTS", text);
+        Assert.Contains("DEAL", text);
+        Assert.Contains("▀▀▀▀", text);
         Assert.Contains("HEAD TO HEAD", text);
         Assert.Contains("MARKET", text);
     }

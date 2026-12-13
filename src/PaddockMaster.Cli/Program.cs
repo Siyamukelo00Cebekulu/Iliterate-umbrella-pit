@@ -286,7 +286,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 CarAndParts();
                 break;
             case "Sign driver":
-                SignDriver();
+                DriverMarket();
                 break;
             case "Release driver":
             {
@@ -606,26 +606,50 @@ async Task RunCareerAsync(GameSession session, string slotName)
         }
     }
 
+    // The driver market: UP/DOWN through free agents, a face card for each.
     void DriverMarket()
     {
-        GameSnapshot snapshot = session.GetSnapshot();
-        bool canSign = session.State.PlayerTeam?.Drivers.Count < 2 &&
-            snapshot.DriverMarket?.Count > 0 &&
-            snapshot.MaximumContractRaces > 0;
-        if (canSign)
+        var renderer = new DriverMarketRenderer(theme);
+        int selected = 0;
+        while (true)
         {
-            SignDriver();
-            return;
-        }
+            var picked = screen.Browse(
+                "Driver market",
+                DriverMarketRenderer.Drivers(session.GetSnapshot()).Count,
+                selected,
+                (index, width) => renderer.Body(session.GetSnapshot(), index, width),
+                DriverMarketRenderer.Hints,
+                advice: _ => DriverMarketRenderer.Advice(session.GetSnapshot()));
+            if (picked is not var (_, index))
+            {
+                return;
+            }
 
-        screen.SetStatus(
-            snapshot.DriverMarket is { Count: > 0 }
-                ? "Your seats are full: release a driver to sign one of these."
-                : "There are no free agents right now.",
-            StatusKind.Info);
-        screen.ShowPage(
-            "Driver market",
-            new DashboardRenderer(theme, AnsiConsole.Console).Build(snapshot, DashboardSection.DriverMarket, includeHeader: false));
+            selected = index;
+            GameSnapshot snapshot = session.GetSnapshot();
+            IReadOnlyList<DriverMarketSnapshot> drivers = DriverMarketRenderer.Drivers(snapshot);
+            if (index >= drivers.Count)
+            {
+                continue;
+            }
+
+            if (DriverMarketRenderer.SeatsFull(snapshot))
+            {
+                screen.SetStatus("Your seats are full: release a driver before signing one.", StatusKind.Warning);
+                continue;
+            }
+
+            if (snapshot.MaximumContractRaces <= 0)
+            {
+                screen.SetStatus("There are no races left this season to sign a driver for.", StatusKind.Warning);
+                continue;
+            }
+
+            if (SignDriver(snapshot, drivers[index]))
+            {
+                return;
+            }
+        }
     }
 
     void UpgradeFacility(int index)
@@ -768,23 +792,8 @@ async Task RunCareerAsync(GameSession session, string slotName)
         }
     }
 
-    void SignDriver()
+    bool SignDriver(GameSnapshot market, DriverMarketSnapshot candidate)
     {
-        GameSnapshot market = session.GetSnapshot();
-        DriverMarketSnapshot[] drivers = market.DriverMarket?.ToArray() ??
-            Array.Empty<DriverMarketSnapshot>();
-        int? picked = screen.Choose(
-            "Sign driver",
-            drivers.Select(driver =>
-                $"{driver.Name,-22} pace {driver.Pace,3}   potential " +
-                $"{driver.Potential.Minimum}-{driver.Potential.Maximum}   " +
-                $"{driver.SuggestedSalaryPerRace:C0}/race").ToArray());
-        if (picked is not int index)
-        {
-            return;
-        }
-
-        DriverMarketSnapshot candidate = drivers[index];
         string detail = $"{candidate.Name}: pace {candidate.Pace}, potential " +
             $"{candidate.Potential.Minimum}-{candidate.Potential.Maximum}.";
         int? salary = screen.AskNumber(
@@ -796,7 +805,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
             detail);
         if (salary is null)
         {
-            return;
+            return false;
         }
 
         int? races = screen.AskNumber(
@@ -808,13 +817,15 @@ async Task RunCareerAsync(GameSession session, string slotName)
             detail);
         if (races is null)
         {
-            return;
+            return false;
         }
 
+        CommandResult result = session.Execute(new SignDriverCommand(candidate.Id, salary.Value, races.Value));
         Report(
-            session.Execute(new SignDriverCommand(candidate.Id, salary.Value, races.Value)),
+            result,
             $"Signed {candidate.Name}: {salary:C0} per race for {races} races.",
             "Unable to sign driver.");
+        return result.Succeeded;
     }
 
     async Task RunSeasonRaceAsync()

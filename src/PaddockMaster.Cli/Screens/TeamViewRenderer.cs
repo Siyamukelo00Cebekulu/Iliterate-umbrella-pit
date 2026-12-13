@@ -247,68 +247,98 @@ public sealed class TeamViewRenderer
         return lines;
     }
 
+    /// <summary>
+    /// A driver's card: the face on the left, eight short rows of numbers
+    /// beside it (pace, potential, form, trend, points, contract, salary, release).
+    /// </summary>
     private IReadOnlyList<string> DriverCard(GameSnapshot snapshot, DriverSnapshot driver, int index, bool selected, int width)
     {
         int inner = width - 4;
         TeamSnapshot team = snapshot.Team!;
-        string Label(string text) => _theme.Muted(Pad(text, 10));
-        var body = new List<string>
-        {
-            Label("PACE") + _theme.Header($"{driver.Pace,2}") + " " + _theme.Header(_theme.PercentBar(driver.Pace, 10)),
-            Label("POTENTIAL") + _theme.Header($"{driver.Potential.Minimum}-{driver.Potential.Maximum}") + "  " +
-                (driver.Potential.Maximum - driver.Pace >= 5
-                    ? _theme.Good("room to grow")
-                    : _theme.Muted("near peak")),
-            Label("FORM") + Form(snapshot, driver.Name)
-        };
+        (IReadOnlyList<string> face, int faceWidth) = Faces.Block(_theme, driver.Name, outfit: Outfit.RaceSuit);
+        int infoWidth = Math.Max(8, inner - faceWidth - 1);
+        string Label(string text) => _theme.Muted(Pad(text, 6));
+        string Value(string text, int used = 6) => Markup.Escape(Fit(text, infoWidth - used));
 
         ChampionshipStandingSnapshot[] standings = snapshot.Season?.DriverStandings.ToArray() ??
             Array.Empty<ChampionshipStandingSnapshot>();
         int place = Array.FindIndex(standings, standing => standing.Name == driver.Name);
-        body.Add(Label("POINTS") + Markup.Escape(place < 0
-            ? "no season yet"
-            : $"{standings[place].Points} · P{place + 1} in drivers'"));
         DriverContractSnapshot? contract = Contract(team, driver);
-        if (contract is not null)
+        string range = $"{driver.Potential.Minimum}-{driver.Potential.Maximum}";
+        string races = contract is null ? "no contract" : Races(contract.RacesRemaining);
+        var info = new List<string>
         {
-            string races = Races(contract.RacesRemaining);
-            string salary = $" · {CarPartsRenderer.Money(contract.SalaryPerRace)}/race";
-            body.Add(Label("CONTRACT") +
-                (contract.RacesRemaining <= 3 ? _theme.Bad(races) : Markup.Escape(races)) +
-                Markup.Escape(Fit(salary, inner - 10 - races.Length)));
-            body.Add(Label("RELEASE") + Markup.Escape(CarPartsRenderer.Money(contract.ReleaseFee)));
+            Label("PACE") + _theme.Header($"{driver.Pace,2}") + " " +
+                _theme.Header(_theme.PercentBar(driver.Pace, Math.Max(1, infoWidth - 9))),
+            Label("POT") + _theme.Header(range) +
+                (driver.Potential.Maximum - driver.Pace >= 5 ? _theme.Good(" grow") : _theme.Muted(" peak")),
+            Label("FORM") + FormFinishes(snapshot, driver.Name, infoWidth - 6),
+            Label("TREND") + FormTrend(snapshot, driver.Name),
+            Label("PTS") + Value(place < 0 ? "no season" : $"{standings[place].Points} · P{place + 1}"),
+            Label("DEAL") + (contract is not null && contract.RacesRemaining <= 3 ? _theme.Bad(Fit(races, infoWidth - 6)) : Value(races)),
+            Label("PAY") + Value(contract is null ? "-" : $"{CarPartsRenderer.Money(contract.SalaryPerRace)}/race"),
+            Label("FEE") + Value(contract is null ? "-" : CarPartsRenderer.Money(contract.ReleaseFee))
+        };
+
+        var body = new List<string>();
+        for (int row = 0; row < face.Count; row++)
+        {
+            body.Add(face[row] + " " + (row < info.Count ? info[row] : string.Empty));
         }
 
         string title = Fit($"#{index + 1} {driver.Name.ToUpperInvariant()}", inner - 2);
         return Box(selected ? _theme.Selected($" {title} ") : _theme.Header(title), body, width);
     }
 
-    private string Form(GameSnapshot snapshot, string driverName)
+    /// <summary>
+    /// Up to the last three finishes that fit in <paramref name="width"/>,
+    /// coloured: points in green, retirements in red.
+    /// </summary>
+    private string FormFinishes(GameSnapshot snapshot, string driverName, int width)
     {
         RaceResult[] results = DriverResults(snapshot, driverName);
         if (results.Length == 0)
         {
-            return _theme.Muted("no races yet");
+            return _theme.Muted("no races");
         }
 
-        string finishes = string.Join(" ", results.TakeLast(3).Select(result =>
+        var shown = new List<RaceResult>();
+        int used = 0;
+        foreach (RaceResult result in results.Reverse().Take(3))
         {
-            string text = Pad(Finish(result), 3);
+            int length = Finish(result).Length + (shown.Count == 0 ? 0 : 1);
+            if (used + length > width)
+            {
+                break;
+            }
+
+            shown.Insert(0, result);
+            used += length;
+        }
+
+        return string.Join(" ", shown.Select(result =>
+        {
+            string text = Finish(result);
             return Retired(result) ? _theme.Bad(text)
                 : SeasonEngine.GetPoints(result.Position) > 0 ? _theme.Good(text)
                 : Markup.Escape(text);
         }));
+    }
+
+    /// <summary>Is the latest result better or worse than the ones before it.</summary>
+    private string FormTrend(GameSnapshot snapshot, string driverName)
+    {
+        RaceResult[] results = DriverResults(snapshot, driverName);
         if (results.Length < 2)
         {
-            return finishes;
+            return _theme.Muted("-");
         }
 
         double latest = Rank(results[^1]);
         double before = results[..^1].TakeLast(3).Average(Rank);
-        string trend = latest < before - 0.5 ? _theme.Good(_theme.Ascii ? "^ rising" : "▲ rising")
+        return latest < before - 0.5 ? _theme.Good(_theme.Ascii ? "^ rising" : "▲ rising")
             : latest > before + 0.5 ? _theme.Bad(_theme.Ascii ? "v slipping" : "▼ slipping")
             : _theme.Muted("steady");
-        return $"{finishes}  {trend}";
     }
 
     private static string? HeadToHead(GameSnapshot snapshot, DriverSnapshot first, DriverSnapshot second)
