@@ -14,8 +14,12 @@ public sealed record RaceEntry(
     double PitStopDelta = 0,
     int PitErrorPerMille = 0,
     int PenaltyPerMille = 0,
-    double TyreWearScale = 1)
+    double TyreWearScale = 1,
+    double Form = 0)
 {
+    /// <summary>Largest weekend form swing, in pace points either way.</summary>
+    public const double MaximumForm = 3.5;
+
     /// <summary>
     /// The twelve attributes the race uses. Entries built without them (demo
     /// grids, unsigned opponents) get a car derived from the three legacy

@@ -412,8 +412,8 @@ public sealed partial class GameSession
                     _random.NextGuid(),
                     "Apex Industries",
                     750_000,
-                    "Finish in the top 8",
-                    8,
+                    "Finish in the top 6",
+                    6,
                     false,
                     false)
             },
@@ -423,8 +423,8 @@ public sealed partial class GameSession
                     _random.NextGuid(),
                     "Championship objective",
                     ObjectiveType.ConstructorsPosition,
-                    8,
-                    12,
+                    6,
+                    LeagueGenerator.TeamCount,
                     false,
                     false)
             },
@@ -471,8 +471,10 @@ public sealed partial class GameSession
         var drivers = Enumerable.Range(1, 2)
             .Select(index =>
             {
+                // Drivers stay close to their team's level so one lucky pair
+                // cannot run away with the season.
                 int pace = Math.Clamp(
-                    leagueTeam.Strength + _random.NextInt(-7, 8),
+                    leagueTeam.Strength + _random.NextInt(-4, 5),
                     40,
                     95);
                 return new Driver(
@@ -550,8 +552,8 @@ public sealed partial class GameSession
                     _random.NextGuid(),
                     $"{leagueTeam.Name} Sponsor",
                     750_000,
-                    "Finish in the top 8",
-                    8,
+                    "Finish in the top 6",
+                    6,
                     false,
                     false)
             },
@@ -561,8 +563,8 @@ public sealed partial class GameSession
                     _random.NextGuid(),
                     "Championship objective",
                     ObjectiveType.ConstructorsPosition,
-                    8,
-                    12,
+                    6,
+                    LeagueGenerator.TeamCount,
                     false,
                     false)
             },
@@ -689,6 +691,39 @@ public sealed partial class GameSession
             cost);
         _events.Add(allocatedEvent);
         return new CommandResult(true, null, new[] { allocatedEvent });
+    }
+
+    /// <summary>Pays <paramref name="team"/> the prize money its cars earned in <paramref name="results"/>.</summary>
+    private (Team Team, GameEvent? Event) PayPrizeMoney(Team team, IReadOnlyList<RaceResult> results, string eventName)
+    {
+        int prize = results
+            .Where(result => result.TeamName == team.Name)
+            .Sum(result => FinanceRules.PrizeMoney(result.Position));
+        if (prize <= 0)
+        {
+            return (team, null);
+        }
+
+        FinancialState finances = team.Finances ??
+            new FinancialState(team.Budget, Array.Empty<FinancialTransaction>());
+        string description = $"Prize money - {eventName}";
+        Guid transactionId = _random.NextGuid();
+        finances = FinanceRules.ApplyTransaction(
+            finances,
+            TransactionKind.Income,
+            prize,
+            FinanceRules.PrizeCategory,
+            description,
+            transactionId);
+        var prizeEvent = new FinancialTransactionEvent(
+            DateTimeOffset.UtcNow,
+            team.Id,
+            transactionId,
+            TransactionKind.Income,
+            prize,
+            FinanceRules.PrizeCategory,
+            description);
+        return (team with { Budget = finances.Balance, Finances = finances }, prizeEvent);
     }
 
     private CommandResult ExecuteRecurringCosts(ApplyRecurringCostsCommand command)
@@ -1797,6 +1832,22 @@ public sealed partial class GameSession
         {
             return sponsorResult;
         }
+
+        // Every team is paid prize money for where its cars finished.
+        (Team prizeTeam, GameEvent? prizeEvent) = PayPrizeMoney(State.PlayerTeam!, results, seasonEvent.Name);
+        if (prizeEvent is not null)
+        {
+            _events.Add(prizeEvent);
+            payrollEvents.Add(prizeEvent);
+        }
+
+        State = State with
+        {
+            PlayerTeam = prizeTeam,
+            AiTeams = State.AiTeams?
+                .Select(aiTeam => PayPrizeMoney(aiTeam, results, seasonEvent.Name).Team)
+                .ToArray()
+        };
 
         // Every car on the grid wore its parts; projects move on a race.
         CircuitProfile circuit = SeasonCalendar.Find(seasonEvent.Name).Character;

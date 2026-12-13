@@ -567,10 +567,10 @@ public sealed class TrackSession
     {
         TyreSet set = car.Tyres[car.TyreIndex!.Value];
         RaceEntry entry = car.Entry;
-        double push = Kind == SessionKind.Qualifying || car.RunLapsLeft == 1 ? -4 : -1;
+        double push = Kind == SessionKind.Qualifying || car.RunLapsLeft == 1 ? -1.2 : -0.3;
         double fuel = Kind == SessionKind.Qualifying ? 0.3 : 1.2;
         double weather = RaceWeather.GripPenalty(set.Compound, _wetness) - (entry.DriverPace - 70) * 0.04 * _wetness;
-        double lap = RaceSimulation.BaseLapSeconds - car.SectorPace[sectorIndex] / 2.2 +
+        double lap = RaceSimulation.BaseLapSeconds - car.SectorPace[sectorIndex] * RaceSimulation.SecondsPerPacePoint +
             RaceSimulation.CompoundPace(set.Compound) +
             RaceSimulation.TyreDegradation(set.Compound, set.Laps) +
             fuel + push + weather + Evolution;
@@ -803,7 +803,7 @@ public sealed class TrackSession
             Index = index;
             CarAttributes attributes = entry.ResolveCar();
             SectorPace = circuit.Sectors
-                .Select(sector => entry.DriverPace * 0.45 + CarPerformance.SectorScore(attributes, sector) * 0.45)
+                .Select(sector => entry.DriverPace * 0.45 + CarPerformance.SectorScore(attributes, sector) * 0.45 + entry.Form)
                 .ToArray();
             WearFactor = circuit.TyreStress * (1.25 - attributes.TyreManagement / 200d) * entry.TyreWearScale;
         }

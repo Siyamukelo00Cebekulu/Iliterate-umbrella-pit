@@ -99,6 +99,10 @@ public static class SeasonEngine
             throw new ArgumentOutOfRangeException(nameof(eventIndex));
         }
 
+        // Weekend form: how well each car and driver suit this event, the same
+        // in qualifying and the race. Drawn from its own stream so the rest
+        // of the grid is unchanged.
+        var form = new SeededRandom(random.State ^ 0x9E3779B97F4A7C15UL);
         var entries = new List<RaceEntry>();
         // Each car carries its own driver's pace; the team build uses the best driver.
         RaceEntry teamEntry = PlayerRaceEntryBuilder.Build(playerTeam);
@@ -209,7 +213,11 @@ public static class SeasonEngine
                 $"Reserve Driver {index}"));
         }
 
-        return entries.Take(20).ToArray();
+        int formSteps = (int)Math.Round(RaceEntry.MaximumForm * 10);
+        return entries
+            .Take(20)
+            .Select(entry => entry with { Form = form.NextInt(-formSteps, formSteps + 1) / 10d })
+            .ToArray();
     }
 
     public static (IReadOnlyList<ChampionshipStanding> Drivers,

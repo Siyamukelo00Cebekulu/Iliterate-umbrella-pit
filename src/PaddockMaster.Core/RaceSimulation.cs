@@ -7,7 +7,15 @@ public sealed partial class RaceSimulation
     internal const double MinimumLapTimeSeconds = 58;
     private const double OvertakeWindowSeconds = 1.0;
     private const double OvertakeTimeLossSeconds = 0.25;
-    internal const double BaseLapSeconds = 118;
+    internal const double BaseLapSeconds = 98;
+
+    /// <summary>
+    /// Lap seconds one point of combined driver and car pace is worth. At 0.15
+    /// the whole field spans a few seconds a lap, so strategy, tyres and
+    /// racecraft can beat a faster car; it was 1/2.2 (0.45), which spread the
+    /// field over 20 seconds and let the fastest car win almost every race.
+    /// </summary>
+    public const double SecondsPerPacePoint = 0.11;
     private const double FuelWeightSecondsPerKg = 0.02;
     private const double BatteryNeutralDeploy = 5;
     private const double SwapMaxGapSeconds = 3.0;
@@ -28,7 +36,7 @@ public sealed partial class RaceSimulation
             Index = index;
             Car = entry.ResolveCar();
             SectorPace = circuit.Sectors
-                .Select(sector => entry.DriverPace * 0.45 + CarPerformance.SectorScore(Car, sector) * 0.45)
+                .Select(sector => entry.DriverPace * 0.45 + CarPerformance.SectorScore(Car, sector) * 0.45 + entry.Form)
                 .ToArray();
             StraightScore = CarPerformance.StraightScore(Car);
             TyreWearFactor = circuit.TyreStress * (1.25 - Car.TyreManagement / 200d) * entry.TyreWearScale;
@@ -160,6 +168,7 @@ public sealed partial class RaceSimulation
                 entry.DriverPace * 0.38 +
                 CarPerformance.LapScore(runtime.Car, _circuit) * 0.48 +
                 runtime.Car.Reliability * 0.08 +
+                entry.Form +
                 variation;
             return (Runtime: runtime, Result: new QualifyingResult(entry.TeamName, score));
         })
@@ -1019,9 +1028,9 @@ public sealed partial class RaceSimulation
         {
             expectedSectorTime += 0.1;
         }
-        // Three independent +/-1.7s sector draws give the same lap-time variance
-        // as the former single +/-3.0s lap draw.
-        double randomVariation = _random.NextInt(-17, 18) / 10d;
+        // Three independent +/-0.8s sector draws: about 0.8s of lap-to-lap
+        // spread, enough to mix a close field without swamping car pace.
+        double randomVariation = _random.NextInt(-8, 9) / 10d;
         return Math.Max(
             MinimumLapTimeSeconds * fraction,
             expectedSectorTime + randomVariation);
@@ -1244,21 +1253,21 @@ public sealed partial class RaceSimulation
         double fuelPenalty = fuel * FuelWeightSecondsPerKg * fuelEfficiencyFactor;
         double paceAdjustment = paceMode switch
         {
-            PaceMode.Push => -4,
-            PaceMode.Conserve => 3,
-            PaceMode.TyreSave => 2.2,
-            PaceMode.FuelSave => 2.0,
+            PaceMode.Push => -1.2,
+            PaceMode.Conserve => 0.9,
+            PaceMode.TyreSave => 0.65,
+            PaceMode.FuelSave => 0.6,
             _ => 0
         } + fuelMix switch
         {
-            FuelMix.Lean => 1.0,
-            FuelMix.Rich => -0.9,
+            FuelMix.Lean => 0.3,
+            FuelMix.Rich => -0.27,
             _ => 0
         };
         // A wet track costs grip (most on the wrong tyre) and rewards driver skill.
         double weather = RaceWeather.GripPenalty(tyre, _wetness) -
             (entry.DriverPace - 70) * 0.04 * _wetness;
-        double lapEquivalent = BaseLapSeconds - runtime.SectorPace[sectorIndex] / 2.2 +
+        double lapEquivalent = BaseLapSeconds - runtime.SectorPace[sectorIndex] * SecondsPerPacePoint +
             CompoundPace(tyre) + degradation + fuelPenalty + paceAdjustment + weather;
         return Math.Max(MinimumLapTimeSeconds, lapEquivalent) * fraction;
     }

@@ -246,8 +246,8 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 break;
             case "Start season":
                 Report(
-                    session.Execute(new StartSeasonCommand(8, 8)),
-                    "Season started. Targets: a driver in the top 8 and P8 in the constructors.",
+                    session.Execute(new StartSeasonCommand(8, 6)),
+                    "Season started. Targets: a driver in the top 8 and P6 in the constructors.",
                     "Unable to start the season.");
                 break;
             case "Next round":

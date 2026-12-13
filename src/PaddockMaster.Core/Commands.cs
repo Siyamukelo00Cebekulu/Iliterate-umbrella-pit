@@ -12,7 +12,7 @@ public sealed record AllocateRdCommand(
     int Reliability) : GameCommand;
 
 public sealed record StartSeasonCommand(
-    int ConstructorsTargetPosition = 8,
+    int ConstructorsTargetPosition = 6,
     int MaximumFinalDriverPosition = 8) : GameCommand;
 
 public sealed record CompleteCurrentSeasonRaceCommand(

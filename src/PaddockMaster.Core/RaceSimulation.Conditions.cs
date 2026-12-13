@@ -39,7 +39,7 @@ public sealed partial class RaceSimulation
         _rain = _weather.RainAt(0);
         _wetness = Math.Min(1, _rain * 1.1);
         _referenceLapSeconds = BaseLapSeconds -
-            _runtime.Average(runtime => runtime.SectorPace.Average()) / 2.2;
+            _runtime.Average(runtime => runtime.SectorPace.Average()) * SecondsPerPacePoint;
     }
 
     /// <summary>On a wet grid every car starts on the tyre the track calls for.</summary>

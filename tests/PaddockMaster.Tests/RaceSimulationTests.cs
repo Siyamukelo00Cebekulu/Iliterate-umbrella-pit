@@ -115,6 +115,29 @@ public sealed class RaceSimulationTests
     }
 
     [Fact]
+    public void TwentyPointsOfDriverPaceAreWorthAboutASecondALap()
+    {
+        RaceEntry[] grid = Enumerable.Range(1, 20)
+            .Select(index => new RaceEntry($"Team {index}", 70, 70, 100, 70))
+            .ToArray();
+        grid[0] = grid[0] with { DriverPace = 90 };
+        const int laps = 20;
+        var race = new RaceSimulation(grid, laps, 11);
+
+        race.RunToEnd();
+
+        IReadOnlyList<RaceResult> results = race.GetResults();
+        double fastest = results.Single(result => result.TeamName == "Team 1").TotalTime;
+        double median = results
+            .Where(result => result.TeamName != "Team 1")
+            .Select(result => result.TotalTime)
+            .OrderBy(time => time)
+            .ElementAt(9);
+        // 20 points x 0.45 weight x SecondsPerPacePoint, about 1 s a lap.
+        Assert.InRange((median - fastest) / laps, 0.5, 2.0);
+    }
+
+    [Fact]
     public void StrategyRatingImprovesFuelEfficiency()
     {
         RaceEntry[] conservativeGrid = CreateEntries();

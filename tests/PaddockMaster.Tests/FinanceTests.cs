@@ -6,6 +6,18 @@ namespace PaddockMaster.Tests;
 public sealed class FinanceTests
 {
     [Fact]
+    public void PrizeMoneyFallsWithPositionAndPaysEveryFinisher()
+    {
+        Assert.Equal(0, FinanceRules.PrizeMoney(0));
+        Assert.Equal(450_000, FinanceRules.PrizeMoney(1));
+        Assert.Equal(429_000, FinanceRules.PrizeMoney(2));
+        Assert.Equal(51_000, FinanceRules.PrizeMoney(20));
+        Assert.All(Enumerable.Range(1, 19), position =>
+            Assert.True(FinanceRules.PrizeMoney(position) > FinanceRules.PrizeMoney(position + 1)));
+        Assert.Equal(50_000, FinanceRules.PrizeMoney(40));
+    }
+
+    [Fact]
     public void IncomeAndExpenseUpdateBalanceAndHistory()
     {
         var state = new FinancialState(

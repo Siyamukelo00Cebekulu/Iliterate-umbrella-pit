@@ -11,7 +11,7 @@ public sealed class AiTeamTests
         GameSession session = CreateSession(2026);
         Team[] aiTeams = session.State.AiTeams!.ToArray();
 
-        Assert.Equal(11, aiTeams.Length);
+        Assert.Equal(LeagueGenerator.TeamCount - 1, aiTeams.Length);
         Assert.All(aiTeams, team =>
         {
             Assert.Equal(10_000_000, team.Budget);
@@ -21,7 +21,7 @@ public sealed class AiTeamTests
             Assert.All(team.DriverContracts, contract =>
                 Assert.Equal(SeasonEngine.EventCount, contract.RacesRemaining));
         });
-        Assert.Equal(11, session.Events.OfType<AiTeamCreatedEvent>().Count());
+        Assert.Equal(LeagueGenerator.TeamCount - 1, session.Events.OfType<AiTeamCreatedEvent>().Count());
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public sealed class AiTeamTests
                 .Select(team => team.Name)
                 .Distinct(StringComparer.Ordinal)
                 .Count());
-        Assert.Equal(11, session.State.AiTeams!.Count);
+        Assert.Equal(LeagueGenerator.TeamCount - 1, session.State.AiTeams!.Count);
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public sealed class AiTeamTests
     }
 
     [Fact]
-    public void AiTeamsUseTheirNamedDriversAndRotateThroughTheTwentyCarGrid()
+    public void AiTeamsUseTheirNamedDriversAndEveryTeamRacesEveryRound()
     {
         GameSession session = CreateSeasonSession(2026);
         Team playerTeam = session.State.PlayerTeam!;
@@ -84,8 +84,9 @@ public sealed class AiTeamTests
         Assert.Equal(20, firstGrid.Count);
         Assert.Equal(20, secondGrid.Count);
         Assert.DoesNotContain(firstGrid, entry => entry.TeamName.StartsWith("Reserve Team"));
-        Assert.Equal(9, firstGrid.Skip(2).Select(entry => entry.TeamName).Distinct().Count());
-        Assert.NotEqual(
+        // Ten teams fill the 20-car grid, so nobody sits a round out.
+        Assert.Equal(aiTeams.Length, firstGrid.Skip(2).Select(entry => entry.TeamName).Distinct().Count());
+        Assert.Equal(
             string.Join(
                 "|",
                 firstGrid.Skip(2).Select(entry => entry.TeamName)
@@ -371,6 +372,69 @@ public sealed class AiTeamTests
             JsonSerializer.Serialize(session.State.Season),
             JsonSerializer.Serialize(replay.State.Season));
     }
+
+    [Fact]
+    public void LeagueHasTenTeamsWithAiTeamsSpreadAcrossTheStrengthTiers()
+    {
+        GameSession session = CreateSession(2026);
+        LeagueTeam[] aiTeams = session.State.League!.Teams.Skip(1).ToArray();
+
+        Assert.Equal(LeagueGenerator.TeamCount, session.State.League.Teams.Count);
+        for (int index = 0; index < aiTeams.Length; index++)
+        {
+            (int minimum, int maximum) = LeagueGenerator.Tiers[index % LeagueGenerator.Tiers.Count];
+            Assert.InRange(aiTeams[index].Strength, minimum, maximum);
+        }
+    }
+
+    [Fact]
+    public void EveryTeamEarnsPrizeMoneyForItsFinishingPositions()
+    {
+        GameSession session = CreateSeasonSession(2026);
+
+        Assert.True(session.Execute(new CompleteCurrentSeasonRaceCommand()).Succeeded);
+
+        IReadOnlyList<RaceResult> results = session.State.Season!.Calendar[0].Results!;
+        Team[] teams = session.State.AiTeams!.Prepend(session.State.PlayerTeam!).ToArray();
+        Assert.All(teams, team =>
+        {
+            int expected = results
+                .Where(result => result.TeamName == team.Name)
+                .Sum(result => FinanceRules.PrizeMoney(result.Position));
+            FinancialTransaction prize = Assert.Single(
+                team.Finances!.Transactions,
+                transaction => transaction.Category == FinanceRules.PrizeCategory);
+            Assert.Equal(TransactionKind.Income, prize.Kind);
+            Assert.Equal(expected, prize.Amount);
+        });
+        Assert.Contains(
+            session.Events.OfType<FinancialTransactionEvent>(),
+            gameEvent => gameEvent.TeamId == session.State.PlayerTeam!.Id &&
+                gameEvent.Category == FinanceRules.PrizeCategory);
+    }
+
+    [Fact]
+    public void WeekendFormIsBoundedAndTheSameEveryTimeTheGridIsBuilt()
+    {
+        GameSession session = CreateSeasonSession(2026);
+        SeasonEvent raceEvent = session.State.Season!.Calendar[0];
+
+        IReadOnlyList<RaceEntry> first = BuildGrid(session, raceEvent.Seed);
+        IReadOnlyList<RaceEntry> second = BuildGrid(session, raceEvent.Seed);
+        IReadOnlyList<RaceEntry> otherEvent = BuildGrid(session, session.State.Season.Calendar[1].Seed);
+
+        Assert.Equal(first, second);
+        Assert.All(first, entry => Assert.InRange(entry.Form, -RaceEntry.MaximumForm, RaceEntry.MaximumForm));
+        Assert.True(first.Select(entry => entry.Form).Distinct().Count() > 1);
+        Assert.NotEqual(first.Select(entry => entry.Form), otherEvent.Select(entry => entry.Form));
+    }
+
+    private static IReadOnlyList<RaceEntry> BuildGrid(GameSession session, int seed) =>
+        SeasonEngine.BuildGrid(
+            session.State.PlayerTeam!,
+            session.State.League!,
+            new SeededRandom(seed),
+            aiTeams: session.State.AiTeams);
 
     private static GameSession CreateSession(int seed)
     {

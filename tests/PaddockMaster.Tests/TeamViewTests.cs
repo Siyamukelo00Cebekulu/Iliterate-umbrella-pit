@@ -146,7 +146,7 @@ public sealed class TeamViewTests
         string text = string.Join('\n', Render(session, TeamTab.Sponsors, 0));
 
         Assert.Contains("SPONSORS", text);
-        Assert.Contains("Finish in the top 8", text);
+        Assert.Contains("Finish in the top 6", text);
         Assert.Contains("SEASON TARGETS", text);
         Assert.Contains("Constructors", text);
         Assert.Contains("Best driver", text);

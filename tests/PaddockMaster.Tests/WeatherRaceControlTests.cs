@@ -131,9 +131,10 @@ public sealed class WeatherRaceControlTests
     {
         for (int seed = 0; seed < 200; seed++)
         {
-            RaceSimulation race = CreateRace(seed, Settings(rain: null, weather: false, ai: false));
-            race.QueueCommand(new RetireCarCommand("Team 20"), 4 * RaceSimulation.SectorsPerLap + 1);
-            RunLaps(race, 4);
+            RaceSimulation race = CreateRace(seed, Settings(rain: null, weather: false, ai: false), grid: SpreadGrid());
+            // Late enough that the staggered field has spread out further than a safety-car train.
+            race.QueueCommand(new RetireCarCommand("Team 20"), 12 * RaceSimulation.SectorsPerLap + 1);
+            RunLaps(race, 12);
             double spreadBefore = Spread(race);
             race.Step();
             if (race.Flag != TrackFlag.SafetyCar)
@@ -377,12 +378,23 @@ public sealed class WeatherRaceControlTests
         }
     }
 
-    private static RaceSimulation CreateRace(int seed, RaceSettings settings, CircuitProfile? circuit = null)
+    private static RaceSimulation CreateRace(
+        int seed,
+        RaceSettings settings,
+        CircuitProfile? circuit = null,
+        RaceEntry[]? grid = null)
     {
-        var race = new RaceSimulation(Grid(), Laps, seed, circuit, settings);
+        var race = new RaceSimulation(grid ?? Grid(), Laps, seed, circuit, settings);
         race.RunQualifying();
         race.Start();
         return race;
+    }
+
+    /// <summary>Like <see cref="Grid"/>, but each car's driver is 3 points slower than the one before, so the field strings out.</summary>
+    private static RaceEntry[] SpreadGrid()
+    {
+        RaceEntry[] grid = Grid();
+        return grid.Select((entry, index) => entry with { DriverPace = 98 - index * 3 }).ToArray();
     }
 
     /// <summary>Twenty evenly matched, unbreakable cars; the player has two of them.</summary>

@@ -264,8 +264,8 @@ public static class CarDevelopment
 
         double before = CarPerformance.LapScore(car, circuit);
         double after = CarPerformance.LapScore(CarAttributes.FromValues(values), circuit);
-        // A point of lap score is worth 0.45/2.2 s on the race's reference lap.
-        return -(after - before) * 0.45 / 2.2;
+        // A point of lap score is worth 0.45 pace points on the race's reference lap.
+        return -(after - before) * 0.45 * RaceSimulation.SecondsPerPacePoint;
     }
 
     /// <summary>Wears every part and moves projects on by one race.</summary>
