@@ -29,8 +29,8 @@ public static class SessionResultsRenderer
                 : car.KnockedOutIn == SessionPart.Finished ? "-" : car.KnockedOutIn.ToString();
             table.AddRow(
                 Cell((own ? "> " : string.Empty) + car.Position),
-                Cell(car.DriverName),
-                Cell(car.TeamName),
+                Cell(TextBlocks.Fit(theme, car.DriverName, 19)),
+                Cell(TextBlocks.Fit(theme, car.TeamName, 18)),
                 Cell(SessionScreenRenderer.LapTime(car.BestLap)),
                 car.KnockedOutIn == SessionPart.Finished || snapshot.Kind == SessionKind.Practice
                     ? Cell(last)

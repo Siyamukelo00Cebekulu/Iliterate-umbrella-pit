@@ -256,7 +256,7 @@ public sealed class CarPartsRenderer
         string label = _theme.Muted("Lap time ");
         var cells = effects.Select(effect =>
         {
-            string text = $"{effect.Code} {effect.Seconds:+0.00;-0.00;0.00}s";
+            string text = FormattableString.Invariant($"{effect.Code} {effect.Seconds:+0.00;-0.00;0.00}s");
             string styled = effect.Seconds < -0.005 ? _theme.Good(text)
                 : effect.Seconds > 0.005 ? _theme.Bad(text)
                 : _theme.Muted(text);

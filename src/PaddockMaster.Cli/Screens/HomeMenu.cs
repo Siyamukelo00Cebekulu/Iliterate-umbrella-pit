@@ -67,7 +67,7 @@ public static class HomeMenu
                         : $"{nextName} · {current.LapCount} laps"));
                 }
 
-                items.Add(new("Demo race", MenuKind.Race, SeasonGroup));
+                items.Add(new("Tutorial race", MenuKind.Race, SeasonGroup, "learn the pit wall · no career effect"));
                 items.Add(new("Back to factory", MenuKind.System, SeasonGroup));
                 break;
             case GamePhase.BetweenRaces:

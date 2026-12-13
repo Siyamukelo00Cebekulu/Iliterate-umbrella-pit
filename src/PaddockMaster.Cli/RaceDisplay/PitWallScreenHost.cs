@@ -2,6 +2,7 @@ using PaddockMaster.Cli.Help;
 using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
+using PaddockMaster.Cli.RaceDisplay.Tutorial;
 using PaddockMaster.Cli.Screens;
 using Spectre.Console;
 using Spectre.Console.Rendering;
@@ -30,6 +31,12 @@ public sealed class PitWallScreenHost
     private bool _pausedBeforeHelp;
     private readonly bool _tint;
     private readonly Func<TimeSpan, CancellationToken, Task> _frameDelay;
+    private readonly RaceTutorial? _tutorial;
+    private readonly Theme _theme;
+    private int _ticks;
+    private int _paceChanges;
+    private int _pitCalls;
+    private int _helpOpens;
 
     public PitWallScreenHost(
         IAnsiConsole console,
@@ -39,9 +46,12 @@ public sealed class PitWallScreenHost
         RacePacer? pacer = null,
         IRaceKeyInput? keyInput = null,
         HelpContent? help = null,
-        Func<TimeSpan, CancellationToken, Task>? frameDelay = null)
+        Func<TimeSpan, CancellationToken, Task>? frameDelay = null,
+        RaceTutorial? tutorial = null)
     {
         _frameDelay = frameDelay ?? Task.Delay;
+        _tutorial = tutorial;
+        _theme = theme;
         _console = console;
         _raceSession = raceSession;
         _playerTeamId = playerTeamId;
@@ -58,6 +68,8 @@ public sealed class PitWallScreenHost
 
     public HelpTopic? HelpTopic => _help?.Topic;
 
+    public RaceTutorial? Tutorial => _tutorial;
+
     public void RenderOnce(int speedMultiplier = 1)
     {
         IRenderable renderable = BuildCurrentFrame(speedMultiplier);
@@ -70,6 +82,19 @@ public sealed class PitWallScreenHost
         if (result.ParseResult.Command is ShowHelpCommand help)
         {
             OpenHelp(help.Topic);
+        }
+
+        if (result.Succeeded)
+        {
+            switch (result.ParseResult.Command)
+            {
+                case SetPaceCommand:
+                    Interlocked.Increment(ref _paceChanges);
+                    break;
+                case PitCallCommand:
+                    Interlocked.Increment(ref _pitCalls);
+                    break;
+            }
         }
 
         return result;
@@ -113,6 +138,7 @@ public sealed class PitWallScreenHost
     {
         _ = RacePacer.GetTickInterval(speedMultiplier);
         _commandController.SetInitialSpeed(speedMultiplier);
+        StepTutorial();
         IRenderable initialFrame = BuildCurrentFrame(_commandController.SpeedMultiplier);
         return _console.Live(initialFrame).StartAsync(async context =>
         {
@@ -132,10 +158,12 @@ public sealed class PitWallScreenHost
                 () =>
                 {
                     _raceSession.DrainEvents();
+                    Interlocked.Increment(ref _ticks);
                     Interlocked.Exchange(ref refreshRequested, 1);
                 },
                 runCancellation.Token,
-                () => _commandController.IsPaused);
+                () => _commandController.IsPaused ||
+                    _tutorial?.HoldsAt(Volatile.Read(ref _ticks)) == true);
 
             try
             {
@@ -158,6 +186,12 @@ public sealed class PitWallScreenHost
                     while (input.Reader.TryRead(out ConsoleKeyInfo key))
                     {
                         HandleInput(key);
+                        StepTutorial();
+                        refresh = true;
+                    }
+
+                    if (StepTutorial())
+                    {
                         refresh = true;
                     }
 
@@ -265,6 +299,29 @@ public sealed class PitWallScreenHost
                 _tint);
         }
 
+        TutorialStep? step = _tutorial?.Current;
+        if (step is not null && PitWallLayoutSelector.Select(_console.Profile.Width, _console.Profile.Height) != PitWallLayoutMode.TooSmall)
+        {
+            var screen = new Layout("Tutorial").SplitRows(
+                new Layout("Wall"),
+                new Layout("Card").Size(TutorialCard.Height));
+            screen["Wall"].Update(_renderer.Build(
+                view,
+                _console.Profile.Width,
+                _console.Profile.Height,
+                speedMultiplier,
+                _focus,
+                TutorialCard.Height));
+            screen["Card"].Update(TutorialCard.Build(
+                _theme,
+                step,
+                _tutorial!.StepNumber,
+                _tutorial.Steps.Count,
+                _commandController.IsPaused,
+                _console.Profile.Width));
+            return new AmberTint(screen, _tint);
+        }
+
         return new AmberTint(
             _renderer.Build(
                 view,
@@ -273,6 +330,40 @@ public sealed class PitWallScreenHost
                 speedMultiplier,
                 _focus),
             _tint);
+    }
+
+    /// <summary>
+    /// Lets the tutorial show its next step or close the current one, pausing
+    /// or resuming the race as it asks. Returns true when the card changed.
+    /// </summary>
+    private bool StepTutorial()
+    {
+        if (_tutorial is null || _tutorial.IsFinished)
+        {
+            return false;
+        }
+
+        TutorialStep? before = _tutorial.Current;
+        TutorialRequest request = _tutorial.Update(new TutorialSignals(
+            Volatile.Read(ref _ticks),
+            _commandController.IsPaused,
+            _commandController.SelectedCar,
+            _focus,
+            _help?.IsOpen == true,
+            _commandController.SpeedMultiplier,
+            Volatile.Read(ref _paceChanges),
+            Volatile.Read(ref _pitCalls),
+            Volatile.Read(ref _helpOpens)));
+        if (request == TutorialRequest.Pause)
+        {
+            _commandController.SetPaused(true);
+        }
+        else if (request == TutorialRequest.Resume)
+        {
+            _commandController.SetPaused(false);
+        }
+
+        return !ReferenceEquals(before, _tutorial.Current);
     }
 
     private void HandleInput(ConsoleKeyInfo key)
@@ -355,9 +446,13 @@ public sealed class PitWallScreenHost
                 return true;
             case RaceHotkeyAction.IncreasePace:
             case RaceHotkeyAction.DecreasePace:
-                _commandController.StepPace(
+                if (_commandController.StepPace(
                     action == RaceHotkeyAction.IncreasePace ? 1 : -1,
-                    SelectedCarView()?.PaceMode);
+                    SelectedCarView()?.PaceMode).Succeeded)
+                {
+                    Interlocked.Increment(ref _paceChanges);
+                }
+
                 return true;
             default:
                 return false;
@@ -421,6 +516,7 @@ public sealed class PitWallScreenHost
         if (!_help.IsOpen)
         {
             _pausedBeforeHelp = _commandController.IsPaused;
+            Interlocked.Increment(ref _helpOpens);
         }
 
         _commandController.SetPaused(true);

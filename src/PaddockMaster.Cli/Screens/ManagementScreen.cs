@@ -98,6 +98,9 @@ public sealed class ManagementScreen
 
     private int BodyHeight => Height - 2 - 3;
 
+    /// <summary>Lines the body of a framed page can show.</summary>
+    public int BodyRows => BodyHeight;
+
     public void SetStatus(string text, StatusKind kind = StatusKind.Info)
     {
         _status = text;

@@ -112,14 +112,16 @@ public sealed partial class PitWallScreenRenderer
 
         // Borders take two rows and the column headings one.
         int visibleRows = Math.Max(1, panelHeight - 3);
-        int driverWidth = Math.Max(6, panelWidth - PanelChrome - 26);
+        // P, GAP and TYR take 12 columns and the cell padding 8.
+        int driverWidth = Math.Max(6, panelWidth - PanelChrome - 21);
         var table = new Table()
             .Border(TableBorder.None)
             .AddColumn(new TableColumn("P").RightAligned())
             .AddColumn("DRIVER")
             .AddColumn(new TableColumn("GAP").RightAligned())
             .AddColumn("TYR");
-        foreach (RaceTimingRow row in SelectVisibleTimingRows(rows, visibleRows))
+        IReadOnlyList<RaceTimingRow> shown = SelectVisibleTimingRows(rows, visibleRows);
+        foreach (RaceTimingRow row in shown)
         {
             string position = row.IsPlayerCar
                 ? $"{_theme.OwnCarMarker}{row.Position}"
@@ -139,7 +141,7 @@ public sealed partial class PitWallScreenRenderer
         }
 
         return new Panel(table)
-            .Header(_theme.Section("TIMING"))
+            .Header(_theme.Section(shown.Count < rows.Count ? $"TIMING · {shown.Count} OF {rows.Count}" : "TIMING"))
             .Border(_theme.Border)
             .BorderColor(_theme.BorderColor);
     }
@@ -253,7 +255,7 @@ public sealed partial class PitWallScreenRenderer
         return BuildPanel("STRATEGY", string.Join(Environment.NewLine, lines));
     }
 
-    private Panel BuildCompactRadioPanel(RaceView view, int innerWidth, int innerHeight)
+    private Panel BuildCompactRadioPanel(RaceView view, int innerWidth, int innerHeight, bool countUnread = false)
     {
         RadioPanelView? radio = view.Radio;
         if (radio is null || radio.Messages.Count == 0)
@@ -276,9 +278,23 @@ public sealed partial class PitWallScreenRenderer
         if (pending is not null)
         {
             lines.Add(RadioHeading(pending, innerWidth));
-            lines.AddRange(Wrap(pending.Text, innerWidth)
-                .Take(Math.Max(1, innerHeight - 1 - (pending.QuickOptions?.Count ?? 0)))
-                .Select(Markup.Escape));
+            // When the call is longer than the room, its last line ends in an ellipsis.
+            int room = Math.Max(1, innerHeight - 1 - (pending.QuickOptions?.Count ?? 0));
+            List<string> wrapped = Wrap(pending.Text, innerWidth).ToList();
+            if (wrapped.Count > room)
+            {
+                wrapped = wrapped.Take(room).ToList();
+                string end = _theme.Ascii ? "..." : "…";
+                string last = wrapped[^1];
+                if (last.Length + end.Length > innerWidth)
+                {
+                    last = last[..Math.Max(0, innerWidth - end.Length)];
+                }
+
+                wrapped[^1] = last.TrimEnd() + end;
+            }
+
+            lines.AddRange(wrapped.Select(Markup.Escape));
             if (pending.QuickOptions is { Count: > 0 } options)
             {
                 lines.AddRange(options.Select((option, index) =>
@@ -299,7 +315,9 @@ public sealed partial class PitWallScreenRenderer
             lines.Add(Markup.Escape(Fit(message.Text, innerWidth)));
         }
 
-        string title = radio.UnreadCount > 0 ? $"RADIO {radio.UnreadCount} NEW" : "RADIO";
+        string title = countUnread
+            ? $"RADIO{(_theme.Ascii ? " | " : " · ")}{radio.UnreadCount} UNREAD"
+            : radio.UnreadCount > 0 ? $"RADIO {radio.UnreadCount} NEW" : "RADIO";
         if (pending is not null)
         {
             title += $" {(_theme.Ascii ? "-" : "·")} radio {pendingCar?.ToString(CultureInfo.InvariantCulture) ?? "<car>"} <n>";
@@ -316,7 +334,9 @@ public sealed partial class PitWallScreenRenderer
         string who = message.Type == RadioMessageType.Engineer
             ? $"> {message.Recipient}"
             : message.Sender;
-        string rest = Fit($" {who}{reply}", Math.Max(1, innerWidth - lap.Length - 6));
+        // Shorten the name, never the [reply] tag.
+        int room = Math.Max(1, innerWidth - lap.Length - 6 - reply.Length);
+        string rest = Fit($" {who}", room) + reply;
         return $"{_theme.Muted(lap)} {_theme.RadioTag(message.Type)}{Markup.Escape(rest)}";
     }
 

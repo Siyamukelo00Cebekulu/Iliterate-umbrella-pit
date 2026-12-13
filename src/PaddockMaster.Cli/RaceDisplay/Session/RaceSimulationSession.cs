@@ -591,7 +591,7 @@ public sealed class RaceSimulationSession : IRaceSession
 
             options.Add(("Stay out", null));
             string advice = fuel?.Message ?? projection!.Recommendation;
-            string text = $"{advice} Reply to accept a call; no action is taken without your response.";
+            string text = advice;
             AppendRadioMessage(
                 carNumber,
                 currentLap,

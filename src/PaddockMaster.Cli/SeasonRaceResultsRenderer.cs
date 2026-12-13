@@ -1,4 +1,5 @@
 using PaddockMaster.Cli.RaceDisplay;
+using PaddockMaster.Cli.Screens;
 using PaddockMaster.Core;
 using Spectre.Console;
 using Spectre.Console.Rendering;
@@ -44,8 +45,8 @@ public static class SeasonRaceResultsRenderer
                 : Cell(result.Status);
             table.AddRow(
                 Cell((own ? "> " : string.Empty) + result.Position),
-                Cell(result.DriverName ?? "Unknown driver"),
-                Cell(result.TeamName),
+                Cell(TextBlocks.Fit(theme, result.DriverName ?? "Unknown driver", 19)),
+                Cell(TextBlocks.Fit(theme, result.TeamName, 18)),
                 Cell(result.LapsCompleted.ToString()),
                 status,
                 points > 0 ? theme.Good($"+{points}") : theme.Muted("0"));

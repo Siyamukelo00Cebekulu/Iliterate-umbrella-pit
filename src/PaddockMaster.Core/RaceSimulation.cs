@@ -633,13 +633,10 @@ public sealed partial class RaceSimulation
                 .ToArray();
 
             string recommendation = recommendPit
-                ? $"Pit window L{pitWindowStart}-L{pitWindowEnd}; best lap " +
-                  $"L{CompletedLaps + bestPitPlan.PitOffset} for {bestPitPlan.Tyre}. " +
-                  $"Projected gain {noStopTime - bestPitPlan.ProjectedFinishTimeSeconds:0.0}s. " +
-                  $"Best modeled pace: {recommendedPace}."
-                : $"Stay out; the best one-stop plan is " +
-                  $"{bestPitPlan.ProjectedFinishTimeSeconds - noStopTime:0.0}s slower. " +
-                  $"Best modeled pace: {recommendedPace}.";
+                ? FormattableString.Invariant(
+                    $"Pit window L{pitWindowStart}-L{pitWindowEnd}; best lap L{CompletedLaps + bestPitPlan.PitOffset} for {bestPitPlan.Tyre}. Projected gain {noStopTime - bestPitPlan.ProjectedFinishTimeSeconds:0.0}s. Best modeled pace: {recommendedPace}.")
+                : FormattableString.Invariant(
+                    $"Stay out; the best one-stop plan is {bestPitPlan.ProjectedFinishTimeSeconds - noStopTime:0.0}s slower. Best modeled pace: {recommendedPace}.");
 
             return new RaceStrategyProjectionSnapshot(
                 playerCar.Entry.DriverName ?? "Unknown driver",
@@ -827,7 +824,7 @@ public sealed partial class RaceSimulation
                         order.TeamName,
                         order.Order,
                         false,
-                        $"Cars are {gap:0.0}s apart; a swap needs {SwapMaxGapSeconds:0}s or less.",
+                        FormattableString.Invariant($"Cars are {gap:0.0}s apart; a swap needs {SwapMaxGapSeconds:0}s or less."),
                         lap));
                     return;
                 }

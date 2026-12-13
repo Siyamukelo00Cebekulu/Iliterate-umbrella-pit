@@ -60,7 +60,7 @@ public sealed class TeamViewRenderer
 
     // ---- Body ------------------------------------------------------------
 
-    public IReadOnlyList<string> Body(GameSnapshot snapshot, TeamTab tab, int selected, int width)
+    public IReadOnlyList<string> Body(GameSnapshot snapshot, TeamTab tab, int selected, int width, int height = 0)
     {
         var lines = new List<string> { TabStrip(tab, width) };
         TeamSnapshot? team = snapshot.Team;
@@ -85,7 +85,7 @@ public sealed class TeamViewRenderer
             TeamTab.Facilities => Facilities(team, selected, width),
             TeamTab.Finances => Finances(snapshot, width),
             TeamTab.Sponsors => Sponsors(snapshot, width),
-            TeamTab.Standings => Standings(snapshot, width),
+            TeamTab.Standings => Standings(snapshot, width, height - 2),
             TeamTab.Staff => Staff(team, width),
             _ => Calendar(snapshot, width)
         });
@@ -662,7 +662,7 @@ public sealed class TeamViewRenderer
 
     // ---- Standings -------------------------------------------------------
 
-    private IEnumerable<string> Standings(GameSnapshot snapshot, int width)
+    private IEnumerable<string> Standings(GameSnapshot snapshot, int width, int height = 0)
     {
         SeasonSnapshot? season = snapshot.Season;
         if (season is null)
@@ -693,14 +693,25 @@ public sealed class TeamViewRenderer
             return standing.TeamName == team ? _theme.Good(row) : Markup.Escape(row);
         }
 
-        for (int index = 0; index < Math.Min(StandingsRows, drivers.Length); index++)
+        // Fill the rows the screen has (one is the header); when the field is
+        // longer, keep room for "…" and your own drivers below the cut.
+        int room = height > 1 ? Math.Max(StandingsRows, height - 1) : StandingsRows;
+        int shown = Math.Min(room, drivers.Length);
+        int[] OwnBelow(int cut) => Enumerable.Range(cut, Math.Max(0, drivers.Length - cut))
+            .Where(index => drivers[index].TeamName == team)
+            .ToArray();
+        int[] ownBelow = OwnBelow(shown);
+        while (ownBelow.Length > 0 && shown > 1 && shown + 1 + ownBelow.Length > room)
+        {
+            shown--;
+            ownBelow = OwnBelow(shown);
+        }
+
+        for (int index = 0; index < shown; index++)
         {
             left.Add(DriverRow(index));
         }
 
-        int[] ownBelow = Enumerable.Range(StandingsRows, Math.Max(0, drivers.Length - StandingsRows))
-            .Where(index => drivers[index].TeamName == team)
-            .ToArray();
         if (ownBelow.Length > 0)
         {
             left.Add(_theme.Muted(_theme.Ascii ? "  ..." : "  …"));
@@ -711,7 +722,7 @@ public sealed class TeamViewRenderer
         {
             _theme.Muted($"{"#",3} {Pad("CONSTRUCTOR", constructorWidth)} {"PTS",4} {"GAP",5}")
         };
-        for (int index = 0; index < Math.Min(StandingsRows + 2, constructors.Length); index++)
+        for (int index = 0; index < Math.Min(Math.Max(StandingsRows + 2, room), constructors.Length); index++)
         {
             ChampionshipStandingSnapshot standing = constructors[index];
             string gap = index == 0 ? "-" : $"-{leaderConstructors - standing.Points}";

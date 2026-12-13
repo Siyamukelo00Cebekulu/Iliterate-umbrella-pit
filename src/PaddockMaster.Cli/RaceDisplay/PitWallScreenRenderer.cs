@@ -21,9 +21,13 @@ public sealed partial class PitWallScreenRenderer
         int width,
         int height,
         int speedMultiplier = 1,
-        PitWallScreenFocus focus = PitWallScreenFocus.PitWall)
+        PitWallScreenFocus focus = PitWallScreenFocus.PitWall,
+        int reservedRows = 0)
     {
+        // The layout is chosen for the whole terminal, then drawn in the rows
+        // left once a caller (the tutorial card) has kept some for itself.
         PitWallLayoutMode mode = PitWallLayoutSelector.Select(width, height);
+        height -= reservedRows;
         if (mode == PitWallLayoutMode.TooSmall)
         {
             return new Panel(new Markup(
@@ -58,13 +62,7 @@ public sealed partial class PitWallScreenRenderer
             return BuildFocusScreen(view, width, height, speedMultiplier, focus);
         }
 
-        Layout root = mode == PitWallLayoutMode.Wide
-            ? BuildWideLayout()
-            : BuildStandardLayout();
-        root["Header"].Update(BuildHeader(view, speedMultiplier));
-        UpdatePanels(root, view, mode);
-        root["CommandLine"].Update(BuildCommandLine(view));
-        return root;
+        return BuildLargeLayout(view, width, height, speedMultiplier, mode);
     }
 
     private IRenderable BuildFocusScreen(
@@ -75,22 +73,26 @@ public sealed partial class PitWallScreenRenderer
         PitWallScreenFocus focus)
     {
         PitWallLayoutMode mode = PitWallLayoutSelector.Select(width, height);
+        int contentHeight = Math.Max(6, height - 4 - 3);
         var root = new Layout("Root").SplitRows(
             new Layout("Header").Size(4),
-            new Layout("Content"),
+            new Layout("Content").Size(contentHeight),
             new Layout("Footer").Size(3));
-        root["Header"].Update(BuildHeader(view, speedMultiplier));
-        root["Footer"].Update(BuildFocusFooter());
+        Panel header = BuildHeader(view, speedMultiplier);
+        header.Expand = true;
+        root["Header"].Update(header);
+        root["Footer"].Update(Fill(BuildFocusFooter(), 3));
 
         switch (focus)
         {
             case PitWallScreenFocus.Timing:
-                root["Content"].Update(BuildTimingPanel(
+                root["Content"].Update(Fill(BuildSizedTimingPanel(
                     view.TimingRows ?? Array.Empty<RaceTimingRow>(),
-                    mode));
+                    width,
+                    contentHeight), contentHeight));
                 break;
             case PitWallScreenFocus.Telemetry:
-                root["Content"].Update(BuildTelemetryPanel(view.Telemetry));
+                root["Content"].Update(Fill(BuildTelemetryPanel(view.Telemetry), contentHeight));
                 break;
             case PitWallScreenFocus.Strategy:
                 Layout strategyContent = new Layout("StrategyContent");
@@ -98,12 +100,12 @@ public sealed partial class PitWallScreenRenderer
                     new Layout("Strategy"),
                     new Layout("Battle"));
                 strategyContent["Strategy"].Update(
-                    BuildStrategyPanel(view.Strategy, view.Flag));
-                strategyContent["Battle"].Update(BuildBattlePanel(view.Battles));
+                    Fill(BuildStrategyPanel(view.Strategy, view.Flag), contentHeight));
+                strategyContent["Battle"].Update(Fill(BuildBattlePanel(view.Battles), contentHeight));
                 root["Content"].Update(strategyContent);
                 break;
             case PitWallScreenFocus.Weather:
-                root["Content"].Update(BuildWeatherPanel(view.Weather, view.RaceControl));
+                root["Content"].Update(Fill(BuildWeatherPanel(view.Weather, view.RaceControl), contentHeight));
                 break;
             case PitWallScreenFocus.PitWall:
                 return Build(view, width, height, speedMultiplier);
@@ -167,51 +169,6 @@ public sealed partial class PitWallScreenRenderer
             .BorderColor(_theme.BorderColor);
     }
 
-    private Layout BuildWideLayout()
-    {
-        var root = new Layout("Root").SplitRows(
-            new Layout("Header").Size(4),
-            new Layout("Main"),
-            new Layout("Footer").Size(8),
-            new Layout("CommandLine").Size(3));
-        root["Main"].SplitColumns(
-            new Layout("Timing").Ratio(3),
-            new Layout("Right").Ratio(2));
-        root["Right"].SplitRows(
-            new Layout("Car"),
-            new Layout("Strategy"),
-            new Layout("Battle"),
-            new Layout("Weather"));
-        root["Footer"].SplitColumns(
-            new Layout("Telemetry"),
-            new Layout("Commentary"),
-            new Layout("Radio"));
-        return root;
-    }
-
-    private Layout BuildStandardLayout()
-    {
-        var root = new Layout("Root").SplitRows(
-            new Layout("Header").Size(4),
-            new Layout("Main"),
-            new Layout("Footer").Size(8),
-            new Layout("CommandLine").Size(3));
-        root["Main"].SplitRows(
-            new Layout("Timing").Ratio(2),
-            new Layout("Details").Ratio(1));
-        root["Details"].SplitRows(
-            new Layout("Car"),
-            new Layout("Strategy"),
-            new Layout("Weather"));
-        root["Footer"].SplitColumns(
-            new Layout("Telemetry"),
-            new Layout("CommentaryRadio"));
-        root["CommentaryRadio"].SplitRows(
-            new Layout("Commentary"),
-            new Layout("Radio"));
-        return root;
-    }
-
     private Panel BuildHeader(RaceView view, int speedMultiplier)
     {
         string time = view.RaceTime?.ToString(
@@ -234,129 +191,6 @@ public sealed partial class PitWallScreenRenderer
         return new Panel(new Markup(status))
             .Header(_theme.Header("PADDOCK MASTER - PIT WALL"))
             .Border(BoxBorder.Double);
-    }
-
-    private void UpdatePanels(Layout root, RaceView view, PitWallLayoutMode mode)
-    {
-        root["Timing"].Update(BuildTimingPanel(
-            view.TimingRows ?? Array.Empty<RaceTimingRow>(),
-            mode));
-        root["Car"].Update(BuildCarPanel(view.OwnCars, view.SelectedCar));
-        root["Strategy"].Update(BuildStrategyPanel(view.Strategy, view.Flag));
-        root["Weather"].Update(BuildWeatherPanel(view.Weather, view.RaceControl));
-        root["Telemetry"].Update(BuildTelemetryPanel(view.Telemetry));
-        root["Commentary"].Update(BuildCommentaryPanel(view.Commentary));
-        root["Radio"].Update(BuildRadioPanel(view.Radio));
-
-        if (mode == PitWallLayoutMode.Wide)
-        {
-            root["Battle"].Update(BuildBattlePanel(view.Battles));
-        }
-    }
-
-    private Panel BuildTimingPanel(
-        IReadOnlyList<RaceTimingRow> rows,
-        PitWallLayoutMode mode)
-    {
-        if (rows.Count == 0)
-        {
-            return BuildPanel("TIMING", Placeholder);
-        }
-
-        var table = new Table()
-            .Border(TableBorder.None);
-        if (mode == PitWallLayoutMode.Wide)
-        {
-            table.AddColumn(new TableColumn("P").RightAligned());
-            table.AddColumn(new TableColumn("#").RightAligned());
-            table.AddColumn("DRV");
-            table.AddColumn("TM");
-            table.AddColumn(new TableColumn("TIME").RightAligned());
-            table.AddColumn(new TableColumn("GAP").RightAligned());
-            table.AddColumn(new TableColumn("INT").RightAligned());
-            table.AddColumn(new TableColumn("L").RightAligned());
-            table.AddColumn(new TableColumn("B").RightAligned());
-            table.AddColumn("1");
-            table.AddColumn("2");
-            table.AddColumn("3");
-            table.AddColumn("T");
-            table.AddColumn(new TableColumn("A").RightAligned());
-            table.AddColumn(new TableColumn("ST").RightAligned());
-            table.AddColumn("IN");
-            table.AddColumn(new TableColumn(_theme.Ascii ? "DELTA" : "Δ").RightAligned());
-            table.AddColumn(new TableColumn("BAT").RightAligned());
-            table.AddColumn("PC");
-        }
-        else
-        {
-            table.AddColumn(new TableColumn("P").RightAligned());
-            table.AddColumn("DRIVER");
-            table.AddColumn("TEAM");
-            table.AddColumn(new TableColumn("TIME").RightAligned());
-            table.AddColumn(new TableColumn("GAP").RightAligned());
-            table.AddColumn(new TableColumn("LAST").RightAligned());
-            table.AddColumn(new TableColumn("BEST").RightAligned());
-            table.AddColumn("T");
-            table.AddColumn(new TableColumn("AGE").RightAligned());
-            table.AddColumn(new TableColumn("ST").RightAligned());
-        }
-
-        foreach (RaceTimingRow row in rows)
-        {
-            string position = row.IsPlayerCar
-                ? $"{_theme.OwnCarMarker}{row.Position}"
-                : row.Position.ToString(CultureInfo.InvariantCulture);
-            string driver = Markup.Escape(row.DriverCode ?? row.DriverName);
-            string team = Markup.Escape(row.TeamCode ?? row.TeamName);
-            string tyre = Markup.Escape(row.Tyre ?? "--");
-            string age = FormatNumber(row.TyreAge);
-            string stops = FormatNumber(row.PitStops);
-            string pitStatus = FormatPitStatus(row.PitStatus);
-            string paceMode = FormatPaceMode(row.PaceMode);
-
-            if (mode == PitWallLayoutMode.Wide)
-            {
-                table.AddRow(
-                    Markup.Escape(position),
-                    FormatNumber(row.CarNumber),
-                    driver,
-                    team,
-                    FormatValue(row.TotalTime),
-                    FormatValue(row.GapToLeader),
-                    FormatValue(row.IntervalToAhead),
-                    FormatValue(row.LastLap),
-                    FormatValue(row.BestLap),
-                    _theme.Sector(row.Sector1),
-                    _theme.Sector(row.Sector2),
-                    _theme.Sector(row.Sector3),
-                    tyre,
-                    age,
-                    stops,
-                    pitStatus,
-                    FormatSigned(row.PositionDelta),
-                    FormatPercent(row.BatteryPercent),
-                    paceMode);
-            }
-            else
-            {
-                table.AddRow(
-                    Markup.Escape(position),
-                    Markup.Escape(row.DriverName),
-                    Markup.Escape(row.TeamName),
-                    FormatValue(row.TotalTime),
-                    FormatValue(row.GapToLeader),
-                    FormatValue(row.LastLap),
-                    FormatValue(row.BestLap),
-                    tyre,
-                    age,
-                    stops);
-            }
-        }
-
-        return new Panel(table)
-            .Header(_theme.Section("TIMING"))
-            .Border(_theme.Border)
-            .BorderColor(_theme.BorderColor);
     }
 
     private static string BuildProgressBar(int currentLap, int totalLaps)
@@ -424,61 +258,6 @@ public sealed partial class PitWallScreenRenderer
             "Push" => "PUSH",
             _ => FormatValue(value)
         };
-    }
-
-    private Panel BuildCarPanel(IReadOnlyList<OwnCarView>? cars, int selectedCar = 0)
-    {
-        if (cars is null || cars.Count == 0)
-        {
-            return BuildPanel("CAR", Placeholder);
-        }
-
-        var lines = new List<string>();
-        foreach (OwnCarView car in cars)
-        {
-            bool selected = selectedCar > 0 && car.CarNumber == selectedCar;
-            string carLabel = car.CarNumber is int number
-                ? $"CAR {number} · {car.DriverName}"
-                : car.DriverName;
-            if (_theme.Ascii)
-            {
-                carLabel = carLabel.Replace('·', '-');
-            }
-
-            lines.Add(
-                (selected ? $"{_theme.Header(_theme.OwnCarMarker)} " : "  ") +
-                _theme.Section(Markup.Escape(carLabel)));
-            lines.Add(
-                $"TYRE {_theme.Tyre(car.TyreCompound)} {FormatNumberWithSuffix(car.TyreAgeLaps, "L")}  " +
-                $"WEAR {FormatCorners(car.TyreWearPercent, "%")}  " +
-                $"TEMP {FormatCorners(car.TyreTemperatureCelsius, TemperatureUnit)}");
-            lines.Add(
-                $"FUEL {FormatDouble(car.FuelMassKg, " kg")} / " +
-                $"{FormatDouble(car.FuelLapsRemaining, " laps")}  " +
-                $"BURN {FormatDouble(car.FuelBurnKgPerLap, " kg/lap")}  " +
-                $"MIX {FormatValue(car.FuelMix)}");
-            lines.Add(
-                $"BATTERY {FormatBatteryCharge(car.BatteryChargePercent)} " +
-                $"{FormatValue(car.BatteryDeploymentMode)}  " +
-                $"CLIFF {_theme.Estimate(car.TyreCliffWindow)}  " +
-                $"FUEL MARGIN {_theme.Estimate(car.FuelMarginToFinish)}");
-            lines.Add(
-                $"PACE {FormatPaceMode(car.PaceMode)}  " +
-                $"ENG {FormatPercent(car.EngineHealthPercent)}  " +
-                $"BRK {FormatPercent(car.BrakeHealthPercent)}  " +
-                $"GBX {FormatPercent(car.GearboxHealthPercent)}  " +
-                $"DAMAGE {FormatDouble(car.DamagePercent, "%")}");
-            lines.Add(
-                $"TEMP ENG {FormatDouble(car.EngineTemperatureCelsius, TemperatureUnit)}  " +
-                $"BRK {FormatDouble(car.BrakeTemperatureCelsius, TemperatureUnit)}  " +
-                $"GBX {FormatDouble(car.GearboxTemperatureCelsius, TemperatureUnit)}");
-            lines.Add(
-                $"STINT {FormatValue(car.CurrentStintPlan)}  " +
-                $"ORDERS {FormatValue(car.ObedienceHint)}  " +
-                $"MOOD {FormatValue(car.MoodHint)}");
-        }
-
-        return BuildMarkupPanel("CAR", string.Join(Environment.NewLine, lines));
     }
 
     private Panel BuildStrategyPanel(
@@ -572,46 +351,6 @@ public sealed partial class PitWallScreenRenderer
             .ToArray();
 
         return BuildMarkupPanel("COMMENTARY", string.Join(Environment.NewLine, lines));
-    }
-
-    private Panel BuildRadioPanel(RadioPanelView? radio)
-    {
-        if (radio is null)
-        {
-            return BuildPanel("RADIO", Placeholder);
-        }
-
-        string separator = _theme.Ascii ? " | " : " · ";
-        string title = $"RADIO{separator}{radio.UnreadCount} UNREAD";
-        if (radio.Messages.Count == 0)
-        {
-            return BuildPanel(title, "No radio messages.");
-        }
-
-        var lines = new List<string>();
-        RadioMessageView[] recentMessages = radio.Messages.TakeLast(4).ToArray();
-        foreach (RadioMessageView message in recentMessages)
-        {
-            string lap = message.Lap is int value ? $"L{value}" : "--";
-            string time = string.IsNullOrWhiteSpace(message.Time)
-                ? "--:--"
-                : Markup.Escape(message.Time);
-            string unread = message.IsUnread ? "*" : string.Empty;
-            string reply = message.NeedsReply
-                ? $" {Markup.Escape("[reply]")}"
-                : string.Empty;
-            lines.Add(
-                $"{lap} {time} {unread}{_theme.RadioTag(message.Type)} " +
-                $"{Markup.Escape(message.Sender)} > {Markup.Escape(message.Recipient)}{reply}");
-            lines.Add(Markup.Escape(message.Text));
-            if (message.NeedsReply && message.QuickOptions is { Count: > 0 })
-            {
-                lines.AddRange(message.QuickOptions.Select((option, index) =>
-                    $"{index + 1} {Markup.Escape(option)}"));
-            }
-        }
-
-        return BuildMarkupPanel(title, string.Join(Environment.NewLine, lines));
     }
 
     private Panel BuildWeatherPanel(
@@ -752,7 +491,7 @@ public sealed partial class PitWallScreenRenderer
             lines.Add(FormatSectorSpeedAggregate("S3", telemetry.LastLapSectors.Sector3));
         }
 
-        lines.Add("DETERMINISTIC MODEL | sector estimates, not track sensor data");
+        lines.Add("Model estimates, not sensor data.");
 
         return BuildMarkupPanel("TELEMETRY", string.Join(Environment.NewLine, lines));
     }
@@ -837,7 +576,9 @@ public sealed partial class PitWallScreenRenderer
     {
         return string.IsNullOrWhiteSpace(value)
             ? "--"
-            : $"{Markup.Escape(value)}{suffix}";
+            : value.EndsWith(suffix, StringComparison.Ordinal)
+                ? Markup.Escape(value)
+                : $"{Markup.Escape(value)}{suffix}";
     }
 
     private Panel BuildPanel(string title, string body)

@@ -120,6 +120,24 @@ public sealed class TeamViewTests
         Assert.NotNull(advice);
     }
 
+    [Theory]
+    [InlineData(24)]
+    [InlineData(30)]
+    [InlineData(40)]
+    public void StandingsListAsManyDriversAsTheScreenHasRowsFor(int height)
+    {
+        GameSession session = CreateSeasonSession(races: 3);
+        int drivers = session.GetSnapshot().Season!.DriverStandings.Count;
+        // The frame takes 6 rows, the tab strip and rule 2, the heading 1.
+        int expected = Math.Min(drivers, height - 1 - 5 - 3);
+
+        string[] frame = Render(session, TeamTab.Standings, 0, 120, height);
+
+        Assert.Equal(height - 1, frame.Length);
+        int rows = frame.Count(line => System.Text.RegularExpressions.Regex.IsMatch(line, @"^║\s+\d+ \S"));
+        Assert.Equal(expected, rows);
+    }
+
     [Fact]
     public void SponsorsTabShowsPaymentsAndSeasonTargets()
     {
@@ -153,9 +171,9 @@ public sealed class TeamViewTests
         Assert.Contains(first.Results!, result => result.TeamName == "Northstar");
     }
 
-    private static string[] Render(GameSession session, TeamTab tab, int selected)
+    private static string[] Render(GameSession session, TeamTab tab, int selected, int width = 80, int height = 24)
     {
-        var console = new TestConsole().Width(80).Height(24);
+        var console = new TestConsole().Width(width).Height(height);
         ManagementScreen screen = new(
             console,
             new KeyQueue(new[] { new ConsoleKeyInfo('\0', ConsoleKey.Escape, false, false, false) }),
@@ -168,7 +186,7 @@ public sealed class TeamViewTests
             "Team view",
             TeamViewRenderer.Count(session.GetSnapshot(), tab),
             selected,
-            (index, width) => renderer.Body(session.GetSnapshot(), tab, index, width),
+            (index, inner) => renderer.Body(session.GetSnapshot(), tab, index, inner, screen.BodyRows),
             TeamViewRenderer.Hints(tab),
             advice: index => TeamViewRenderer.Advice(session.GetSnapshot(), tab, index));
         string output = console.Output.Replace("\r", string.Empty);

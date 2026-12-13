@@ -273,17 +273,15 @@ async Task RunCareerAsync(GameSession session, string slotName)
             case "Complete current race":
                 await RunSeasonRaceAsync();
                 break;
+            case "Tutorial race":
             case "Demo race":
             case "Run demo race":
             {
-                if (ChooseRaceSpeed() is not int speed)
-                {
-                    break;
-                }
-
+                // A guided race away from the career: it starts paused at 1x
+                // and the tutorial teaches the speed command itself.
                 ClearScreen();
-                await new RaceViewer().RunAsync(20, session.State.Seed, speed, theme);
-                screen.SetStatus("Demo race finished. It does not count for the season.");
+                await new RaceViewer().RunAsync(RaceViewer.TutorialLaps, session.State.Seed, 1, theme);
+                screen.SetStatus("Tutorial race over. It does not count for your career.");
                 break;
             }
             case "Car & parts":
@@ -359,7 +357,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 "Team view",
                 TeamViewRenderer.Count(snapshot, current),
                 selectedByTab.GetValueOrDefault(current),
-                (index, width) => view.Body(session.GetSnapshot(), current, index, width),
+                (index, width) => view.Body(session.GetSnapshot(), current, index, width, screen.BodyRows),
                 TeamViewRenderer.Hints(current),
                 key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab ||
                     (current == TeamTab.Drivers && char.ToUpperInvariant(key.KeyChar) == 'M'),
