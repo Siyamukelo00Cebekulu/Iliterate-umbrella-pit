@@ -31,7 +31,16 @@ public enum MenuKind
     System
 }
 
-public sealed record MenuItem(string Label, MenuKind Kind = MenuKind.Action);
+/// <summary>
+/// A home menu item. The first <see cref="MenuKind.Race"/> item is the main
+/// action, drawn on a green bar with <paramref name="Detail"/>; the rest sit
+/// in columns by <paramref name="Group"/> (by kind when there is none).
+/// </summary>
+public sealed record MenuItem(
+    string Label,
+    MenuKind Kind = MenuKind.Action,
+    string? Group = null,
+    string? Detail = null);
 
 /// <summary>
 /// The management game screen: one fixed frame the size of the terminal that
@@ -111,8 +120,9 @@ public sealed class ManagementScreen
     /// <summary>The home screen: team summary and the action menu. Returns the chosen label.</summary>
     public string Home(IReadOnlyList<MenuItem> items)
     {
-        int selected = Math.Max(0, items.ToList().FindIndex(item => item.Label == _lastHomeChoice));
-        int rows = (items.Count + 1) / 2;
+        HomeLayout layout = HomeLayout.From(items);
+        int remembered = items.ToList().FindIndex(item => item.Label == _lastHomeChoice);
+        int selected = remembered >= 0 ? remembered : layout.Primary ?? 0;
         string? chosen = null;
         _tickerOn = true;
         Run(() => HomeFrame(items, selected, _status), context =>
@@ -124,16 +134,17 @@ public sealed class ManagementScreen
                 switch (key.Key)
                 {
                     case ConsoleKey.UpArrow:
-                        selected = (selected + items.Count - 1) % items.Count;
+                        selected = layout.Up(selected);
                         break;
                     case ConsoleKey.DownArrow:
-                        selected = (selected + 1) % items.Count;
+                        selected = layout.Down(selected);
                         break;
                     case ConsoleKey.LeftArrow:
-                        selected = selected >= rows ? selected - rows : selected;
+                        selected = layout.Side(selected, -1);
                         break;
                     case ConsoleKey.RightArrow:
-                        selected = Math.Min(items.Count - 1, selected < rows ? selected + rows : selected);
+                    case ConsoleKey.Tab:
+                        selected = layout.Side(selected, 1);
                         break;
                     case ConsoleKey.Enter:
                         chosen = items[selected].Label;
@@ -418,12 +429,16 @@ public sealed class ManagementScreen
     private IRenderable HomeFrame(IReadOnlyList<MenuItem> items, int selected, string? status)
     {
         GameSnapshot snapshot = _snapshot();
-        var parts = new List<IRenderable>();
-        AddStrip(parts, snapshot);
-        parts.Add(_dashboard.BuildSummary(snapshot));
-        parts.Add(Divider());
-        parts.Add(new Markup(string.Join(Environment.NewLine, MenuLines(items, selected))));
-        return Frame("MANAGEMENT", parts, status, "ARROWS move  ENTER select  ? help", Ticker(snapshot));
+        var lines = new List<string>(new HomeRenderer(_theme).Dashboard(snapshot, InnerWidth));
+        lines.AddRange(MenuLines(items, selected));
+        string? advice = string.IsNullOrEmpty(status) ? HomeRenderer.Advice(snapshot) : null;
+        return Frame(
+            "TEAM HQ",
+            new List<IRenderable> { new Markup(string.Join(Environment.NewLine, lines)) },
+            advice ?? status,
+            "ARROWS move  ENTER select  ? help",
+            Ticker(snapshot),
+            advice is null ? null : StatusKind.Warning);
     }
 
     private IRenderable ChooseFrame(string title, IReadOnlyList<string> options, int selected, string? detail)
@@ -510,13 +525,19 @@ public sealed class ManagementScreen
             hints);
     }
 
-    private IRenderable Frame(string screen, List<IRenderable> parts, string? status, string hints, string? ticker = null)
+    private IRenderable Frame(
+        string screen,
+        List<IRenderable> parts,
+        string? status,
+        string hints,
+        string? ticker = null,
+        StatusKind? statusKind = null)
     {
         var rows = new List<IRenderable>
         {
             TopBar(screen),
             new Viewport(new Rows(parts), 0, BodyHeight - (ticker is null ? 0 : 1)),
-            new Markup(StatusMarkup(status)),
+            new Markup(StatusMarkup(status, statusKind)),
             new Markup(_theme.Muted(Fit(hints, InnerWidth)))
         };
         if (ticker is not null)
@@ -657,15 +678,31 @@ public sealed class ManagementScreen
 
     private IEnumerable<string> MenuLines(IReadOnlyList<MenuItem> items, int selected)
     {
-        int rows = (items.Count + 1) / 2;
-        int column = InnerWidth / 2;
-        for (int row = 0; row < rows; row++)
+        HomeLayout layout = HomeLayout.From(items);
+        if (layout.Primary is int primary)
         {
-            string left = MenuCell(items, row, selected, column);
-            string right = row + rows < items.Count
-                ? MenuCell(items, row + rows, selected, column)
-                : string.Empty;
-            yield return left + right;
+            MenuItem item = items[primary];
+            string arrow = _theme.Ascii ? ">" : "▶";
+            string text = $" {arrow} {item.Label.ToUpperInvariant()}" +
+                (item.Detail is null ? string.Empty : $" · {item.Detail}");
+            int width = InnerWidth - 2;
+            string bar = Fit(text, width - 8).PadRight(width - 7) + "ENTER  ";
+            yield return " " + (primary == selected ? _theme.Primary(bar) : _theme.Good(bar));
+        }
+
+        if (layout.Columns.Count == 0)
+        {
+            yield break;
+        }
+
+        int column = InnerWidth / layout.Columns.Count;
+        yield return string.Concat(layout.Columns.Select(group =>
+            _theme.Muted(("  " + group.Name).PadRight(column))));
+        for (int row = 0; row < layout.Rows; row++)
+        {
+            yield return string.Concat(layout.Columns.Select(group => row < group.Items.Count
+                ? MenuCell(items, group.Items[row], selected, column)
+                : new string(' ', column)));
         }
     }
 
@@ -689,7 +726,7 @@ public sealed class ManagementScreen
             };
     }
 
-    private string StatusMarkup(string? status)
+    private string StatusMarkup(string? status, StatusKind? kind = null)
     {
         if (string.IsNullOrEmpty(status))
         {
@@ -697,7 +734,7 @@ public sealed class ManagementScreen
         }
 
         string text = Fit(status, InnerWidth);
-        return _statusKind switch
+        return (kind ?? _statusKind) switch
         {
             StatusKind.Good => _theme.Good(text),
             StatusKind.Warning => _theme.Warning(text),

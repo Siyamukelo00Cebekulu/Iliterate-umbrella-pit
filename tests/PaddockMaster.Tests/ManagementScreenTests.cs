@@ -31,27 +31,32 @@ public sealed class ManagementScreenTests
         Assert.Equal(23, frame.Length);
         Assert.All(frame, line => Assert.True(line.Length <= 80, line));
         string text = string.Join('\n', frame);
-        Assert.Contains("PADDOCK MASTER · MANAGEMENT", text);
+        Assert.Contains("PADDOCK MASTER · TEAM HQ", text);
         Assert.Contains("NORTHSTAR", text);
-        Assert.Contains("CALENDAR SIL", text);
+        Assert.Contains("NEXT EVENT", text);
+        Assert.Contains("BUDGET", text);
+        Assert.Contains("RACES [SIL]", text);
+        Assert.Contains("▶ START SEASON", text);
         Assert.Contains("Allocate R&D", text);
         Assert.Contains("ENTER select", frame[^2]);
     }
 
     [Fact]
-    public void HomeMovesThroughBothColumnsAndRemembersTheLastChoice()
+    public void HomeStartsOnTheMainActionMovesThroughColumnsAndRemembersTheLastChoice()
     {
         var console = new TestConsole().Width(80).Height(24);
         ManagementScreen screen = CreateScreen(
             console,
-            Keys(ConsoleKey.DownArrow, ConsoleKey.Enter,
+            Keys(ConsoleKey.Enter,
+                ConsoleKey.DownArrow, ConsoleKey.DownArrow, ConsoleKey.Enter,
                 ConsoleKey.RightArrow, ConsoleKey.Enter,
-                ConsoleKey.Enter),
+                ConsoleKey.UpArrow, ConsoleKey.Enter),
             out _);
 
+        Assert.Equal("Start season", screen.Home(Items));
         Assert.Equal("Season calendar", screen.Home(Items));
-        Assert.Equal("Help", screen.Home(Items));
-        Assert.Equal("Help", screen.Home(Items));
+        Assert.Equal("Allocate R&D", screen.Home(Items));
+        Assert.Equal("Start season", screen.Home(Items));
     }
 
     [Fact]

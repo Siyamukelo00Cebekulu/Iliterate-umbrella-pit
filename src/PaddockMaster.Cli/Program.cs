@@ -125,7 +125,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
 
     while (true)
     {
-        List<MenuItem> items = BuildMenu(session);
+        List<MenuItem> items = HomeMenu.Build(session);
         if (Console.IsInputRedirected)
         {
             screen.RenderStatic(items);
@@ -135,23 +135,36 @@ async Task RunCareerAsync(GameSession session, string slotName)
         string choice = screen.Home(items);
         switch (choice)
         {
-            case "View":
-                if (session.GetSnapshot().Team is null)
-                {
-                    screen.ShowSection(DashboardSection.Overview);
-                }
-                else
-                {
-                    TeamView();
-                }
-
+            case "Drivers":
+                TeamView(TeamTab.Drivers);
                 break;
+            case "Driver market":
+                DriverMarket();
+                break;
+            case "Staff":
+                TeamView(TeamTab.Staff);
+                break;
+            case "Standings":
+                TeamView(TeamTab.Standings);
+                break;
+            case "Finances":
+                TeamView(TeamTab.Finances);
+                break;
+            case "Facilities":
+            case "Upgrade facility":
+                TeamView(TeamTab.Facilities);
+                break;
+            case "View":
+                TeamView();
+                break;
+            case "Calendar":
             case "Season calendar":
                 screen.ShowSection(DashboardSection.Calendar);
                 break;
             case "Help":
                 HelpBrowser.Run(AnsiConsole.Console, new ConsoleKeyReader(), helpContent, theme);
                 break;
+            case "Save game":
             case "Save team":
                 SaveCareer();
                 screen.SetStatus($"Saved to slot \"{slotName}\".", StatusKind.Good);
@@ -177,6 +190,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 return;
             }
             case "Advance to Management":
+            case "Back to factory":
             case "Return to Management":
                 Report(
                     session.Execute(new AdvancePhaseCommand(GamePhase.Management)),
@@ -213,6 +227,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
                     "Season started. Targets: a driver in the top 8 and P8 in the constructors.",
                     "Unable to start the season.");
                 break;
+            case "Next round":
             case "Advance to next season event":
                 Report(
                     session.Execute(new AdvanceToNextSeasonEventCommand()),
@@ -247,9 +262,11 @@ async Task RunCareerAsync(GameSession session, string slotName)
 
                 break;
             }
+            case "Start the race":
             case "Complete current race":
                 await RunSeasonRaceAsync();
                 break;
+            case "Demo race":
             case "Run demo race":
             {
                 if (ChooseRaceSpeed() is not int speed)
@@ -264,9 +281,6 @@ async Task RunCareerAsync(GameSession session, string slotName)
             }
             case "Car & parts":
                 CarAndParts();
-                break;
-            case "Upgrade facility":
-                TeamView(TeamTab.Facilities);
                 break;
             case "Sign driver":
                 SignDriver();
@@ -695,83 +709,4 @@ static void ClearScreen()
     {
         Console.Clear();
     }
-}
-
-static List<MenuItem> BuildMenu(GameSession session)
-{
-    var items = new List<MenuItem>
-    {
-        new("View", MenuKind.Info),
-        new("Season calendar", MenuKind.Info)
-    };
-
-    GameState state = session.State;
-    Season? season = state.Season;
-    bool raceOpen = season is not null &&
-        season.CurrentEventIndex < season.Calendar.Count &&
-        !season.Calendar[season.CurrentEventIndex].RaceCompleted;
-    switch (state.Phase)
-    {
-        case GamePhase.TeamCreation:
-            items.Add(new("Advance to Management", MenuKind.Race));
-            break;
-        case GamePhase.Management:
-        {
-            if (season is null)
-            {
-                items.Add(new("Start season", MenuKind.Race));
-            }
-            else
-            {
-                items.Add(new(raceOpen ? "Continue race weekend" : "Continue between-races", MenuKind.Race));
-            }
-
-            items.Add(new("Car & parts"));
-            items.Add(new("Upgrade facility"));
-            GameSnapshot snapshot = session.GetSnapshot();
-            if (state.PlayerTeam?.Drivers.Count < 2 &&
-                snapshot.DriverMarket?.Count > 0 &&
-                snapshot.MaximumContractRaces > 0)
-            {
-                items.Add(new("Sign driver"));
-            }
-
-            if (state.PlayerTeam?.Drivers.Count > 1)
-            {
-                items.Add(new("Release driver"));
-            }
-
-            items.Add(new("Apply recurring costs"));
-            items.Add(new("Process sponsor payments"));
-            break;
-        }
-        case GamePhase.RaceWeekend:
-            if (raceOpen)
-            {
-                if (season!.Calendar[season.CurrentEventIndex].Practice is null)
-                {
-                    items.Add(new("Run practice", MenuKind.Race));
-                }
-
-                items.Add(new("Complete current race", MenuKind.Race));
-            }
-
-            items.Add(new("Car & parts"));
-
-            items.Add(new("Run demo race", MenuKind.Race));
-            items.Add(new("Return to Management", MenuKind.System));
-            break;
-        case GamePhase.BetweenRaces:
-            items.Add(new("Advance to next season event", MenuKind.Race));
-            items.Add(new("Car & parts"));
-            items.Add(new("Apply recurring costs"));
-            items.Add(new("Process sponsor payments"));
-            items.Add(new("Return to Management", MenuKind.System));
-            break;
-    }
-
-    items.Add(new("Help", MenuKind.Info));
-    items.Add(new("Save team", MenuKind.System));
-    items.Add(new("Exit", MenuKind.System));
-    return items;
 }
