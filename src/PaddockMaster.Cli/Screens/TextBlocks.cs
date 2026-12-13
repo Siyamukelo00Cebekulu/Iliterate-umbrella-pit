@@ -1,0 +1,71 @@
+using PaddockMaster.Cli.RaceDisplay;
+using Spectre.Console;
+
+namespace PaddockMaster.Cli.Screens;
+
+/// <summary>Lays out lines of Spectre markup: padding by visible width, boxes, side by side.</summary>
+internal static class TextBlocks
+{
+    public static int Visible(string markup) => Markup.Remove(markup).Length;
+
+    public static string PadMarkup(string markup, int width)
+    {
+        int visible = Visible(markup);
+        return visible >= width ? markup : markup + new string(' ', width - visible);
+    }
+
+    /// <summary><paramref name="left"/> and <paramref name="right"/> on one line of <paramref name="width"/>.</summary>
+    public static string Spread(string left, string right, int width)
+    {
+        int gap = Math.Max(1, width - Visible(left) - Visible(right));
+        return left + new string(' ', gap) + right;
+    }
+
+    /// <summary>A box <paramref name="width"/> wide with the title in its top edge; heavy draws a thick frame.</summary>
+    public static IReadOnlyList<string> Box(
+        Theme theme,
+        string title,
+        IReadOnlyList<string> body,
+        int width,
+        bool heavy = false)
+    {
+        (char h, string v, string tl, string tr, string bl, string br) = theme.Ascii
+            ? ('-', "|", "+", "+", "+", "+")
+            : heavy
+                ? ('━', "┃", "┏", "┓", "┗", "┛")
+                : ('─', "│", "┌", "┐", "└", "┘");
+        string Edge(string text) => heavy ? theme.Header(text) : Markup.Escape(text);
+        int fill = Math.Max(1, width - 5 - Visible(title));
+        var lines = new List<string>
+        {
+            Edge($"{tl}{h} ") + title + Edge($" {new string(h, fill)}{tr}")
+        };
+        lines.AddRange(body.Select(line => Edge(v) + " " + PadMarkup(line, width - 4) + " " + Edge(v)));
+        lines.Add(Edge(bl + new string(h, width - 2) + br));
+        return lines;
+    }
+
+    /// <summary>Two blocks side by side after a one-space margin, one space apart.</summary>
+    public static IEnumerable<string> Side(IReadOnlyList<string> left, IReadOnlyList<string> right, int leftWidth)
+    {
+        for (int row = 0; row < Math.Max(left.Count, right.Count); row++)
+        {
+            string a = row < left.Count ? left[row] : string.Empty;
+            string b = row < right.Count ? right[row] : string.Empty;
+            yield return " " + PadMarkup(a, leftWidth) + " " + b;
+        }
+    }
+
+    public static string Pad(string text, int width) =>
+        text.Length >= width ? text[..width] : text.PadRight(width);
+
+    public static string Fit(Theme theme, string text, int width)
+    {
+        if (width <= 0)
+        {
+            return string.Empty;
+        }
+
+        return text.Length <= width ? text : text[..Math.Max(0, width - 1)] + (theme.Ascii ? "." : "…");
+    }
+}

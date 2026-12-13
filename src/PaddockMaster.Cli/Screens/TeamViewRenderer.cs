@@ -538,14 +538,14 @@ public sealed class TeamViewRenderer
             .Where(category => category.Category != "Starting budget")
             .ToArray();
 
-    private static (int PerRace, int Races) NetPerRace(GameSnapshot snapshot)
+    internal static (int PerRace, int Races) NetPerRace(GameSnapshot snapshot)
     {
         int races = snapshot.Season?.Calendar.Count(seasonEvent => seasonEvent.RaceCompleted) ?? 0;
         int net = Running(snapshot).Sum(category => category.Income - category.Expense);
         return (races == 0 ? net : net / races, races);
     }
 
-    private static int Runway(int balance, int perRace) =>
+    internal static int Runway(int balance, int perRace) =>
         perRace >= 0 ? int.MaxValue : Math.Max(0, balance / -perRace);
 
     private static string Signed(int amount) =>
@@ -816,40 +816,15 @@ public sealed class TeamViewRenderer
     private static string LowerFirst(string text) =>
         text.Length == 0 ? text : char.ToLowerInvariant(text[0]) + text[1..];
 
-    private IReadOnlyList<string> Box(string title, IReadOnlyList<string> body, int width)
-    {
-        char horizontal = _theme.Ascii ? '-' : '─';
-        string vertical = _theme.Ascii ? "|" : "│";
-        (string topLeft, string topRight, string bottomLeft, string bottomRight) = _theme.Ascii
-            ? ("+", "+", "+", "+")
-            : ("┌", "┐", "└", "┘");
-        int fill = Math.Max(1, width - 5 - Visible(title));
-        var lines = new List<string>
-        {
-            $"{topLeft}{horizontal} {title} {new string(horizontal, fill)}{topRight}"
-        };
-        lines.AddRange(body.Select(line => $"{vertical} {PadMarkup(line, width - 4)} {vertical}"));
-        lines.Add(bottomLeft + new string(horizontal, width - 2) + bottomRight);
-        return lines;
-    }
+    private IReadOnlyList<string> Box(string title, IReadOnlyList<string> body, int width) =>
+        TextBlocks.Box(_theme, title, body, width);
 
-    private static IEnumerable<string> Side(IReadOnlyList<string> left, IReadOnlyList<string> right, int leftWidth)
-    {
-        for (int row = 0; row < Math.Max(left.Count, right.Count); row++)
-        {
-            string a = row < left.Count ? left[row] : string.Empty;
-            string b = row < right.Count ? right[row] : string.Empty;
-            yield return " " + PadMarkup(a, leftWidth) + " " + b;
-        }
-    }
+    private static IEnumerable<string> Side(IReadOnlyList<string> left, IReadOnlyList<string> right, int leftWidth) =>
+        TextBlocks.Side(left, right, leftWidth);
 
-    private static int Visible(string markup) => Markup.Remove(markup).Length;
+    private static int Visible(string markup) => TextBlocks.Visible(markup);
 
-    private static string PadMarkup(string markup, int width)
-    {
-        int visible = Visible(markup);
-        return visible >= width ? markup : markup + new string(' ', width - visible);
-    }
+    private static string PadMarkup(string markup, int width) => TextBlocks.PadMarkup(markup, width);
 
     private static string Pad(string text, int width) =>
         text.Length >= width ? text[..width] : text.PadRight(width);

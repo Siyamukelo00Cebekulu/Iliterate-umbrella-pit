@@ -39,6 +39,9 @@ public sealed class Theme
 
     public string Good(string text) => StyleText("green", text);
 
+    /// <summary>The main next action: black on a green bar.</summary>
+    public string Primary(string text) => StyleText("black on green", text);
+
     public string Warning(string text) => StyleText("yellow", text);
 
     public string Bad(string text) => StyleText("red", text);
