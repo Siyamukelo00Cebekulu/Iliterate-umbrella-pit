@@ -270,7 +270,7 @@ public sealed class StaffTests
         Assert.Contains("MANAGEMENT", text);
         Assert.Contains("RACE ENGINEER 1", text);
         Assert.Contains("EFFECTS", text);
-        Assert.Contains(StaffRenderer.Portrait(StaffRules.Holder(session.State.PlayerTeam!, StaffRules.RaceEngineer, 1)!.Name)[2], text);
+        Assert.Contains("▀▀▀▀", text);
     }
 
     [Fact]
@@ -288,7 +288,7 @@ public sealed class StaffTests
 
         string text = string.Join('\n', Render(session, (renderer, width) => renderer.Roster(session.GetSnapshot(), seat, width), "Staff"));
 
-        Assert.Contains($"OFFER FROM {offer.TeamName.ToUpperInvariant()}", text);
+        Assert.Contains($"{offer.TeamName.ToUpperInvariant()} OFFER", text);
         Assert.Contains("vacant", text);
         Assert.Contains($"{offer.TeamName} want {target.Name}", StaffRenderer.Advice(session.GetSnapshot()));
         Assert.Contains($"{offer.TeamName} want {target.Name}", HomeRenderer.Advice(session.GetSnapshot()));
@@ -326,10 +326,48 @@ public sealed class StaffTests
     [Fact]
     public void APortraitIsTheSameForTheSameNameAndDiffersBetweenPeople()
     {
-        Assert.Equal(StaffRenderer.Portrait("Lena Silva"), StaffRenderer.Portrait("Lena Silva"));
-        Assert.All(StaffRenderer.Portrait("Lena Silva"), line => Assert.Equal(12, line.Length));
+        Assert.Equal(Faces.Text("Lena Silva"), Faces.Text("Lena Silva"));
+        Assert.All(Faces.Text("Lena Silva"), line => Assert.Equal(12, line.Length));
         string[] names = { "Lena Silva", "Bruno Mensah", "Yuki Castillo", "Zanele Ncube", "Diego Holm" };
-        Assert.True(names.Select(name => string.Join('|', StaffRenderer.Portrait(name))).Distinct().Count() > 1);
+        Assert.True(names.Select(name => string.Join('|', Faces.Text(name))).Distinct().Count() > 1);
+    }
+
+    [Fact]
+    public void PixelPortraitsUseTheFourAmbersAndDifferBetweenPeople()
+    {
+        string[] names =
+        {
+            "Lena Silva", "Bruno Mensah", "Yuki Castillo", "Zanele Ncube", "Diego Holm",
+            "Ingrid Haas", "Ravi Sato", "Greta Lund", "Tomas Kruger", "Sofia Varga"
+        };
+
+        var faces = new HashSet<string>();
+        foreach (string name in names)
+        {
+            int[,] pixels = Faces.Pixels(name, 40);
+            Assert.Equal(Faces.Size, pixels.GetLength(0));
+            Assert.All(pixels.Cast<int>(), tone => Assert.InRange(tone, 0, 4));
+            Assert.Equal(pixels, Faces.Pixels(name, 40));
+            faces.Add(string.Join(',', pixels.Cast<int>()));
+
+            IReadOnlyList<string> lines = Faces.Markup(name, 40);
+            Assert.Equal(Faces.Rows, lines.Count);
+            Assert.All(lines, line => Assert.Equal(Faces.Size, Spectre.Console.Markup.Remove(line).Length));
+        }
+
+        Assert.Equal(names.Length, faces.Count);
+    }
+
+    [Fact]
+    public void APlainTerminalKeepsTheTextPortrait()
+    {
+        GameSession session = CreateManagementSession();
+        var renderer = new StaffRenderer(new Theme(noColor: true));
+
+        string text = string.Join('\n', renderer.Roster(session.GetSnapshot(), 0, 76));
+
+        Assert.DoesNotContain("▀", text);
+        Assert.Contains(Faces.Text(StaffRules.Holder(session.State.PlayerTeam!, StaffRules.TechnicalDirector)!.Name)[2], text);
     }
 
     // ---- Helpers ---------------------------------------------------------

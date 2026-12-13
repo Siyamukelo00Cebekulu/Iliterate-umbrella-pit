@@ -145,53 +145,62 @@ public sealed class StaffRenderer
             return Box(_theme, _theme.Header(SeatLabel(role, seat).ToUpperInvariant()), body, width);
         }
 
-        int infoWidth = inner - 13;
-        string[] portrait = Portrait(member.Name);
-        string[] info =
+        // The pixel portrait needs colour and block characters; plain
+        // terminals keep the small text face.
+        (IReadOnlyList<string> portrait, int portraitWidth) = Faces.Block(_theme, member.Name, member.Age);
+        bool pixels = portraitWidth == Faces.Size;
+        int infoWidth = inner - portraitWidth - 1;
+        int split = member.Name.IndexOf(' ');
+        string age = member.Age > 0 ? $"Age {member.Age}" : string.Empty;
+        string rating = Markup.Escape("Rating ") + _theme.Header(member.Rating.ToString());
+        string races = Markup.Escape(member.RacesRemaining == 1 ? "1 race left" : $"{member.RacesRemaining} races left");
+        string salary = Markup.Escape(Fit(_theme, $"{CarPartsRenderer.Money(member.SalaryPerRace)} / race", infoWidth));
+        string[] info = pixels && split > 0
+            ? new[]
+            {
+                _theme.Header(Fit(_theme, member.Name[..split], infoWidth)),
+                _theme.Header(Fit(_theme, member.Name[(split + 1)..], infoWidth)),
+                string.Empty,
+                Markup.Escape(age),
+                rating,
+                races,
+                salary,
+                string.Empty
+            }
+            : new[]
+            {
+                _theme.Header(Fit(_theme, member.Name, infoWidth)),
+                Markup.Escape(age),
+                rating,
+                races,
+                salary,
+                string.Empty,
+                string.Empty,
+                string.Empty
+            };
+        for (int row = 0; row < portrait.Count; row++)
         {
-            _theme.Header(Fit(_theme, member.Name, infoWidth)),
-            Markup.Escape(member.Age > 0 ? $"Age {member.Age}" : string.Empty),
-            Markup.Escape("Rating ") + _theme.Header(member.Rating.ToString()),
-            Markup.Escape(member.RacesRemaining == 1 ? "1 race left" : $"{member.RacesRemaining} races left"),
-            Markup.Escape($"{CarPartsRenderer.Money(member.SalaryPerRace)} / race"),
-            string.Empty
-        };
-        for (int row = 0; row < portrait.Length; row++)
-        {
-            body.Add(_theme.Muted(portrait[row]) + " " + info[row]);
+            body.Add(portrait[row] + " " + info[row]);
         }
 
-        body.Add(_theme.Muted("EFFECTS"));
-        body.AddRange((member.Effects ?? Array.Empty<string>()).Select(effect => Markup.Escape(Fit(_theme, effect, inner))));
-        if (snapshot.StaffOffer is StaffOfferSnapshot offer && offer.StaffId == member.Id)
+        IReadOnlyList<string> effects = member.Effects ?? Array.Empty<string>();
+        bool offered = snapshot.StaffOffer is StaffOfferSnapshot pending && pending.StaffId == member.Id;
+        if (!offered)
         {
             body.Add(string.Empty);
-            body.Add(_theme.Warning(Fit(_theme, $"OFFER FROM {offer.RivalTeam.ToUpperInvariant()}", inner)));
-            body.Add(Markup.Escape(Fit(_theme, $"{CarPartsRenderer.Money(offer.OfferedSalary)} / race (now {CarPartsRenderer.Money(offer.CurrentSalary)})", inner)));
-            body.Add(Markup.Escape(Fit(_theme, $"Let go: they pay you {CarPartsRenderer.Money(offer.ReleaseFee)}", inner)));
-            body.Add(_theme.Muted(Fit(_theme, "ENTER to match or let go", inner)));
+            body.Add(_theme.Muted("EFFECTS"));
+        }
+
+        body.AddRange(effects.Select(effect => Markup.Escape(Fit(_theme, effect, inner))));
+        if (offered && snapshot.StaffOffer is StaffOfferSnapshot offer)
+        {
+            body.Add(string.Empty);
+            body.Add(_theme.Warning(Fit(_theme, $"{offer.RivalTeam.ToUpperInvariant()} OFFER {CarPartsRenderer.Money(offer.OfferedSalary)}/race", inner)));
+            body.Add(Markup.Escape(Fit(_theme, $"Now {CarPartsRenderer.Money(offer.CurrentSalary)}. Let go: +{CarPartsRenderer.Money(offer.ReleaseFee)}", inner)));
+            body.Add(_theme.Muted(Fit(_theme, "ENTER: match or let go", inner)));
         }
 
         return Box(_theme, _theme.Header(SeatLabel(role, seat).ToUpperInvariant()), body, width);
-    }
-
-    /// <summary>A small face drawn from the name, so the same person always looks the same.</summary>
-    public static string[] Portrait(string name)
-    {
-        uint hash = 2166136261;
-        foreach (char letter in name)
-        {
-            hash = (hash ^ letter) * 16777619;
-        }
-
-        string Pick(string[] options, int shift) => options[(int)((hash >> shift) % (uint)options.Length)];
-        string hair = Pick(new[] { "   .-~~-.   ", "   ,;;;;,   ", "   ______   ", "   ((((((   ", "   .----.   ", "   //////   " }, 0);
-        string brow = Pick(new[] { "  /      \\  ", "  /''''''\\  ", "  |      |  ", "  /~~~~~~\\  " }, 3);
-        string eyes = Pick(new[] { " o  o ", "[o][o]", " -  - ", " ^  ^ ", " .  . ", " O  o " }, 6);
-        string nose = Pick(new[] { "  >   ", "  L   ", "   )  ", "  ..  " }, 9);
-        string mouth = Pick(new[] { " \\__/ ", "  --  ", " ____ ", "  ~~  ", " #### " }, 12);
-        string chin = mouth == " #### " ? "   \\####/   " : Pick(new[] { "   \\____/   ", "   `----'   " }, 15);
-        return new[] { hair, brow, $"  |{eyes}|  ", $"  |{nose}|  ", $"  |{mouth}|  ", chin };
     }
 
     // ---- Market ----------------------------------------------------------
