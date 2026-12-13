@@ -190,7 +190,8 @@ public sealed partial class GameSession
                             : new PracticeResultSnapshot(
                                 seasonEvent.Practice.Focus,
                                 seasonEvent.Practice.RatingBonus),
-                        seasonEvent.Results))
+                        seasonEvent.Results,
+                        seasonEvent.Weekend))
                     .ToArray(),
                 State.Season.CurrentEventIndex,
                 State.Season.DriverStandings
@@ -285,6 +286,7 @@ public sealed partial class GameSession
             AnswerStaffOfferCommand answer => ExecuteAnswerStaffOffer(answer),
             StartSeasonCommand startSeason => ExecuteStartSeason(startSeason),
             RunPracticeCommand practice => ExecuteRunPractice(practice),
+            RunTrackSessionCommand trackSession => ExecuteRunTrackSession(trackSession),
             CompleteCurrentSeasonRaceCommand completeRace => ExecuteCompleteCurrentRace(completeRace),
             AdvanceToNextSeasonEventCommand advanceEvent => ExecuteAdvanceSeasonEvent(),
             _ => new CommandResult(false, $"Unsupported command: {command.GetType().Name}", Array.Empty<GameEvent>())
@@ -1664,14 +1666,23 @@ public sealed partial class GameSession
             new SeededRandom(seasonEvent.Seed),
             seasonEvent.Practice,
             State.AiTeams,
-            season.CurrentEventIndex);
+            season.CurrentEventIndex,
+            seasonEvent.Weekend);
         var race = new RaceSimulation(
             grid,
             seasonEvent.LapCount,
             seasonEvent.Seed,
             SeasonCalendar.Find(seasonEvent.Name).Character,
             RaceSettings.Full(State.PlayerTeam!.Name));
-        race.RunQualifying();
+        if (seasonEvent.Weekend?.Grid is { Count: > 0 } qualified)
+        {
+            race.SetGrid(qualified);
+        }
+        else
+        {
+            race.RunQualifying();
+        }
+
         race.Start();
         return race;
     }

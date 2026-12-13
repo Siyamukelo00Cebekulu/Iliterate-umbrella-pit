@@ -54,13 +54,31 @@ public sealed class RacePacer
         CancellationToken cancellationToken = default,
         Func<bool>? isPaused = null)
     {
+        await RunAsync(
+            () => session.IsFinished,
+            session.Step,
+            speedMultiplier,
+            tickCompleted,
+            cancellationToken,
+            isPaused).ConfigureAwait(false);
+    }
+
+    /// <summary>Paces anything that advances one sector per step (a race, practice, qualifying).</summary>
+    public async Task RunAsync(
+        Func<bool> isFinished,
+        Action step,
+        Func<int> speedMultiplier,
+        Action tickCompleted,
+        CancellationToken cancellationToken = default,
+        Func<bool>? isPaused = null)
+    {
         TimeSpan raceTimeIntoSector = TimeSpan.Zero;
-        while (!session.IsFinished)
+        while (!isFinished())
         {
             await _delayAsync(FrameSlice, cancellationToken)
                 .ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            if (session.IsFinished)
+            if (isFinished())
             {
                 break;
             }
@@ -79,7 +97,7 @@ public sealed class RacePacer
             }
 
             raceTimeIntoSector -= SectorDurationAtNormalSpeed;
-            session.Step();
+            step();
             tickCompleted();
         }
     }

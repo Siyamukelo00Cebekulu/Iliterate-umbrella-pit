@@ -81,13 +81,18 @@ public static class SeasonEngine
             null);
     }
 
+    /// <summary>Race pace a car's practice setup is worth (0 with no weekend).</summary>
+    private static int SetupBonus(WeekendState? weekend, string driverName) =>
+        WeekendRules.SetupBonus(weekend?.Cars.FirstOrDefault(car => car.DriverName == driverName)?.Setup ?? 0);
+
     public static IReadOnlyList<RaceEntry> BuildGrid(
         Team playerTeam,
         League league,
         SeededRandom random,
         PracticeResult? practice = null,
         IReadOnlyList<Team>? aiTeams = null,
-        int eventIndex = 0)
+        int eventIndex = 0,
+        WeekendState? weekend = null)
     {
         if (eventIndex < 0)
         {
@@ -101,7 +106,8 @@ public static class SeasonEngine
             ? teamEntry with
             {
                 DriverName = playerTeam.Drivers[0].Name,
-                DriverPace = playerTeam.Drivers[0].Pace + StaffRules.PaceBonus(playerTeam, 1)
+                DriverPace = playerTeam.Drivers[0].Pace + StaffRules.PaceBonus(playerTeam, 1) +
+                    SetupBonus(weekend, playerTeam.Drivers[0].Name)
             }
             : teamEntry with { DriverName = $"{playerTeam.Name} Reserve Driver" };
         entries.Add(practice is null
@@ -113,7 +119,8 @@ public static class SeasonEngine
             RaceEntry secondPlayerEntry = teamEntry with
             {
                 DriverName = playerTeam.Drivers[1].Name,
-                DriverPace = playerTeam.Drivers[1].Pace + StaffRules.PaceBonus(playerTeam, 2)
+                DriverPace = playerTeam.Drivers[1].Pace + StaffRules.PaceBonus(playerTeam, 2) +
+                    SetupBonus(weekend, playerTeam.Drivers[1].Name)
             };
             entries.Add(practice is null
                 ? secondPlayerEntry

@@ -34,8 +34,10 @@ public static class HomeMenu
                 }
                 else if (raceOpen)
                 {
-                    items.Add(new("Continue race weekend", MenuKind.Race,
-                        Detail: $"{(current!.Practice is null ? "Practice" : "Race")} at {nextName}"));
+                    string stage = current!.Weekend?.Grid is not null
+                        ? "Race"
+                        : current.Weekend?.PracticeDone == true ? "Qualifying" : "Practice";
+                    items.Add(new("Continue race weekend", MenuKind.Race, Detail: $"{stage} at {nextName}"));
                 }
                 else if (current is not null)
                 {
@@ -46,14 +48,23 @@ public static class HomeMenu
             case GamePhase.RaceWeekend:
                 if (raceOpen)
                 {
-                    if (current!.Practice is null)
+                    WeekendState? weekend = current!.Weekend;
+                    if (weekend?.Grid is null)
                     {
-                        items.Add(new("Run practice", MenuKind.Race,
-                            Detail: $"{nextName} · a small bonus for this race"));
+                        if (weekend?.PracticeDone != true)
+                        {
+                            items.Add(new("Practice", MenuKind.Race, SeasonGroup,
+                                $"{nextName} · laps build setup, learn the tyres"));
+                            items.Add(new("Sim practice", MenuKind.Race, SeasonGroup, "the team runs both cars"));
+                        }
+
+                        items.Add(new("Qualifying", MenuKind.Race, SeasonGroup, "Q1, Q2, Q3 · sets the grid"));
+                        items.Add(new("Sim qualifying", MenuKind.Race, SeasonGroup, "the team runs both cars"));
                     }
 
-                    items.Add(new("Start the race", MenuKind.Race, SeasonGroup,
-                        $"{nextName} · {current.LapCount} laps"));
+                    items.Add(new("Start the race", MenuKind.Race, SeasonGroup, weekend?.Grid is null
+                        ? $"{current.LapCount} laps · qualifying simulated first"
+                        : $"{nextName} · {current.LapCount} laps"));
                 }
 
                 items.Add(new("Demo race", MenuKind.Race, SeasonGroup));

@@ -187,6 +187,34 @@
       ]
     },
     {
+      "id": "sessions",
+      "title": "Practice and qualifying",
+      "aliases": ["practice", "qualifying", "quali", "session", "run"],
+      "body": [
+        "Both run on one timing screen, a sector every 10 seconds at 1x.",
+        "Each can also be simulated from the menu: the team runs the cars.",
+        "",
+        "  run [1|2] [tyre] [laps]   Out lap, timed laps, then back in",
+        "  abort [1|2]               Abandon the lap and come in",
+        "  auto [1|2]                The team runs this car from now on",
+        "  speed 1|2|4|8             Session speed",
+        "  skip                      Team runs both cars to the end",
+        "  1 / 2, Space, ?           Select car, pause, help",
+        "",
+        "PRACTICE (60 min): every lap adds setup for that car. Setup gives",
+        "up to +5 race pace at 100%. A better race engineer learns faster.",
+        "The first lap on a compound logs its pace, three laps its life.",
+        "",
+        "QUALIFYING: Q1 18 min, Q2 15, Q3 12. The slowest five are out",
+        "after Q1 and Q2 (the red DROP ZONE line). A timed lap must start",
+        "before the flag; one already started still counts.",
+        "",
+        "TYRES: each car has S4 M2 H2 I3 W2 sets for the weekend. A run",
+        "takes a new set if there is one, else the least worn. Sets used",
+        "in practice are gone for qualifying. The race start tyre is free."
+      ]
+    },
+    {
       "id": "speed",
       "title": "Speed, pause and skip",
       "aliases": ["pause", "resume", "skip"],

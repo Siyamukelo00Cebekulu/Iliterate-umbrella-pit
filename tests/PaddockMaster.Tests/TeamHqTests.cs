@@ -39,13 +39,29 @@ public sealed class TeamHqTests
         Assert.Equal("Start season", Primary(session));
 
         Assert.True(session.Execute(new StartSeasonCommand(8, 8)).Succeeded);
-        Assert.Equal("Run practice", Primary(session));
+        Assert.Equal("Practice", Primary(session));
+        Assert.Contains(HomeMenu.Build(session), item => item.Label == "Sim qualifying");
         Assert.Contains(HomeMenu.Build(session), item => item.Label == "Start the race" && item.Group == "SEASON");
 
         Assert.True(session.Execute(new CompleteCurrentSeasonRaceCommand()).Succeeded);
         Assert.Equal("Next round", Primary(session));
         Assert.DoesNotContain(HomeMenu.Build(session), item =>
             item.Label is "Apply recurring costs" or "Process sponsor payments");
+    }
+
+    [Fact]
+    public void RaceWeekendMenuFitsWithTheSessionItems()
+    {
+        GameSession session = CreateSession();
+        Assert.True(session.Execute(new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
+        Assert.True(session.Execute(new StartSeasonCommand(8, 8)).Succeeded);
+        string[] frame = Render(session);
+        Assert.Equal(23, frame.Length);
+        Assert.All(frame, line => Assert.Equal(80, line.Length));
+        string text = string.Join('\n', frame);
+        Assert.Contains("Sim qualifying", text);
+        Assert.Contains("Start the race", text);
+        Assert.Contains("Back to factory", text);
     }
 
     [Fact]

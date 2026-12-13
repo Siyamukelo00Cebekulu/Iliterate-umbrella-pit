@@ -1,0 +1,432 @@
+using System.Text;
+using System.Threading.Channels;
+using PaddockMaster.Cli.Help;
+using PaddockMaster.Cli.RaceDisplay.Session;
+using PaddockMaster.Cli.Screens;
+using PaddockMaster.Core;
+using Spectre.Console;
+using Spectre.Console.Rendering;
+
+namespace PaddockMaster.Cli.RaceDisplay;
+
+/// <summary>What a typed session line asks for.</summary>
+public sealed record SessionInput(
+    SessionCommand? Command = null,
+    int? SelectCar = null,
+    int? Speed = null,
+    bool TogglePause = false,
+    bool Skip = false,
+    string? HelpTopic = null,
+    bool Help = false,
+    string? Error = null);
+
+/// <summary>
+/// Runs practice or qualifying live on the session screen. Time passes like a
+/// race (a sector every ten seconds at 1x); typed commands go to the session
+/// and are recorded so the game can replay the session exactly. `skip` hands
+/// both cars to the team and runs the rest at once.
+/// </summary>
+public sealed class SessionScreenHost
+{
+    private const int MessageLimit = 12;
+    private readonly IAnsiConsole _console;
+    private readonly TrackSession _session;
+    private readonly string _playerTeam;
+    private readonly string _circuitName;
+    private readonly SessionScreenRenderer _renderer;
+    private readonly RacePacer _pacer;
+    private readonly IRaceKeyInput _keyInput;
+    private readonly HelpOverlay? _help;
+    private readonly bool _tint;
+    private readonly Func<TimeSpan, CancellationToken, Task> _frameDelay;
+    private readonly StringBuilder _buffer = new();
+    private readonly List<string> _messages = new();
+    private string? _feedback;
+    private bool _paused;
+    private bool _pausedBeforeHelp;
+    private int _speed = 1;
+
+    public SessionScreenHost(
+        IAnsiConsole console,
+        TrackSession session,
+        string playerTeam,
+        string circuitName,
+        Theme theme,
+        HelpContent? help = null,
+        RacePacer? pacer = null,
+        IRaceKeyInput? keyInput = null,
+        Func<TimeSpan, CancellationToken, Task>? frameDelay = null)
+    {
+        _console = console;
+        _session = session;
+        _playerTeam = playerTeam;
+        _circuitName = circuitName;
+        _renderer = new SessionScreenRenderer(theme);
+        _tint = !theme.NoColor;
+        _pacer = pacer ?? new RacePacer();
+        _keyInput = keyInput ?? new ConsoleInputPump();
+        _frameDelay = frameDelay ?? Task.Delay;
+        _help = help is null ? null : new HelpOverlay(help, theme);
+        Drain();
+    }
+
+    public int SelectedCar { get; private set; } = 1;
+
+    public bool IsPaused => _paused;
+
+    public int Speed => _speed;
+
+    public IReadOnlyList<string> Messages => _messages;
+
+    public string? Feedback => _feedback;
+
+    /// <summary>Reads one typed line. Commands without a car number go to <paramref name="selectedCar"/>.</summary>
+    public static SessionInput Parse(string input, int selectedCar, IReadOnlyList<string> drivers)
+    {
+        string[] words = input.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
+        {
+            return new SessionInput();
+        }
+
+        string verb = words[0];
+        string[] rest = words[1..];
+        if (verb is "?" or "help" or "h")
+        {
+            return new SessionInput(Help: true, HelpTopic: rest.Length > 0 ? string.Join(' ', rest) : "sessions");
+        }
+
+        if (verb is "p" or "pause")
+        {
+            return new SessionInput(TogglePause: true);
+        }
+
+        if (verb is "skip" or "quit" or "q" or "sim")
+        {
+            return new SessionInput(Skip: true);
+        }
+
+        if (verb is "speed" or "x")
+        {
+            return rest.Length == 1 && int.TryParse(rest[0].TrimEnd('x'), out int speed) && speed is 1 or 2 or 4 or 8
+                ? new SessionInput(Speed: speed)
+                : new SessionInput(Error: "Speed is 1, 2, 4 or 8.");
+        }
+
+        if (verb is "1" or "2" or "car")
+        {
+            string number = verb == "car" && rest.Length > 0 ? rest[0] : verb;
+            return number is "1" or "2" && int.Parse(number) <= drivers.Count
+                ? new SessionInput(SelectCar: int.Parse(number))
+                : new SessionInput(Error: "Pick car 1 or 2.");
+        }
+
+        if (!"run".StartsWith(verb) && !"abort".StartsWith(verb) && !"box".StartsWith(verb) &&
+            !"auto".StartsWith(verb) && verb != "go")
+        {
+            return new SessionInput(Error: $"Unknown command '{verb}'. Try: {SessionScreenRenderer.Hints}");
+        }
+
+        int car = selectedCar;
+        int? laps = null;
+        TyreCompound? tyre = null;
+        bool carGiven = false;
+        foreach (string word in rest)
+        {
+            if (word is "out" or "on" or "for" or "laps" or "lap" or "now")
+            {
+                continue;
+            }
+
+            if (Tyre(word) is TyreCompound compound)
+            {
+                tyre = compound;
+            }
+            else if (word.StartsWith('x') && int.TryParse(word[1..], out int timesLaps))
+            {
+                laps = timesLaps;
+            }
+            else if (int.TryParse(word, out int number))
+            {
+                if (!carGiven && laps is null && tyre is null && number is 1 or 2)
+                {
+                    car = number;
+                    carGiven = true;
+                }
+                else
+                {
+                    laps = number;
+                }
+            }
+            else
+            {
+                return new SessionInput(Error: $"Did not understand '{word}'.");
+            }
+        }
+
+        if (car < 1 || car > drivers.Count)
+        {
+            return new SessionInput(Error: $"There is no car {car}.");
+        }
+
+        string driver = drivers[car - 1];
+        if ("abort".StartsWith(verb) || "box".StartsWith(verb))
+        {
+            return new SessionInput(new SessionAbortCommand(driver));
+        }
+
+        return "auto".StartsWith(verb)
+            ? new SessionInput(new SessionAutoCommand(driver))
+            : new SessionInput(new SessionRunCommand(driver, tyre, laps ?? 1));
+    }
+
+    private static TyreCompound? Tyre(string word) => word switch
+    {
+        "s" or "soft" or "softs" => TyreCompound.Soft,
+        "m" or "med" or "medium" or "mediums" => TyreCompound.Medium,
+        "h" or "hard" or "hards" => TyreCompound.Hard,
+        "i" or "int" or "inter" or "inters" or "intermediate" or "intermediates" => TyreCompound.Intermediate,
+        "w" or "wet" or "wets" => TyreCompound.Wet,
+        _ => null
+    };
+
+    /// <summary>Handles a typed line now (used by the key loop and by tests).</summary>
+    public void Submit(string input)
+    {
+        IReadOnlyList<string> drivers = _session.GetSnapshot().PlayerCars.Select(car => car.DriverName).ToArray();
+        SessionInput parsed = Parse(input, SelectedCar, drivers);
+        _feedback = parsed.Error;
+        if (parsed.Help)
+        {
+            OpenHelp(parsed.HelpTopic);
+        }
+        else if (parsed.TogglePause)
+        {
+            _paused = !_paused;
+        }
+        else if (parsed.Speed is int speed)
+        {
+            _speed = speed;
+            _feedback = $"Speed {speed}x.";
+        }
+        else if (parsed.SelectCar is int car)
+        {
+            SelectedCar = car;
+        }
+        else if (parsed.Skip)
+        {
+            SkipToEnd();
+        }
+        else if (parsed.Command is SessionCommand command)
+        {
+            string? error = _session.Submit(command);
+            _feedback = error ?? command switch
+            {
+                SessionRunCommand run => $"{SessionScreenRenderer.ShortName(run.DriverName)}: out you go, {run.Laps} lap{(run.Laps == 1 ? string.Empty : "s")}.",
+                SessionAbortCommand abort => $"{SessionScreenRenderer.ShortName(abort.DriverName)}: box, box.",
+                _ => $"{SessionScreenRenderer.ShortName(command.DriverName)}: the team runs this car now."
+            };
+        }
+    }
+
+    /// <summary>Both cars to the team plan, and the rest of the session run at once.</summary>
+    public void SkipToEnd()
+    {
+        foreach (PlayerSessionCarSnapshot car in _session.GetSnapshot().PlayerCars.Where(car => !car.Auto))
+        {
+            _session.Submit(new SessionAutoCommand(car.DriverName));
+        }
+
+        _session.RunToEnd();
+        Drain();
+    }
+
+    public IReadOnlyList<string> BuildLines(int width = 80, int height = 24) =>
+        _renderer.Lines(_session.GetSnapshot(), State(), width, height);
+
+    public Task RunAsync(int speedMultiplier = 1, CancellationToken cancellationToken = default)
+    {
+        _ = RacePacer.GetTickInterval(speedMultiplier);
+        _speed = speedMultiplier;
+        return _console.Live(Frame()).StartAsync(async context =>
+        {
+            context.Refresh();
+            using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            Channel<ConsoleKeyInfo> input = Channel.CreateUnbounded<ConsoleKeyInfo>();
+            Task inputTask = _keyInput.ReadKeysAsync(input.Writer, run.Token);
+            int ticked = 0;
+            Task pacing = _pacer.RunAsync(
+                () => _session.IsFinished,
+                _session.Step,
+                () => _speed,
+                () => Interlocked.Exchange(ref ticked, 1),
+                run.Token,
+                () => _paused);
+            try
+            {
+                while (!_session.IsFinished)
+                {
+                    bool refresh = Interlocked.Exchange(ref ticked, 0) != 0;
+                    if (refresh)
+                    {
+                        Drain();
+                    }
+
+                    while (input.Reader.TryRead(out ConsoleKeyInfo key))
+                    {
+                        HandleKey(key);
+                        refresh = true;
+                    }
+
+                    if (refresh)
+                    {
+                        context.UpdateTarget(Frame());
+                    }
+
+                    if (pacing.IsCompleted && !_session.IsFinished)
+                    {
+                        await pacing.ConfigureAwait(false);
+                        throw new InvalidOperationException("The session clock stopped before the flag.");
+                    }
+
+                    await _frameDelay(TimeSpan.FromMilliseconds(50), run.Token).ConfigureAwait(false);
+                }
+
+                Drain();
+                context.UpdateTarget(Frame());
+                if (!Console.IsInputRedirected)
+                {
+                    // Leave the final timesheet up until a key.
+                    while (!input.Reader.TryRead(out _))
+                    {
+                        await _frameDelay(TimeSpan.FromMilliseconds(50), run.Token).ConfigureAwait(false);
+                    }
+                }
+            }
+            finally
+            {
+                run.Cancel();
+                try
+                {
+                    await inputTask.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (run.IsCancellationRequested)
+                {
+                }
+
+                try
+                {
+                    await pacing.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (run.IsCancellationRequested)
+                {
+                }
+            }
+        });
+    }
+
+    private SessionScreenState State() => new(
+        _circuitName,
+        SelectedCar,
+        _buffer.ToString(),
+        _feedback,
+        _paused,
+        _speed,
+        _messages);
+
+    private IRenderable Frame()
+    {
+        int width = _console.Profile.Width;
+        int height = _console.Profile.Height;
+        if (_help?.IsOpen == true)
+        {
+            return new AmberTint(_help.Build(width, height, "SESSION PAUSED"), _tint);
+        }
+
+        return new AmberTint(new Markup(string.Join("\n", BuildLines(width, height))), _tint);
+    }
+
+    private void Drain()
+    {
+        foreach (SessionEvent sessionEvent in _session.DrainEvents())
+        {
+            if (SessionScreenRenderer.Describe(sessionEvent, _playerTeam) is string line)
+            {
+                _messages.Add(line);
+            }
+        }
+
+        if (_messages.Count > MessageLimit)
+        {
+            _messages.RemoveRange(0, _messages.Count - MessageLimit);
+        }
+    }
+
+    private void HandleKey(ConsoleKeyInfo key)
+    {
+        if (_help?.IsOpen == true)
+        {
+            if (!_help.HandleKey(key))
+            {
+                _help.Close();
+                _paused = _pausedBeforeHelp;
+            }
+
+            return;
+        }
+
+        bool empty = _buffer.Length == 0;
+        switch (key.Key)
+        {
+            case ConsoleKey.Enter:
+                string line = _buffer.ToString();
+                _buffer.Clear();
+                Submit(line);
+                return;
+            case ConsoleKey.Backspace:
+                if (_buffer.Length > 0)
+                {
+                    _buffer.Length--;
+                }
+
+                return;
+            case ConsoleKey.Escape:
+                _buffer.Clear();
+                return;
+            case ConsoleKey.F6:
+                _paused = !_paused;
+                return;
+            case ConsoleKey.Spacebar when empty:
+                _paused = !_paused;
+                return;
+        }
+
+        if (empty && key.KeyChar is '1' or '2' or '?')
+        {
+            Submit(key.KeyChar.ToString());
+            return;
+        }
+
+        if (!char.IsControl(key.KeyChar) && _buffer.Length < 60)
+        {
+            _buffer.Append(key.KeyChar);
+        }
+    }
+
+    private void OpenHelp(string? topic)
+    {
+        if (_help is null)
+        {
+            _feedback = "HELP UNAVAILABLE: content/help.json was not found.";
+            return;
+        }
+
+        if (!_help.IsOpen)
+        {
+            _pausedBeforeHelp = _paused;
+        }
+
+        _paused = true;
+        _help.Open(topic);
+    }
+}

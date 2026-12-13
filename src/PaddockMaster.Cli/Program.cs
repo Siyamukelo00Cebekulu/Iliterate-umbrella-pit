@@ -237,34 +237,18 @@ async Task RunCareerAsync(GameSession session, string slotName)
                     "On to the next round.",
                     "Unable to advance.");
                 break;
-            case "Run practice":
-            {
-                PracticeFocus[] focuses = Enum.GetValues<PracticeFocus>();
-                int? picked = screen.Choose(
-                    "Practice focus",
-                    focuses.Select(focus => focus.ToString()).ToArray(),
-                    detail: "Practice gives a small rating bonus for this race.");
-                if (picked is not int index)
-                {
-                    break;
-                }
-
-                CommandResult result = session.Execute(new RunPracticeCommand(focuses[index]));
-                if (result.Succeeded)
-                {
-                    PracticeCompletedEvent practice =
-                        result.Events.OfType<PracticeCompletedEvent>().Single();
-                    screen.SetStatus(
-                        $"Practice done: {practice.Focus}, +{practice.RatingBonus} rating for this race.",
-                        StatusKind.Good);
-                }
-                else
-                {
-                    screen.SetStatus(result.Error ?? "Unable to run practice.", StatusKind.Warning);
-                }
-
+            case "Practice":
+                await RunTrackSessionAsync(SessionKind.Practice, live: true);
                 break;
-            }
+            case "Sim practice":
+                await RunTrackSessionAsync(SessionKind.Practice, live: false);
+                break;
+            case "Qualifying":
+                await RunTrackSessionAsync(SessionKind.Qualifying, live: true);
+                break;
+            case "Sim qualifying":
+                await RunTrackSessionAsync(SessionKind.Qualifying, live: false);
+                break;
             case "Start the race":
             case "Complete current race":
                 await RunSeasonRaceAsync();
@@ -828,8 +812,104 @@ async Task RunCareerAsync(GameSession session, string slotName)
         return result.Succeeded;
     }
 
+    async Task RunTrackSessionAsync(SessionKind kind, bool live)
+    {
+        string name = kind == SessionKind.Practice ? "practice" : "qualifying";
+        TrackSession track;
+        try
+        {
+            track = session.CreateTrackSession(kind, simulate: !live);
+        }
+        catch (InvalidOperationException exception)
+        {
+            screen.SetStatus(exception.Message, StatusKind.Warning);
+            return;
+        }
+
+        Season season = session.State.Season!;
+        string circuit = SeasonCalendar.Find(season.Calendar[season.CurrentEventIndex].Name).Name;
+        if (live)
+        {
+            if (ChooseRaceSpeed() is not int speed)
+            {
+                return;
+            }
+
+            var host = new SessionScreenHost(
+                AnsiConsole.Console,
+                track,
+                session.State.PlayerTeam!.Name,
+                circuit,
+                theme,
+                helpContent);
+            ClearScreen();
+            using var cancellation = new CancellationTokenSource();
+            ConsoleCancelEventHandler cancel = (_, eventArgs) =>
+            {
+                eventArgs.Cancel = true;
+                cancellation.Cancel();
+            };
+            Console.CancelKeyPress += cancel;
+            try
+            {
+                await host.RunAsync(speed, cancellation.Token);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+            }
+            finally
+            {
+                Console.CancelKeyPress -= cancel;
+            }
+
+            // Leaving early hands the cars to the team for the rest of the session.
+            if (!track.IsFinished)
+            {
+                host.SkipToEnd();
+            }
+        }
+        else
+        {
+            track.RunToEnd();
+        }
+
+        CommandResult result = session.Execute(new RunTrackSessionCommand(
+            kind,
+            Simulate: !live,
+            Commands: live ? track.CommandHistory : null));
+        if (!result.Succeeded)
+        {
+            screen.SetStatus(result.Error ?? $"Unable to record {name}.", StatusKind.Warning);
+            return;
+        }
+
+        WeekendState weekend = session.CurrentWeekend()!;
+        if (kind == SessionKind.Qualifying &&
+            !track.Grid().Select(slot => slot.DriverName).SequenceEqual(weekend.Grid!.Select(slot => slot.DriverName)))
+        {
+            throw new InvalidOperationException("The qualifying shown differs from the recorded grid.");
+        }
+
+        SaveCareer();
+        TrackSessionCompletedEvent done = result.Events.OfType<TrackSessionCompletedEvent>().Single();
+        string places = string.Join(" and ", done.PlayerPositions.Select(position => $"P{position}"));
+        screen.SetStatus(kind == SessionKind.Practice
+            ? $"Practice done: {places} on the timesheet, setup {string.Join("% / ", weekend.Cars.Select(car => car.Setup))}%. Autosaved."
+            : $"Qualifying done: you start {places}. Autosaved.", StatusKind.Good);
+        screen.ShowPage(
+            $"{(kind == SessionKind.Practice ? "Practice" : "Qualifying")} · {circuit}",
+            SessionResultsRenderer.Build(track.GetSnapshot(), session.State.PlayerTeam!.Name, theme));
+    }
+
     async Task RunSeasonRaceAsync()
     {
+        SeasonEvent upcoming = session.State.Season!.Calendar[session.State.Season.CurrentEventIndex];
+        if (upcoming.Weekend?.Grid is null && session.GetTrackSessionValidationError(SessionKind.Qualifying) is null)
+        {
+            // No qualifying run: the team sets a grid first.
+            session.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true));
+        }
+
         Season season = session.State.Season!;
         string eventName = season.Calendar[season.CurrentEventIndex].Name;
         RaceSimulation race;

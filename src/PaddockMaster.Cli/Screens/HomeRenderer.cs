@@ -133,19 +133,24 @@ public sealed class HomeRenderer
         string rain = $"Rain {(int)Math.Round(circuit.Character.RainChance * 100)}%";
         string done = _theme.Ascii ? "[x]" : "■";
         string open = _theme.Ascii ? "[ ]" : "□";
-        string practice = current.Practice is PracticeResultSnapshot result
-            ? _theme.Good($"{done} PRACTICE +{result.RatingBonus}")
-            : snapshot.Phase == GamePhase.RaceWeekend
-                ? _theme.Header($"{open} PRACTICE")
-                : _theme.Muted($"{open} PRACTICE");
-        string race = current.RaceCompleted
-            ? _theme.Good($"{done} RACE")
-            : _theme.Muted($"{open} RACE");
+        bool weekendOpen = snapshot.Phase == GamePhase.RaceWeekend && !current.RaceCompleted;
+        string Step(bool finished, string name, bool next) => finished
+            ? _theme.Good($"{done} {name}")
+            : next && weekendOpen ? _theme.Header($"{open} {name}") : _theme.Muted($"{open} {name}");
+        WeekendState? weekend = current.Weekend;
+        string? grid = weekend?.Grid is { } slots && snapshot.Team is not null
+            ? string.Join("/", slots.Where(slot => slot.TeamName == snapshot.Team.Name).Select(slot => $"P{slot.Position}"))
+            : null;
+        bool practiced = weekend?.PracticeDone == true || current.Practice is not null;
+        string practice = Step(practiced || current.RaceCompleted, "PRACTICE", !practiced);
+        string qualifying = Step(grid is not null || current.RaceCompleted,
+            string.IsNullOrEmpty(grid) ? "QUALI" : $"QUALI {grid}", practiced && grid is null);
+        string race = Step(current.RaceCompleted, "RACE", grid is not null);
         return new[]
         {
             TextBlocks.Spread(_theme.Section(Fit(title, inner - laps.Length - 1)), _theme.Section(laps), inner),
             TextBlocks.Spread(Markup.Escape(Fit(circuit.Character.Traits, inner - rain.Length - 1)), _theme.Header(rain), inner),
-            $"{practice}  {race}",
+            $"{practice}  {qualifying}  {race}",
             CarNeeds(circuit, inner)
         };
     }

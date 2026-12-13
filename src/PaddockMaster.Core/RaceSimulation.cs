@@ -4,10 +4,10 @@ public sealed partial class RaceSimulation
 {
     public const int SectorsPerLap = 3;
     private const double PitLossSeconds = 20;
-    private const double MinimumLapTimeSeconds = 58;
+    internal const double MinimumLapTimeSeconds = 58;
     private const double OvertakeWindowSeconds = 1.0;
     private const double OvertakeTimeLossSeconds = 0.25;
-    private const double BaseLapSeconds = 118;
+    internal const double BaseLapSeconds = 118;
     private const double FuelWeightSecondsPerKg = 0.02;
     private const double BatteryNeutralDeploy = 5;
     private const double SwapMaxGapSeconds = 3.0;
@@ -172,6 +172,38 @@ public sealed partial class RaceSimulation
         }
 
         Qualifying = results.Select(item => item.Result).ToArray();
+        Status = RaceStatus.QualifyingComplete;
+        return Qualifying;
+    }
+
+    /// <summary>
+    /// Sets the starting order from a qualifying session instead of the quick
+    /// qualifying score. Cars the grid does not name start behind, in entry order.
+    /// </summary>
+    public IReadOnlyList<QualifyingResult> SetGrid(IReadOnlyList<GridSlot> grid)
+    {
+        var unplaced = _runtime.ToList();
+        var ordered = new List<RuntimeEntry>();
+        foreach (GridSlot slot in grid.OrderBy(slot => slot.Position))
+        {
+            RuntimeEntry? match = unplaced.FirstOrDefault(runtime =>
+                runtime.Entry.TeamName == slot.TeamName && runtime.Entry.DriverName == slot.DriverName);
+            if (match is not null)
+            {
+                unplaced.Remove(match);
+                ordered.Add(match);
+            }
+        }
+
+        ordered.AddRange(unplaced);
+        for (int index = 0; index < ordered.Count; index++)
+        {
+            ordered[index].StartingPosition = index + 1;
+        }
+
+        Qualifying = ordered
+            .Select((runtime, index) => new QualifyingResult(runtime.Entry.TeamName, ordered.Count - index))
+            .ToArray();
         Status = RaceStatus.QualifyingComplete;
         return Qualifying;
     }
@@ -1230,7 +1262,7 @@ public sealed partial class RaceSimulation
         double weather = RaceWeather.GripPenalty(tyre, _wetness) -
             (entry.DriverPace - 70) * 0.04 * _wetness;
         double lapEquivalent = BaseLapSeconds - runtime.SectorPace[sectorIndex] / 2.2 +
-            degradation + fuelPenalty + paceAdjustment + weather;
+            CompoundPace(tyre) + degradation + fuelPenalty + paceAdjustment + weather;
         return Math.Max(MinimumLapTimeSeconds, lapEquivalent) * fraction;
     }
 
@@ -1263,7 +1295,19 @@ public sealed partial class RaceSimulation
         return _random.NextInt(0, 10000) < chance;
     }
 
-    private static double TyreDegradation(TyreCompound tyre, double wear)
+    /// <summary>
+    /// Seconds a lap each fresh compound gains or loses against the medium:
+    /// softs are quicker but wear fastest, hards are slower but last.
+    /// </summary>
+    public static double CompoundPace(TyreCompound tyre) => tyre switch
+    {
+        TyreCompound.Soft => -0.8,
+        TyreCompound.Hard => 0.7,
+        _ => 0
+    };
+
+    /// <summary>Seconds a lap lost to <paramref name="wear"/> laps of use, including the cliff.</summary>
+    internal static double TyreDegradation(TyreCompound tyre, double wear)
     {
         double rate = tyre switch
         {

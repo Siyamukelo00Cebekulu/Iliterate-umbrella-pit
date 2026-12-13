@@ -8,7 +8,8 @@ public sealed record SeasonEvent(
     bool RaceCompleted,
     IReadOnlyList<RaceResult>? Results,
     IReadOnlyList<RaceCommandRecord>? CommandHistory,
-    PracticeResult? Practice = null);
+    PracticeResult? Practice = null,
+    WeekendState? Weekend = null);
 
 public enum PracticeFocus
 {
@@ -84,7 +85,8 @@ public sealed record SeasonEventSnapshot(
     int LapCount,
     bool RaceCompleted,
     PracticeResultSnapshot? Practice = null,
-    IReadOnlyList<RaceResult>? Results = null);
+    IReadOnlyList<RaceResult>? Results = null,
+    WeekendState? Weekend = null);
 
 public sealed record PracticeResultSnapshot(
     PracticeFocus Focus,
