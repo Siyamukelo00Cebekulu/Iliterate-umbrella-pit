@@ -102,6 +102,10 @@ public static class HomeMenu
         {
             items.Add(new("Car & parts", MenuKind.Action, Car));
             items.Add(new("Facilities", MenuKind.Action, Car));
+            if (current is not null)
+            {
+                items.Add(new("Circuit guide", MenuKind.Info, Car));
+            }
         }
 
         items.Add(new("Finances", MenuKind.Info, Office));

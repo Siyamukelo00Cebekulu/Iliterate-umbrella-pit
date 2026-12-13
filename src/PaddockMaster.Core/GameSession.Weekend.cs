@@ -18,8 +18,42 @@ public sealed record TrackSessionCompletedEvent(
     SessionKind Kind,
     IReadOnlyList<int> PlayerPositions) : GameEvent(OccurredAt);
 
+/// <summary>The rain forecast for one session: the heaviest rain and how much of it is wet.</summary>
+public sealed record SessionForecast(string Session, double PeakRain, double WetShare);
+
 public sealed partial class GameSession
 {
+    /// <summary>
+    /// The weather for practice, qualifying and the race at the current event.
+    /// It is the weather the sessions will have: the team's forecast is good.
+    /// </summary>
+    public IReadOnlyList<SessionForecast> GetWeekendForecast()
+    {
+        Season? season = State.Season;
+        if (season is null || season.CurrentEventIndex >= season.Calendar.Count)
+        {
+            return Array.Empty<SessionForecast>();
+        }
+
+        SeasonEvent seasonEvent = season.Calendar[season.CurrentEventIndex];
+        CircuitProfile circuit = SeasonCalendar.Find(seasonEvent.Name).Character;
+        static SessionForecast Read(string name, RaceWeather weather, int ticks)
+        {
+            double[] rain = Enumerable.Range(0, ticks).Select(weather.RainAt).ToArray();
+            return new SessionForecast(
+                name,
+                Math.Round(rain.Max(), 2),
+                Math.Round(rain.Count(value => value >= 0.2) / (double)rain.Length, 2));
+        }
+
+        return new[]
+        {
+            Read("Practice", TrackSession.WeatherFor(SessionKind.Practice, circuit, unchecked(seasonEvent.Seed * 31 + 1)), TrackSession.PartTicks[SessionPart.Practice]),
+            Read("Qualifying", TrackSession.WeatherFor(SessionKind.Qualifying, circuit, unchecked(seasonEvent.Seed * 31 + 2)), TrackSession.TotalTicks(SessionKind.Qualifying) - 6),
+            Read("Race", RaceWeather.Generate(circuit, seasonEvent.LapCount, seasonEvent.Seed), seasonEvent.LapCount * RaceSimulation.SectorsPerLap)
+        };
+    }
+
     /// <summary>The player's weekend at the current event (a fresh one before any session).</summary>
     public WeekendState? CurrentWeekend()
     {

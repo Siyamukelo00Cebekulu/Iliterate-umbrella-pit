@@ -20,6 +20,7 @@ public sealed class PitWallScreenHost
     private readonly IRaceKeyInput _keyInput;
     private readonly PitWallCommandController _commandController;
     private const int CommandHistoryLimit = 20;
+    private const int MapFrameMs = 200;
     private readonly StringBuilder _commandBuffer = new();
     private readonly List<string> _commandHistory = new();
     private int _historyIndex;
@@ -93,6 +94,7 @@ public sealed class PitWallScreenHost
             RaceHotkeyAction.FocusTelemetry => PitWallScreenFocus.Telemetry,
             RaceHotkeyAction.FocusStrategy => PitWallScreenFocus.Strategy,
             RaceHotkeyAction.FocusWeather => PitWallScreenFocus.Weather,
+            RaceHotkeyAction.FocusMap => PitWallScreenFocus.Map,
             RaceHotkeyAction.SwitchFocus => GetNextFocus(),
             _ => null
         };
@@ -123,6 +125,7 @@ public sealed class PitWallScreenHost
                 input.Writer,
                 runCancellation.Token);
             int refreshRequested = 0;
+            long lastMapFrame = 0;
             Task raceTask = _pacer.RunAsync(
                 _raceSession,
                 () => _commandController.SpeedMultiplier,
@@ -144,6 +147,14 @@ public sealed class PitWallScreenHost
                     }
 
                     bool refresh = Interlocked.Exchange(ref refreshRequested, 0) != 0;
+                    // The map moves the cars between ticks, a few times a second.
+                    if (_focus == PitWallScreenFocus.Map && !_commandController.IsPaused &&
+                        Environment.TickCount64 - lastMapFrame >= MapFrameMs)
+                    {
+                        lastMapFrame = Environment.TickCount64;
+                        refresh = true;
+                    }
+
                     while (input.Reader.TryRead(out ConsoleKeyInfo key))
                     {
                         HandleInput(key);
@@ -243,7 +254,8 @@ public sealed class PitWallScreenHost
             PendingPitCall = _commandController.PendingPitIndicator,
             CommandInput = _commandBuffer.ToString(),
             IsPaused = _commandController.IsPaused,
-            SelectedCar = selectedCar
+            SelectedCar = selectedCar,
+            SectorFraction = _pacer.SectorProgress
         };
         _lastView = view;
         if (_help?.IsOpen == true)

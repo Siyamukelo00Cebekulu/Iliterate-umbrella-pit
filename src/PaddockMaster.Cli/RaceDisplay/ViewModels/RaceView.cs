@@ -44,7 +44,18 @@ public sealed record RaceView(
     string? CommandInput = null,
     int CurrentSector = 0,
     bool IsPaused = false,
-    int SelectedCar = 0);
+    int SelectedCar = 0,
+    string? CircuitCode = null,
+    IReadOnlyList<MapCarView>? MapCars = null,
+    double SectorFraction = 0);
+
+/// <summary>A running car on the track map: <see cref="Laps"/> is how far it has gone (only the fraction is drawn).</summary>
+public sealed record MapCarView(
+    int Position,
+    int? CarNumber,
+    string DriverName,
+    bool IsPlayerCar,
+    double Laps);
 
 public sealed record RaceClassificationRow(
     int Position,

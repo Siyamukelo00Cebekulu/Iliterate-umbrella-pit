@@ -158,10 +158,7 @@ public sealed class TrackSession
         _playerTeam = playerTeam;
         _setupGain = setupGain ?? new Dictionary<string, int>();
         _readings = (weekend.Readings ?? Array.Empty<TyreReading>()).ToList();
-        int totalTicks = kind == SessionKind.Practice
-            ? PartTicks[SessionPart.Practice] + 6
-            : PartTicks[SessionPart.Q1] + PartTicks[SessionPart.Q2] + PartTicks[SessionPart.Q3] + 18;
-        _weather = RaceWeather.Generate(circuit, totalTicks / RaceSimulation.SectorsPerLap + 1, unchecked(seed * 13 + 5));
+        _weather = WeatherFor(kind, circuit, seed);
         _rain = _weather.RainAt(0);
         _wetness = Math.Min(1, _rain * 1.1);
         int playerCar = 0;
@@ -180,6 +177,15 @@ public sealed class TrackSession
         Part = kind == SessionKind.Practice ? SessionPart.Practice : SessionPart.Q1;
         StartPart();
     }
+
+    /// <summary>The session's rain, from its own stream so it never shifts the session's dice.</summary>
+    internal static RaceWeather WeatherFor(SessionKind kind, CircuitProfile circuit, int seed) =>
+        RaceWeather.Generate(circuit, TotalTicks(kind) / RaceSimulation.SectorsPerLap + 1, unchecked(seed * 13 + 5));
+
+    /// <summary>Ticks the session can last, flags and last laps included.</summary>
+    internal static int TotalTicks(SessionKind kind) => kind == SessionKind.Practice
+        ? PartTicks[SessionPart.Practice] + 6
+        : PartTicks[SessionPart.Q1] + PartTicks[SessionPart.Q2] + PartTicks[SessionPart.Q3] + 18;
 
     public SessionKind Kind { get; }
 

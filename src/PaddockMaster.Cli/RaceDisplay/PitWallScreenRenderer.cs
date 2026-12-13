@@ -40,9 +40,17 @@ public sealed partial class PitWallScreenRenderer
 
         if (mode == PitWallLayoutMode.Compact)
         {
-            return focus == PitWallScreenFocus.PitWall
-                ? BuildCompactLayout(view, width, height, speedMultiplier)
-                : BuildCompactFocusScreen(view, width, height, speedMultiplier, focus);
+            return focus switch
+            {
+                PitWallScreenFocus.PitWall => BuildCompactLayout(view, width, height, speedMultiplier),
+                PitWallScreenFocus.Map => BuildMapScreen(view, width, height, speedMultiplier),
+                _ => BuildCompactFocusScreen(view, width, height, speedMultiplier, focus)
+            };
+        }
+
+        if (focus == PitWallScreenFocus.Map)
+        {
+            return BuildMapScreen(view, width, height, speedMultiplier);
         }
 
         if (focus != PitWallScreenFocus.PitWall)
@@ -99,6 +107,8 @@ public sealed partial class PitWallScreenRenderer
                 break;
             case PitWallScreenFocus.PitWall:
                 return Build(view, width, height, speedMultiplier);
+            case PitWallScreenFocus.Map:
+                return BuildMapScreen(view, width, height, speedMultiplier);
             default:
                 throw new ArgumentOutOfRangeException(nameof(focus), focus, null);
         }
@@ -144,12 +154,13 @@ public sealed partial class PitWallScreenRenderer
     {
         string shortcuts = string.Join(
             "  ",
-            "F1 PIT WALL",
+            "F1 WALL",
             "F2 TIMING",
-            "F3 TELEMETRY",
-            "F4 STRATEGY",
+            "F3 TELEM",
+            "F4 STRAT",
             "F5 WEATHER",
-            "TAB NEXT",
+            "F7 MAP",
+            "TAB",
             "? HELP");
         return new Panel(new Markup(_theme.Muted(shortcuts)))
             .Border(_theme.Border)

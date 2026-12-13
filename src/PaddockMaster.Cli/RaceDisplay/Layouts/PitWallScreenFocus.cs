@@ -6,5 +6,6 @@ public enum PitWallScreenFocus
     Timing,
     Telemetry,
     Strategy,
-    Weather
+    Weather,
+    Map
 }

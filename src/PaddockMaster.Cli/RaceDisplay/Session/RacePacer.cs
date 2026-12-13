@@ -13,6 +13,11 @@ public sealed class RacePacer
     public static readonly TimeSpan FrameSlice = TimeSpan.FromMilliseconds(50);
 
     private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
+    private long _sectorProgressTicks;
+
+    /// <summary>How far through the sector being driven the clock is, 0 to 1 (for animation only).</summary>
+    public double SectorProgress =>
+        Math.Clamp(Interlocked.Read(ref _sectorProgressTicks) / (double)SectorDurationAtNormalSpeed.Ticks, 0, 1);
 
     public RacePacer(
         Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
@@ -93,10 +98,12 @@ public sealed class RacePacer
             raceTimeIntoSector += FrameSlice * speed;
             if (raceTimeIntoSector < SectorDurationAtNormalSpeed)
             {
+                Interlocked.Exchange(ref _sectorProgressTicks, raceTimeIntoSector.Ticks);
                 continue;
             }
 
             raceTimeIntoSector -= SectorDurationAtNormalSpeed;
+            Interlocked.Exchange(ref _sectorProgressTicks, raceTimeIntoSector.Ticks);
             step();
             tickCompleted();
         }

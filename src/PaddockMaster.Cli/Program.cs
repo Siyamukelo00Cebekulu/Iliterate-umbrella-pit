@@ -89,6 +89,26 @@ async Task RunCareerAsync(GameSession session, string slotName)
         theme,
         session.GetSnapshot,
         animate: !Console.IsOutputRedirected);
+    if (!Console.IsOutputRedirected && !Console.IsInputRedirected)
+    {
+        Console.Clear();
+        BootSequence.Play(
+            AnsiConsole.Console,
+            session.GetSnapshot(),
+            theme,
+            () =>
+            {
+                if (!Console.KeyAvailable)
+                {
+                    return false;
+                }
+
+                Console.ReadKey(intercept: true);
+                return true;
+            },
+            Thread.Sleep);
+        Console.Clear();
+    }
 
     void SaveCareer()
     {
@@ -269,6 +289,22 @@ async Task RunCareerAsync(GameSession session, string slotName)
             case "Car & parts":
                 CarAndParts();
                 break;
+            case "Circuit guide":
+            {
+                Season guideSeason = session.State.Season!;
+                SeasonEvent guideEvent = guideSeason.Calendar[guideSeason.CurrentEventIndex];
+                Circuit guideCircuit = SeasonCalendar.Find(guideEvent.Name);
+                IReadOnlyList<string> lines = new CircuitPreviewRenderer(theme).Lines(
+                    guideCircuit,
+                    guideSeason.CurrentEventIndex + 1,
+                    guideSeason.Calendar.Count,
+                    guideEvent.LapCount,
+                    session.GetWeekendForecast(),
+                    guideEvent.Weekend,
+                    session.State.PlayerTeam!.Name);
+                screen.ShowPage($"Circuit guide · {guideCircuit.Name}", new Markup(string.Join("\n", lines)));
+                break;
+            }
             case "Sign driver":
                 DriverMarket();
                 break;
@@ -937,7 +973,8 @@ async Task RunCareerAsync(GameSession session, string slotName)
             playerTeam.Id,
             playerTeam.Name,
             playerTeam.Drivers.Take(2).Select(driver => driver.Name).ToArray(),
-            commentary);
+            commentary,
+            SeasonCalendar.Find(eventName).Code);
         var raceHost = new PitWallScreenHost(
             AnsiConsole.Console,
             raceDisplaySession,

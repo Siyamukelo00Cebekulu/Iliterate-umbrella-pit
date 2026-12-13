@@ -17,6 +17,7 @@ public sealed class RaceSimulationSession : IRaceSession
 
     /// <summary>Radio messages count as new for one lap after they arrive.</summary>
     private const int RadioNewForTicks = RaceSimulation.SectorsPerLap;
+    private readonly string? _circuitCode;
 
     private readonly object _sync = new();
     private readonly RaceSimulation _simulation;
@@ -39,7 +40,8 @@ public sealed class RaceSimulationSession : IRaceSession
         Guid playerTeamId,
         string playerTeamName,
         IReadOnlyList<string>? playerDriverNames = null,
-        CommentaryService? commentaryService = null)
+        CommentaryService? commentaryService = null,
+        string? circuitCode = null)
     {
         ArgumentNullException.ThrowIfNull(simulation);
         ArgumentException.ThrowIfNullOrWhiteSpace(playerTeamName);
@@ -59,6 +61,7 @@ public sealed class RaceSimulationSession : IRaceSession
             .Single()
             .LapCount;
         _commentaryService = commentaryService;
+        _circuitCode = circuitCode;
         _commentaryContext = new CommentaryContext(
             new HashSet<string>(new[] { playerTeamName }, StringComparer.OrdinalIgnoreCase));
         ProcessRaceProgress();
@@ -184,8 +187,38 @@ public sealed class RaceSimulationSession : IRaceSession
                 Commentary: _commentaryService?.History,
                 Radio: BuildRadioPanel(_simulation.CurrentTick),
                 Classification: classification,
-                CurrentSector: snapshot.NextSector);
+                CurrentSector: snapshot.NextSector,
+                CircuitCode: _circuitCode,
+                MapCars: BuildMapCars(cars, snapshot.CurrentTick));
         }
+    }
+
+    /// <summary>
+    /// Where each running car is on the lap. Every car has run the same number
+    /// of sectors after a tick, so the leader is placed by sectors run and the
+    /// others behind it by their gap in time. On the grid they line up in order.
+    /// </summary>
+    private IReadOnlyList<MapCarView> BuildMapCars(IReadOnlyList<RaceCarSnapshot> cars, int tick)
+    {
+        RaceCarSnapshot[] running = cars.Where(car => !car.Retired).ToArray();
+        RaceCarSnapshot? leader = running.OrderBy(car => car.Position).FirstOrDefault();
+        double lapSeconds = leader?.LastLapTimeSeconds ?? leader?.BestLapTimeSeconds ?? 90;
+        double leaderLaps = tick / (double)RaceSimulation.SectorsPerLap;
+        return running
+            .Select(car =>
+            {
+                double behind = tick == 0
+                    ? car.Position * 0.004
+                    : (car.GapToLeaderSeconds ?? 0) / Math.Max(30, lapSeconds);
+                bool own = string.Equals(car.TeamName, _playerTeamName, StringComparison.Ordinal);
+                return new MapCarView(
+                    car.Position,
+                    own ? CarNumberOrNull(car.DriverName) : null,
+                    car.DriverName ?? car.TeamName,
+                    own,
+                    leaderLaps - behind);
+            })
+            .ToArray();
     }
 
     /// <summary>
