@@ -27,6 +27,7 @@ public sealed class TitleScreen
     public const int MaxTeamNameLength = 24;
     private const int LightCount = 5;
     private const string MasterLine = "M   A   S   T   E   R";
+    private const string Slogan = "LIGHTS OUT AND AWAY WE GO";
 
     private readonly IAnsiConsole _console;
     private readonly IKeyReader _keys;
@@ -64,6 +65,8 @@ public sealed class TitleScreen
 
         public int MasterChars { get; set; } = MasterLine.Length;
 
+        public int SloganChars { get; set; } = Slogan.Length;
+
         public int VersionChars { get; set; } = int.MaxValue;
 
         public string? Message { get; set; }
@@ -92,6 +95,7 @@ public sealed class TitleScreen
             }
             else
             {
+                state.LightsOn = LightCount;
                 state.LightsOut = true;
             }
 
@@ -151,6 +155,7 @@ public sealed class TitleScreen
     private void PlayIntro(State state, Action redraw)
     {
         state.MasterChars = 0;
+        state.SloganChars = 0;
         state.VersionChars = 0;
         bool skipped = false;
 
@@ -186,7 +191,7 @@ public sealed class TitleScreen
         }
 
         Wait(250);
-        // Lights come on one by one, hold, then go out together.
+        // Lights come on one by one and stay lit in their colours.
         for (int light = 1; !skipped && light <= LightCount; light++)
         {
             state.LightsOn = light;
@@ -195,7 +200,17 @@ public sealed class TitleScreen
         }
 
         Wait(700);
-        state.LightsOn = 0;
+        // Typewriter the slogan; the menu appears once it is complete.
+        while (!skipped && state.SloganChars < Slogan.Length)
+        {
+            state.SloganChars++;
+            redraw();
+            Wait(40);
+        }
+
+        Wait(300);
+        state.SloganChars = Slogan.Length;
+        state.LightsOn = LightCount;
         state.LightsOut = true;
         redraw();
         string version = VersionLine();
@@ -207,8 +222,9 @@ public sealed class TitleScreen
         }
 
         state.MasterChars = MasterLine.Length;
+        state.SloganChars = Slogan.Length;
         state.VersionChars = int.MaxValue;
-        state.LightsOn = 0;
+        state.LightsOn = LightCount;
         state.LightsOut = true;
     }
 
@@ -220,8 +236,8 @@ public sealed class TitleScreen
             Centered(RetroPalette.Bright(MasterLine[..state.MasterChars].PadRight(MasterLine.Length))),
             new Text(string.Empty),
             Lights(state.LightsOn),
-            Centered(state.LightsOut
-                ? RetroPalette.Bright("LIGHTS OUT AND AWAY WE GO")
+            Centered(state.SloganChars > 0
+                ? RetroPalette.Bright(Slogan[..state.SloganChars].PadRight(Slogan.Length))
                 : RetroPalette.Dim(" ")),
             new Text(string.Empty)
         };
@@ -412,12 +428,14 @@ public sealed class TitleScreen
 
     private static IRenderable Lights(int lightsOn)
     {
-        // Two rows of five lamps, like a start gantry.
-        string row = string.Join(
-            "   ",
-            Enumerable.Range(1, LightCount).Select(light => light <= lightsOn
-                ? RetroPalette.Bright("████")
-                : RetroPalette.Dim("░░░░")));
+        // Two rows of five lamps, like a start gantry, coming on one at a
+        // time: red, red, amber, amber, then green.
+        string Lamp(int light) => light > lightsOn
+            ? RetroPalette.Dim("░░░░")
+            : light == LightCount ? RetroPalette.StartLightGreen("████")
+            : light >= LightCount - 2 ? RetroPalette.Bright("████")
+            : RetroPalette.StartLightRed("████");
+        string row = string.Join("   ", Enumerable.Range(1, LightCount).Select(Lamp));
         return new Rows(Centered(row), Centered(row));
     }
 

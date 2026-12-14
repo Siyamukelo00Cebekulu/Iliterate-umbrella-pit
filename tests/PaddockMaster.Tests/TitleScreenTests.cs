@@ -114,8 +114,41 @@ public sealed class TitleScreenTests
         Assert.Equal(new NewGameSelection("X"), selection);
         Assert.Contains("LIGHTS OUT", console.Output);
         Assert.Contains("VERSION 9.9.9", console.Output);
+        // Five square lamps on the start gantry.
+        Assert.Contains(string.Join("   ", Enumerable.Repeat("░░░░", 5)), console.Output);
         // The full intro waits hundreds of 20ms slices; skipping stops after a few.
         Assert.InRange(sleeps, 1, 10);
+        // Once the intro ends, all five lamps stay lit on the menu.
+        Assert.Contains(string.Join("   ", Enumerable.Repeat("████", 5)), console.Output);
+    }
+
+    [Fact]
+    public void FullIntroTypesTheSloganBeforeShowingTheMenu()
+    {
+        var console = new TestConsole().Width(80).Height(24);
+        var screen = new TitleScreen(console, new ScriptedKeys(Keys("DownArrow", "DownArrow", "Enter")), "9.9.9", animate: true, sleep: _ => { });
+
+        screen.Run(Array.Empty<SaveSlotInfo>(), _ => false);
+
+        string output = console.Output;
+        int partial = output.IndexOf("LIGHTS OUT AND", StringComparison.Ordinal);
+        int full = output.IndexOf("LIGHTS OUT AND AWAY WE GO", StringComparison.Ordinal);
+        int menu = output.IndexOf("START", StringComparison.Ordinal);
+        // The slogan is typed a letter at a time: a partial line is drawn first.
+        Assert.InRange(partial, 0, full - 1);
+        // The menu only shows after the slogan is complete.
+        Assert.True(menu > full, "menu drawn before the slogan finished");
+    }
+
+    [Fact]
+    public void MenuWithoutIntroShowsAllFiveLampsLit()
+    {
+        TitleScreen screen = Create(out TestConsole console, Keys("Enter"));
+        screen.Run(new[] { Career }, _ => false);
+
+        string lastFrame = console.Output[console.Output.LastIndexOf('╔')..];
+        Assert.Contains(string.Join("   ", Enumerable.Repeat("████", 5)), lastFrame);
+        Assert.DoesNotContain("░░░░", lastFrame);
     }
 
     [Fact]

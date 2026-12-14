@@ -15,6 +15,12 @@ public static class RetroPalette
 
     public static string Bright(string text) => Styled("bold rgb(255,214,128)", text);
 
+    /// <summary>A red start light.</summary>
+    public static string StartLightRed(string text) => Styled("bold rgb(255,32,24)", text);
+
+    /// <summary>A green start light.</summary>
+    public static string StartLightGreen(string text) => Styled("bold rgb(60,230,90)", text);
+
     /// <summary>Black text on an amber bar, for the highlighted menu item.</summary>
     public static string Selected(string text) => Styled("black on rgb(255,176,0)", text);
 
