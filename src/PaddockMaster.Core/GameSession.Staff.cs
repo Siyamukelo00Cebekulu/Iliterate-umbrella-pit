@@ -114,8 +114,8 @@ public sealed partial class GameSession
         };
         string role = StaffRules.Role(signed.Role).Short.ToLowerInvariant();
         AddNews(NewsKind.Team, rival is null
-            ? $"{signed.Name} joins as {role}"
-            : $"{signed.Name} leaves {rival.Name} to join as {role}");
+            ? $"{signed.Name} joins {team.Name} as {role}"
+            : $"{signed.Name} leaves {rival.Name} to join {team.Name} as {role}");
         events.Add(new StaffHiredEvent(DateTimeOffset.UtcNow, team.Id, signed.Id, signed.Name, signed.Role, salary, fee));
         _events.AddRange(events.Where(item => item is not FinancialTransactionEvent));
         return new CommandResult(true, null, events);

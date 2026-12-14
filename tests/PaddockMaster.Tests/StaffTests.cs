@@ -175,6 +175,8 @@ public sealed class StaffTests
         Assert.Equal(budget - StaffRules.Severance(outgoing), team.Budget);
         Assert.Contains(session.State.StaffMarket!, member => member.Id == outgoing.Id);
         Assert.DoesNotContain(session.State.StaffMarket!, member => member.Id == candidate.Id);
+        string role = StaffRules.Role(StaffRules.PitCrewChief).Short.ToLowerInvariant();
+        Assert.Equal($"{candidate.Name} joins {team.Name} as {role}", session.State.News![^1].Text);
     }
 
     [Fact]
@@ -195,6 +197,10 @@ public sealed class StaffTests
         Assert.DoesNotContain(after.Staff, member => member.Id == candidate.Id);
         Assert.NotNull(StaffRules.Holder(after, StaffRules.ChiefMechanic));
         Assert.Equal(rival.Budget + candidate.ReleaseFee, after.Budget);
+        string role = StaffRules.Role(StaffRules.ChiefMechanic).Short.ToLowerInvariant();
+        Assert.Equal(
+            $"{candidate.Name} leaves {rival.Name} to join {session.State.PlayerTeam!.Name} as {role}",
+            session.State.News![^1].Text);
     }
 
     [Fact]
