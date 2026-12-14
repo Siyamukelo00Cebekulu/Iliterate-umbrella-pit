@@ -326,7 +326,8 @@ public sealed partial class RaceSimulation
             pit = true;
         }
         else if (suits && RaceWeather.IsSlick(runtime.Tyre) &&
-            runtime.TyreWear >= life * 0.95 && remaining >= 3)
+            runtime.TyreWear >= life * 0.95 && remaining >= 3 &&
+            !CanStretchTyresToFinish(runtime, remaining))
         {
             call = ChooseSlick(runtime, remaining);
             pit = true;

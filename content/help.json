@@ -167,15 +167,18 @@
         "  pace push       Faster laps, more tyre wear and more risk",
         "  pace std        The normal balance (shown as STD)",
         "  pace conserve   Slower laps, saves tyres (shown as SAVE)",
-        "  pace tyresave   About 2s a lap slower, tyres wear 40% less",
-        "  pace fuelsave   Lift and coast: about 2s slower, much less fuel",
+        "  pace tyresave   About 0.7s a lap slower, tyres wear 40% less",
+        "  pace fuelsave   Lift and coast: about 0.6s slower, less fuel",
         "",
         "+ and - on an empty command line step the selected car along",
         "conserve, std, push. The PC column and the CAR panel show the",
         "current mode.",
         "",
         "Pushing on old tyres brings the wear cliff closer: watch WEAR",
-        "and CLIFF in the CAR panel."
+        "and CLIFF in the CAR panel.",
+        "",
+        "Rival cars use the same modes: they push to the flag, save",
+        "tyres or fuel when short, and a better strategist calls it sooner."
       ]
     },
     {
@@ -197,13 +200,16 @@
         "Deploying hard helps most on straights and helps you pass or",
         "hold a place. Energy recovery on the car sets the charge rate.",
         "",
-        "  fuel lean       Saves fuel, about 1s a lap slower",
-        "  fuel rich       About 1s a lap faster, burns more, more strain",
+        "  fuel lean       Saves fuel, about 0.3s a lap slower",
+        "  fuel rich       About 0.3s a lap faster, burns more, more strain",
         "",
         "A car that runs out of fuel stops and retires. Pit stops refuel.",
         "",
         "  attack [1|2]    Fight for three laps: more passes, more wear",
-        "  defend [1|2]    Cover the inside for three laps: harder to pass"
+        "  defend [1|2]    Cover the inside for three laps: harder to pass",
+        "",
+        "Rivals attack and defend with the battery too when a quicker",
+        "car is within a second."
       ]
     },
     {
@@ -221,7 +227,8 @@
         "  orders letthrough  For one lap, do not fight faster cars",
         "                     from behind: you lose less time to them",
         "",
-        "Swap and letthrough end a hold. The radio confirms each order."
+        "Swap and letthrough end a hold. The radio confirms each order.",
+        "Rival teams swap their cars too when the one behind is quicker."
       ]
     },
     {

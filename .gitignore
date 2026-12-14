@@ -1,5 +1,8 @@
 [Bb]in/
 [Oo]bj/
+# Alternate build output used while the game holds bin/ locked
+bin-verify/
+bin-probe/
 *.user
 *.suo
 *.json.user

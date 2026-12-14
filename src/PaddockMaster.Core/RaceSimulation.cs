@@ -399,6 +399,8 @@ public sealed partial class RaceSimulation
             {
                 CompleteLap(runtime);
             }
+
+            RunAiLevers();
         }
 
         _currentTick++;
