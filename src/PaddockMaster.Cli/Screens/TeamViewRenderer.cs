@@ -27,12 +27,12 @@ public sealed class TeamViewRenderer
     private const int StandingsRows = 10;
 
     private readonly Theme _theme;
-    private readonly CarPartsRenderer _parts;
+    private readonly CarViewRenderer _car;
 
     public TeamViewRenderer(Theme theme)
     {
         _theme = theme;
-        _parts = new CarPartsRenderer(theme);
+        _car = new CarViewRenderer(theme);
     }
 
     public static IReadOnlyList<TeamTab> Tabs { get; } = Enum.GetValues<TeamTab>();
@@ -40,11 +40,14 @@ public sealed class TeamViewRenderer
     public static TeamTab Step(TeamTab tab, int step) =>
         Tabs[((int)tab + step + Tabs.Count) % Tabs.Count];
 
-    /// <summary>How many rows UP/DOWN moves between on a tab; 0 for none.</summary>
-    public static int Count(GameSnapshot snapshot, TeamTab tab) => tab switch
+    /// <summary>
+    /// How many rows UP/DOWN moves between on a tab; 0 for none. The CAR tab
+    /// moves through the suggested upgrades in <paramref name="car"/>.
+    /// </summary>
+    public static int Count(GameSnapshot snapshot, TeamTab tab, CarProfileSnapshot? car = null) => tab switch
     {
         TeamTab.Drivers => Math.Min(2, snapshot.Team?.Drivers.Count ?? 0),
-        TeamTab.Car => snapshot.Team?.Development?.Parts.Count ?? 0,
+        TeamTab.Car => car?.Suggestions.Count ?? 0,
         TeamTab.Facilities => snapshot.Team?.Facilities.Count ?? 0,
         _ => 0
     };
@@ -52,7 +55,7 @@ public sealed class TeamViewRenderer
     public static string Hints(TeamTab tab) => tab switch
     {
         TeamTab.Drivers => "LEFT/RIGHT tab  UP/DOWN driver  ENTER contract  M market  ESC back",
-        TeamTab.Car => "LEFT/RIGHT tab  UP/DOWN part  ENTER car & parts  ESC back",
+        TeamTab.Car => CarViewRenderer.Hints,
         TeamTab.Facilities => "LEFT/RIGHT tab  UP/DOWN facility  ENTER upgrade  ESC back",
         TeamTab.Staff => "LEFT/RIGHT tab  ENTER staff  M staff market  ESC back",
         _ => "LEFT/RIGHT tab  ESC back"
@@ -60,7 +63,13 @@ public sealed class TeamViewRenderer
 
     // ---- Body ------------------------------------------------------------
 
-    public IReadOnlyList<string> Body(GameSnapshot snapshot, TeamTab tab, int selected, int width, int height = 0)
+    public IReadOnlyList<string> Body(
+        GameSnapshot snapshot,
+        TeamTab tab,
+        int selected,
+        int width,
+        int height = 0,
+        CarProfileSnapshot? car = null)
     {
         var lines = new List<string> { TabStrip(tab, width) };
         TeamSnapshot? team = snapshot.Team;
@@ -71,17 +80,14 @@ public sealed class TeamViewRenderer
             return lines;
         }
 
-        if (tab != TeamTab.Car)
-        {
-            lines.Add(_theme.Muted(new string(_theme.Ascii ? '-' : '─', width)));
-        }
+        lines.Add(_theme.Muted(new string(_theme.Ascii ? '-' : '─', width)));
 
         lines.AddRange(tab switch
         {
             TeamTab.Drivers => Drivers(snapshot, selected, width),
-            TeamTab.Car => team.Development is null
+            TeamTab.Car => car is null
                 ? new[] { Markup.Escape(" No car data yet.") }
-                : _parts.CarParts(team, selected, width),
+                : _car.Body(car, team.Development?.NextCircuit, selected, width, height > 0 ? height - lines.Count : 0),
             TeamTab.Facilities => Facilities(team, selected, width),
             TeamTab.Finances => Finances(snapshot, width),
             TeamTab.Sponsors => Sponsors(snapshot, width),
@@ -93,7 +99,7 @@ public sealed class TeamViewRenderer
     }
 
     /// <summary>The status line: the one thing worth knowing on this tab.</summary>
-    public static string? Advice(GameSnapshot snapshot, TeamTab tab, int selected)
+    public static string? Advice(GameSnapshot snapshot, TeamTab tab, int selected, CarProfileSnapshot? car = null)
     {
         TeamSnapshot? team = snapshot.Team;
         if (team is null)
@@ -122,12 +128,7 @@ public sealed class TeamViewRenderer
                     : $"{driver.Name}: pace {driver.Pace}, could reach {driver.Potential.Maximum}. ENTER for contract options.";
             }
             case TeamTab.Car:
-            {
-                IReadOnlyList<PartSnapshot>? parts = team.Development?.Parts;
-                return parts is null || parts.Count == 0
-                    ? null
-                    : CarPartsRenderer.PartAdvice(parts[Math.Clamp(selected, 0, parts.Count - 1)]);
-            }
+                return car is null ? null : CarViewRenderer.Advice(car, selected);
             case TeamTab.Facilities:
             {
                 if (team.Facilities.Count == 0)

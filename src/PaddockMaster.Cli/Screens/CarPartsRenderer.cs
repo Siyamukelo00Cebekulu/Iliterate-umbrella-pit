@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Core;
 using Spectre.Console;
@@ -9,9 +10,9 @@ namespace PaddockMaster.Cli.Screens;
 /// Builds the body lines (Spectre markup) of the Car &amp; parts screen and a
 /// part's development tree. Each line fits <c>width</c> visible columns.
 /// </summary>
-public sealed class CarPartsRenderer
+public sealed partial class CarPartsRenderer
 {
-    private const int LeftWidth = 48;
+    private const int LeftWidth = 40;
     private readonly Theme _theme;
 
     public CarPartsRenderer(Theme theme)
@@ -21,117 +22,183 @@ public sealed class CarPartsRenderer
 
     private string Bar => _theme.Ascii ? "|" : "│";
 
-    // ---- Car & parts -----------------------------------------------------
+    // ---- Car & parts (design board 02) ------------------------------------
 
-    public IReadOnlyList<string> CarParts(TeamSnapshot team, int selected, int width)
+    /// <summary>The keys of the action strip, in the order it lists them.</summary>
+    public enum PartAction
+    {
+        Replace,
+        StartProject,
+        Detail
+    }
+
+    /// <summary>The main action for a part: replace it when worn, otherwise its upgrade tree.</summary>
+    public static PartAction PrimaryAction(PartSnapshot part) =>
+        part.Risk is "HIGH" or "med" ? PartAction.Replace
+        : part.Building ? PartAction.Detail
+        : PartAction.StartProject;
+
+    public IReadOnlyList<string> CarParts(TeamSnapshot team, int selected, int width, int height = 0)
     {
         CarDevelopmentSnapshot development = team.Development!;
         CarSnapshot car = team.Car;
+        selected = Math.Clamp(selected, 0, development.Parts.Count - 1);
+        PartSnapshot chosen = development.Parts[selected];
+        int rightWidth = Math.Max(10, width - LeftWidth - 3);
+
+        // Rows the rest of the screen needs, so a taller terminal gets a bigger car.
+        int fixedRows = 1 + development.Parts.Count + 1 + 1 + development.Slots + 1 + 1;
+        int spare = height > 0 ? Math.Max(0, height - fixedRows) : 0;
+        int spriteRows = Math.Clamp(CarSprite.RowsFor(rightWidth), 4, 4 + spare);
+
+        string? next = development.NextCircuitCode;
+        // Families that matter most at the next race; none outside a season.
+        HashSet<CarFamily> key = next is null
+            ? new HashSet<CarFamily>()
+            : development.KeyAttributes.Select(CarAttributes.FamilyOf).ToHashSet();
+        string marker = _theme.Ascii ? ">" : "▸";
         var right = new List<string>
         {
-            _theme.Muted("PERFORMANCE"),
-            Family("POWER", car.Power),
-            Family("AERO", car.Aero),
-            Family("CHASSIS", car.Chassis ?? 0),
-            Family("RELIAB", car.Reliability),
-            string.Empty,
-            _theme.Muted($"KEY AT {(development.NextCircuitCode ?? "TRACKS")}"),
+            PartTitle(chosen, rightWidth)
         };
-        foreach (CarAttribute attribute in development.KeyAttributes)
-        {
-            int value = car.Attributes?[attribute] ?? 0;
-            right.Add($"{(_theme.Ascii ? ">" : "▸")} {Pad(CarDevelopmentView.ShortName(attribute), 12)}{value,3}");
-        }
+        right.AddRange(CarSprite.XRay(chosen.Part, rightWidth, spriteRows, _theme));
+        string keyNote = next is null ? string.Empty : $"{marker} key at {next}";
+        right.Add(_theme.Muted("PERFORMANCE") + new string(' ', Math.Max(1, rightWidth - 11 - keyNote.Length)) + _theme.Muted(keyNote));
+        right.Add(Family("POWER", car.Power, key.Contains(CarFamily.Power)));
+        right.Add(Family("AERO", car.Aero, key.Contains(CarFamily.Aero)));
+        right.Add(Family("CHASSIS", car.Chassis ?? 0, key.Contains(CarFamily.Chassis)));
+        right.Add(Family("RELIAB", car.Reliability, key.Contains(CarFamily.Reliability)));
 
-        var lines = new List<string>
+        var left = new List<string>
         {
-            _theme.Muted(" " + Pad("PART", 12) + " " + Pad("SPEC", 4) + " " + Pad("CONDITION", 16) + Pad("LIFE", 9) + "RISK") +
-                $" {_theme.Muted(Bar)} " + right[0]
+            _theme.Muted(Pad("PART       SPC CONDITION     LEFT  RISK", LeftWidth))
         };
         for (int index = 0; index < development.Parts.Count; index++)
         {
-            PartSnapshot part = development.Parts[index];
-            string life = part.RacesLeft == 1 ? "1 race" : $"{part.RacesLeft} races";
-            string plain = $" {Pad(part.Name, 12)} {Pad(part.Spec, 4)} ";
-            string bar = _theme.PercentBar(part.Condition, 10);
-            string tail = $" {part.Condition,3}% {Pad(life, 8)} ";
-            string risk = Pad(part.Risk, 4);
-            string row;
-            if (index == selected)
-            {
-                row = _theme.Selected((Pad(plain + bar + tail + risk, LeftWidth)));
-            }
-            else
-            {
-                row = Markup.Escape(plain) + Condition(part.Condition, bar) + Markup.Escape(tail) +
-                    Condition(part.Condition, risk) + new string(' ', LeftWidth - (plain + bar + tail + risk).Length);
-            }
-
-            string side = index + 1 < right.Count ? right[index + 1] : string.Empty;
-            lines.Add($"{row} {_theme.Muted(Bar)} {side}");
+            left.Add(PartRow(development.Parts[index], index == selected));
         }
 
-        lines.Add(_theme.Muted(new string(_theme.Ascii ? '-' : '─', width)));
+        var lines = new List<string>();
+        string bar = _theme.Muted(Bar);
+        for (int row = 0; row < Math.Max(left.Count, right.Count); row++)
+        {
+            string leftText = row < left.Count ? left[row] : new string(' ', LeftWidth);
+            string rightText = row < right.Count ? right[row] : string.Empty;
+            lines.Add($"{leftText} {bar} {rightText}");
+        }
+
+        char dash = _theme.Ascii ? '-' : '─';
+        lines.Add(_theme.Muted(new string(dash, LeftWidth + 1) + (_theme.Ascii ? "+" : "┴") + new string(dash, Math.Max(0, width - LeftWidth - 2))));
         string slots = $"SLOTS {development.Projects.Count}/{development.Slots}";
-        lines.Add(_theme.Section("IN DEVELOPMENT") +
-            new string(' ', Math.Max(1, width - 14 - slots.Length)) + _theme.Muted(slots));
+        lines.Add(_theme.Muted("IN DEVELOPMENT") + new string(' ', Math.Max(1, width - 14 - slots.Length)) + _theme.Muted(slots));
         foreach (PartProjectSnapshot project in development.Projects)
         {
-            int done = project.TotalRaces - project.RacesRemaining;
-            string ready = project.RacesRemaining == 1
-                ? "ready after next race"
-                : $"ready in {project.RacesRemaining} races";
-            string label = Fit($"{project.PartName} {project.Spec} {project.SpecName}", 26);
-            string changes = Fit(project.Changes, width - 26 - 12 - ready.Length - 6);
-            lines.Add(
-                $"{_theme.Header((Pad(label, 26)))} {Markup.Escape(Pad(changes, width - 26 - 12 - ready.Length - 5))}" +
-                $"{_theme.PercentBar(100 * done / Math.Max(1, project.TotalRaces), 10)}  {_theme.Good(ready)}");
+            lines.Add(ProjectRow(project, development.NextCircuit, width));
         }
 
         for (int free = development.Projects.Count; free < development.Slots; free++)
         {
-            lines.Add(_theme.Muted("free slot   pick a part and press ENTER to start a project"));
+            lines.Add(_theme.Muted("free slot   start a project to use it"));
         }
 
-        // The selected part in more detail.
-        if (selected >= 0 && selected < development.Parts.Count)
-        {
-            PartSnapshot part = development.Parts[selected];
-            PartSpec fitted = CarDevelopment.Spec(part.Part, part.Spec);
-            string[] next = CarDevelopment.SpecsFor(part.Part)
-                .Where(spec => spec.Parent == part.Spec)
-                .Select(spec => $"{spec.Id} {spec.Name}")
-                .ToArray();
-            lines.Add(_theme.Muted(new string(_theme.Ascii ? '-' : '─', width)));
-            string specName = fitted.Name.Length == 0 ? "original part" : fitted.Name;
-            lines.Add(
-                $"{_theme.Header(part.Name.ToUpperInvariant())} {Markup.Escape(part.Spec)} {_theme.Muted(specName)} · " +
-                $"{part.Condition}% · ~{part.RacesLeft} {(part.RacesLeft == 1 ? "race" : "races")} left · " +
-                $"new part {Markup.Escape(Money(part.ReplaceCost))}");
-            lines.Add(
-                $"{_theme.Muted("Next specs")}  " +
-                (part.Building
-                    ? _theme.Header("a new spec is being built")
-                    : next.Length == 0
-                        ? _theme.Muted("none: this is the top of the tree")
-                        : Markup.Escape(Fit(string.Join(" · ", next), width - 12))));
-        }
-
+        lines.Add(_theme.Muted(new string(dash, width)));
+        lines.Add(ActionStrip(chosen, width));
         return lines;
     }
 
     /// <summary>One line about the selected part for the status area.</summary>
-    public static string PartAdvice(PartSnapshot part)
+    public static string PartAdvice(PartSnapshot part, string? nextCircuit = null)
     {
         string cost = Money(part.ReplaceCost);
+        string at = nextCircuit is null ? "in the next race" : $"at {nextCircuit}";
+        string left = part.RacesLeft == 1 ? "1 race left" : $"{part.RacesLeft} races left";
         return part.Risk switch
         {
-            "HIGH" => $"{part.Name} is at {part.Condition}%: a failure is likely. R replaces it for {cost}.",
-            "med" => $"{part.Name} at {part.Condition}%, about {part.RacesLeft} races left. R replaces it for {cost}.",
+            "HIGH" => $"{left} on the {part.Name.ToLowerInvariant()}: a failure {at} retires the car. ENTER replaces it for {cost}.",
+            "med" => $"{part.Name} at {part.Condition}%, about {left}. ENTER replaces it for {cost}.",
             _ => part.Building
                 ? $"{part.Name}: a new spec is being built. ENTER shows the tree."
                 : $"{part.Name} at {part.Condition}%. ENTER opens its upgrade tree."
         };
+    }
+
+    private string PartTitle(PartSnapshot part, int width)
+    {
+        string left = part.RacesLeft == 1 ? "1 race left" : $"{part.RacesLeft} races left";
+        string name = $"{part.Name.ToUpperInvariant()} {part.Spec}";
+        string tail = Fit(left, Math.Max(0, width - name.Length - 3));
+        return _theme.Header(name) + " · " + Condition(part.Condition, tail);
+    }
+
+    private string PartRow(PartSnapshot part, bool selected)
+    {
+        // "Name       SPC CONDITION     LEFT  RISK"
+        string name = $"{Pad(part.Name, 10)} {Pad(part.Spec, 3)} ";
+        string bar = _theme.PercentBar(part.Condition, 10);
+        string tail = $" {part.Condition,3}% {part.RacesLeft,3}  ";
+        string risk = Pad(part.Risk, 4);
+        string plain = name + bar + tail + risk;
+        string padding = new string(' ', Math.Max(0, LeftWidth - plain.Length));
+        if (selected)
+        {
+            return _theme.Selected(Pad(name, name.Length)) + Condition(part.Condition, bar) +
+                Markup.Escape(tail) + Condition(part.Condition, risk == "HIGH" ? "HIGH" : risk) + padding;
+        }
+
+        return Markup.Escape(name) + Condition(part.Condition, bar) + Markup.Escape(tail) +
+            (part.Risk == "low" ? _theme.Muted(risk) : Condition(part.Condition, risk)) + padding;
+    }
+
+    private string ProjectRow(PartProjectSnapshot project, string? nextCircuit, int width)
+    {
+        string ready = project.RacesRemaining == 1
+            ? $"ready after {nextCircuit ?? "the next race"}"
+            : $"ready in {project.RacesRemaining} races";
+        string label = Pad($"{project.PartName} {project.Spec}", 15);
+        int changesWidth = Math.Max(0, width - 15 - 1 - 10 - 2 - ready.Length - 1);
+        int done = project.TotalRaces - project.RacesRemaining;
+        return _theme.Header(Markup.Escape(label)) + " " + Changes(Fit(project.Changes, changesWidth), changesWidth) +
+            _theme.Header(_theme.PercentBar(100 * done / Math.Max(1, project.TotalRaces), 10)) + "  " +
+            Markup.Escape(ready) + " ";
+    }
+
+    /// <summary>"downforce +5 drag eff -2" with gains green and losses red, padded to <paramref name="width"/>.</summary>
+    private string Changes(string text, int width)
+    {
+        var parts = new List<string>();
+        foreach (Match change in ChangePattern().Matches(text))
+        {
+            string piece = change.Value.Trim();
+            parts.Add(piece.Contains('+') ? _theme.Good(piece) : piece.Contains('-') ? _theme.Bad(piece) : Markup.Escape(piece));
+        }
+
+        string plain = string.Join(" ", ChangePattern().Matches(text).Select(change => change.Value.Trim()));
+        return (parts.Count == 0 ? Markup.Escape(text) : string.Join(" ", parts)) +
+            new string(' ', Math.Max(1, width - (parts.Count == 0 ? text.Length : plain.Length) + 1));
+    }
+
+    private string ActionStrip(PartSnapshot part, int width)
+    {
+        PartAction primary = PrimaryAction(part);
+        string Label(PartAction action) => action switch
+        {
+            PartAction.Replace => $"REPLACE {part.Name.ToUpperInvariant()} · {Money(part.ReplaceCost)}",
+            PartAction.StartProject => "START PROJECT",
+            _ => "PART DETAIL"
+        };
+        string Plain(PartAction action) => action switch
+        {
+            PartAction.Replace => "Replace (R)",
+            PartAction.StartProject => "Start project",
+            _ => "Part detail (D)"
+        };
+        string arrow = _theme.Ascii ? ">" : "▶";
+        string others = string.Join("   ", Enum.GetValues<PartAction>()
+            .Where(action => action != primary && !(primary == PartAction.Detail && action == PartAction.StartProject))
+            .Select(Plain)
+            .Append("Back"));
+        string first = $" {arrow} {Label(primary)} ";
+        return _theme.Primary(first) + "   " + Markup.Escape(Fit(others, Math.Max(0, width - first.Length - 3)));
     }
 
     // ---- Development tree ---------------------------------------------
@@ -183,7 +250,11 @@ public sealed class CarPartsRenderer
             $"{_theme.Muted("Build   ")} {pick.BuildRaces} {(pick.BuildRaces == 1 ? "race" : "races")} · " +
             $"success {pick.SuccessChance}% · {Markup.Escape(Money(pick.Cost))} · " +
             Markup.Escape($"{tree.Facility} level {tree.FacilityLevel}"));
-        lines.Add(_theme.Muted("         A failed build refunds half. Facilities and staff raise the odds."));
+        string arrow = _theme.Ascii ? ">" : "▶";
+        bool canStart = pick.Status == SpecStatus.Available && pick.BlockReason is null;
+        lines.Add(canStart
+            ? _theme.Primary($" {arrow} START {pick.Id} · {Money(pick.Cost)} ") + "   Other part (LEFT/RIGHT)   Back"
+            : _theme.Muted("Other part (LEFT/RIGHT)   Back"));
         return lines;
     }
 
@@ -270,9 +341,10 @@ public sealed class CarPartsRenderer
         }
     }
 
-    private string Family(string name, int value)
+    private string Family(string name, int value, bool key)
     {
-        return $"{Pad(name, 8)}{value,2} {_theme.Header(_theme.PercentBar(value, 10))}";
+        string marker = key ? (_theme.Ascii ? " >" : " ▸") : string.Empty;
+        return $"{Pad(name, 8)}{value,2} {_theme.Header(_theme.PercentBar(value, 10))}{_theme.Header(marker)}";
     }
 
     private string Condition(int condition, string text)
@@ -294,4 +366,7 @@ public sealed class CarPartsRenderer
 
         return text.Length <= width ? text : text[..Math.Max(0, width - 1)] + (_theme.Ascii ? "." : "…");
     }
+
+    [GeneratedRegex(@"[A-Za-z][A-Za-z -]*? [+-]\d+%?|life \+\d+%")]
+    private static partial Regex ChangePattern();
 }

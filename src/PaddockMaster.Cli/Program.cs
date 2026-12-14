@@ -353,15 +353,19 @@ async Task RunCareerAsync(GameSession session, string slotName)
         {
             GameSnapshot snapshot = session.GetSnapshot();
             TeamTab current = tab;
+            CarProfileSnapshot? car = current == TeamTab.Car && snapshot.Team is not null
+                ? session.GetCarProfile()
+                : null;
             var picked = screen.Browse(
                 "Team view",
-                TeamViewRenderer.Count(snapshot, current),
+                TeamViewRenderer.Count(snapshot, current, car),
                 selectedByTab.GetValueOrDefault(current),
-                (index, width) => view.Body(session.GetSnapshot(), current, index, width, screen.BodyRows),
+                (index, width) => view.Body(session.GetSnapshot(), current, index, width, screen.BodyRows, car),
                 TeamViewRenderer.Hints(current),
                 key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab ||
-                    (current == TeamTab.Drivers && char.ToUpperInvariant(key.KeyChar) == 'M'),
-                index => TeamViewRenderer.Advice(session.GetSnapshot(), current, index));
+                    (current is TeamTab.Drivers or TeamTab.Staff && char.ToUpperInvariant(key.KeyChar) == 'M') ||
+                    (current == TeamTab.Car && char.ToUpperInvariant(key.KeyChar) == 'P'),
+                index => TeamViewRenderer.Advice(session.GetSnapshot(), current, index, car));
             if (picked is not var (key, selected))
             {
                 return;
@@ -384,8 +388,11 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 case TeamTab.Drivers when key.Key == ConsoleKey.Enter:
                     DriverOptions(selected);
                     break;
+                case TeamTab.Car when char.ToUpperInvariant(key.KeyChar) == 'P':
+                    CarAndParts();
+                    break;
                 case TeamTab.Car when key.Key == ConsoleKey.Enter:
-                    CarAndParts(selected);
+                    DevelopSuggestion(car, selected);
                     break;
                 case TeamTab.Facilities when key.Key == ConsoleKey.Enter:
                     UpgradeFacility(selected);
@@ -698,20 +705,64 @@ async Task RunCareerAsync(GameSession session, string slotName)
         }
     }
 
+    // ENTER on a suggested upgrade in the car view: confirm, then start the project.
+    void DevelopSuggestion(CarProfileSnapshot? car, int selected)
+    {
+        if (car is null || car.Suggestions.Count == 0)
+        {
+            CarAndParts();
+            return;
+        }
+
+        UpgradeSuggestionSnapshot pick = car.Suggestions[Math.Clamp(selected, 0, car.Suggestions.Count - 1)];
+        string spec = $"{pick.PartName} {pick.SpecId} {pick.SpecName}";
+        if (pick.Building)
+        {
+            screen.SetStatus($"{spec} is already being built.", StatusKind.Warning);
+            return;
+        }
+
+        if (pick.BlockReason is not null)
+        {
+            screen.SetStatus(pick.BlockReason, StatusKind.Warning);
+            return;
+        }
+
+        PartTreeSnapshot tree = session.GetPartTree(pick.Part);
+        SpecNodeSnapshot node = tree.Specs.First(item => item.Id == pick.SpecId);
+        int? answer = screen.Choose(
+            $"Develop {spec}?",
+            new[]
+            {
+                $"Start for {CarPartsRenderer.Money(node.Cost)}: {node.BuildRaces} races, {node.SuccessChance}% success",
+                "Cancel"
+            },
+            detail: $"{pick.Person} asks for it. {node.Changes}. {node.Summary} A failed build refunds half the cost.");
+        if (answer == 0)
+        {
+            Report(
+                session.Execute(new StartPartProjectCommand(pick.Part, pick.SpecId)),
+                $"{spec} in development: ready in {node.BuildRaces} races.",
+                "Unable to start the project.");
+        }
+    }
+
     void CarAndParts(int selected = 0)
     {
         var renderer = new CarPartsRenderer(theme);
+        string carName = CarProfile.CarName(session.GetSnapshot().Team!.Name);
         while (true)
         {
-            IReadOnlyList<PartSnapshot> parts = session.GetSnapshot().Team!.Development!.Parts;
+            CarDevelopmentSnapshot development = session.GetSnapshot().Team!.Development!;
+            IReadOnlyList<PartSnapshot> parts = development.Parts;
             var picked = screen.Browse(
-                "Car & parts",
+                $"Car & parts · {carName}",
                 parts.Count,
                 selected,
-                (index, width) => renderer.CarParts(session.GetSnapshot().Team!, index, width),
-                "ARROWS move  ENTER upgrade tree  R replace part  ESC back",
-                key => char.ToUpperInvariant(key.KeyChar) == 'R',
-                index => CarPartsRenderer.PartAdvice(parts[index]));
+                (index, width) => renderer.CarParts(session.GetSnapshot().Team!, index, width, screen.BodyRows),
+                "ARROWS move  ENTER select  R replace  D detail  ESC back",
+                key => char.ToUpperInvariant(key.KeyChar) is 'R' or 'D' or 'S',
+                index => CarPartsRenderer.PartAdvice(parts[index], development.NextCircuit));
             if (picked is not var (key, index))
             {
                 return;
@@ -719,7 +770,14 @@ async Task RunCareerAsync(GameSession session, string slotName)
 
             selected = index;
             PartSnapshot part = parts[index];
-            if (key.Key == ConsoleKey.Enter)
+            CarPartsRenderer.PartAction action = char.ToUpperInvariant(key.KeyChar) switch
+            {
+                'R' => CarPartsRenderer.PartAction.Replace,
+                'D' => CarPartsRenderer.PartAction.Detail,
+                'S' => CarPartsRenderer.PartAction.StartProject,
+                _ => CarPartsRenderer.PrimaryAction(part)
+            };
+            if (action != CarPartsRenderer.PartAction.Replace)
             {
                 PartTree(part.Part, renderer);
                 continue;
@@ -761,8 +819,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 (index, width) => renderer.Tree(session.GetPartTree(part), index, next, width),
                 "ARROWS pick  ENTER start  LEFT/RIGHT other part  ESC back",
                 key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow,
-                index => ordered[index].BlockReason ??
-                    $"ENTER starts {ordered[index].Id} {ordered[index].Name} for {CarPartsRenderer.Money(ordered[index].Cost)}.");
+                index => ordered[index].BlockReason ?? TreeAdvice(tree, ordered[index]));
             if (picked is not var (key, index))
             {
                 return;
@@ -791,7 +848,8 @@ async Task RunCareerAsync(GameSession session, string slotName)
             string detail = $"{spec.Changes}. {spec.Summary}" +
                 (closes.Length == 0
                     ? string.Empty
-                    : $" Once fitted, {string.Join(" and ", closes)} close for good.");
+                    : $" Once fitted, {string.Join(" and ", closes)} close for good.") +
+                " A failed build refunds half the cost.";
             int? answer = screen.Choose(
                 $"Start {spec.Id} {spec.Name}?",
                 new[]
@@ -808,6 +866,18 @@ async Task RunCareerAsync(GameSession session, string slotName)
                     "Unable to start the project.");
             }
         }
+    }
+
+    // "Picking v2a closes v2b and v2c." when a choice shuts other branches.
+    static string TreeAdvice(PartTreeSnapshot tree, SpecNodeSnapshot spec)
+    {
+        string[] closes = tree.Specs
+            .Where(other => other.Parent == spec.Parent && other.Id != spec.Id && other.Status != SpecStatus.Closed)
+            .Select(other => other.Id)
+            .ToArray();
+        return closes.Length == 0
+            ? $"ENTER starts {spec.Id} {spec.Name} for {CarPartsRenderer.Money(spec.Cost)}."
+            : $"Picking {spec.Id} closes {string.Join(" and ", closes)}. ENTER starts it for {CarPartsRenderer.Money(spec.Cost)}.";
     }
 
     bool SignDriver(GameSnapshot market, DriverMarketSnapshot candidate)

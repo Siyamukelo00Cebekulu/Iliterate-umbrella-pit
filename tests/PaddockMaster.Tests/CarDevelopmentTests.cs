@@ -203,23 +203,30 @@ public sealed class CarDevelopmentTests
         var renderer = new CarPartsRenderer(new Theme());
 
         screen.Browse(
-            "Car & parts",
+            "Car & parts · NO-01",
             9,
             1,
-            (index, width) => renderer.CarParts(session.GetSnapshot().Team!, index, width),
-            "ARROWS move  ENTER upgrade tree  R replace part  ESC back");
+            (index, width) => renderer.CarParts(session.GetSnapshot().Team!, index, width, screen.BodyRows),
+            "ARROWS move  ENTER select  R replace  D detail  ESC back");
 
         string[] frame = LastFrame(console.Output);
         Assert.Equal(23, frame.Length);
         Assert.All(frame, line => Assert.Equal(80, line.Length));
         string text = string.Join('\n', frame);
-        Assert.Contains("CAR & PARTS", text);
+        Assert.Contains("CAR & PARTS · NO-01", text);
+        Assert.Contains("PART       SPC CONDITION     LEFT  RISK", text);
         Assert.Contains("Power unit", text);
         Assert.Contains("ERS", text);
+        Assert.Contains("GEARBOX v1 ·", text);
         Assert.Contains("PERFORMANCE", text);
+        Assert.DoesNotContain("key at", text);
         Assert.Contains("SLOTS 1/2", text);
-        Assert.Contains("Floor v2a HIGH DOWNFORCE", text);
+        Assert.Contains("Floor v2a", text);
+        Assert.Contains("downforce +", text);
         Assert.Contains("free slot", text);
+        Assert.Contains("▶ START PROJECT", text);
+        // The x-ray car is drawn in braille between the part title and PERFORMANCE.
+        Assert.Contains(frame, line => line.Any(ch => ch is > '\u2800' and <= '\u28FF'));
     }
 
     [Fact]

@@ -57,6 +57,37 @@ public sealed class TeamViewTests
     }
 
     [Fact]
+    public void CarTabShowsTheProfileBestTracksAndSuggestedUpgrades()
+    {
+        GameSession session = CreateSeasonSession(races: 3);
+        CarProfileSnapshot car = session.GetCarProfile();
+
+        string[] frame = Render(session, TeamTab.Car, 0);
+        string text = string.Join('\n', frame);
+
+        Assert.Equal(23, frame.Length);
+        Assert.All(frame, line => Assert.Equal(80, line.Length));
+        Assert.Contains($"CAR PROFILE · {car.CarName}", text);
+        Assert.Contains("vs avg rank", text);
+        foreach (string area in new[] { "Straights", "Fast corners", "Slow corners", "Braking", "Tyre care", "Reliability" })
+        {
+            Assert.Contains(area, text);
+        }
+
+        Assert.Contains("STRONG", text);
+        Assert.Contains("WEAK", text);
+        Assert.Contains("NEEDS", text);
+        Assert.Contains("BEST TRACKS FOR THIS CAR", text);
+        Assert.Contains(car.Circuits[0].Code, text);
+        Assert.Contains("SUGGESTED UPGRADES", text);
+        Assert.NotEmpty(car.Suggestions);
+        UpgradeSuggestionSnapshot first = car.Suggestions[0];
+        Assert.Contains($"{first.PartName} {first.SpecId}", text);
+        Assert.Contains("ENTER develop", text);
+        Assert.Contains("P parts", text);
+    }
+
+    [Fact]
     public void FinancesTabAveragesPerRaceAndListsRecentMoney()
     {
         GameSession session = CreateSeasonSession(races: 2);
@@ -182,13 +213,14 @@ public sealed class TeamViewTests
             animate: false,
             sleep: _ => { });
         var renderer = new TeamViewRenderer(new Theme());
+        CarProfileSnapshot? car = tab == TeamTab.Car ? session.GetCarProfile() : null;
         screen.Browse(
             "Team view",
-            TeamViewRenderer.Count(session.GetSnapshot(), tab),
+            TeamViewRenderer.Count(session.GetSnapshot(), tab, car),
             selected,
-            (index, inner) => renderer.Body(session.GetSnapshot(), tab, index, inner, screen.BodyRows),
+            (index, inner) => renderer.Body(session.GetSnapshot(), tab, index, inner, screen.BodyRows, car),
             TeamViewRenderer.Hints(tab),
-            advice: index => TeamViewRenderer.Advice(session.GetSnapshot(), tab, index));
+            advice: index => TeamViewRenderer.Advice(session.GetSnapshot(), tab, index, car));
         string output = console.Output.Replace("\r", string.Empty);
         int start = output.LastIndexOf('╔');
         int end = output.IndexOf('╝', start);

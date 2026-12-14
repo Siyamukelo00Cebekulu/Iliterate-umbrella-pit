@@ -46,6 +46,21 @@ public sealed partial class GameSession
         return CarDevelopmentView.BuildTree(State.PlayerTeam, car, part);
     }
 
+    /// <summary>The car view: strengths against the field, best tracks and the upgrades the team asks for.</summary>
+    public CarProfileSnapshot GetCarProfile()
+    {
+        if (State.PlayerTeam is null)
+        {
+            throw new InvalidOperationException("Create a team before viewing the car.");
+        }
+
+        return CarProfile.Build(
+            State.PlayerTeam,
+            State.AiTeams ?? Array.Empty<Team>(),
+            State.Season,
+            State.PlayerTeam.Drivers);
+    }
+
     private void AddNews(NewsKind kind, string text)
     {
         int round = State.Season is null ? 0 : State.Season.CurrentEventIndex + 1;

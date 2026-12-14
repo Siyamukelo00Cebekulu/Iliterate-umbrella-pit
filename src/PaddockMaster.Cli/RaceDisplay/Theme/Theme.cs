@@ -51,6 +51,12 @@ public sealed class Theme
         return StyleText("bold", text);
     }
 
+    /// <summary>Bright amber: the part lit up in the car x-ray.</summary>
+    public string Lit(string text) => StyleText("rgb(255,176,0)", text);
+
+    /// <summary>Dark amber: the car's outline in the x-ray.</summary>
+    public string Shadow(string text) => StyleText("rgb(122,80,0)", text);
+
     public string Muted(string text)
     {
         return StyleText("dim", text);
