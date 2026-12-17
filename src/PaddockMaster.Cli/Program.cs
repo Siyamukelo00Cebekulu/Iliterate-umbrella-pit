@@ -182,7 +182,15 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 break;
             case "Calendar":
             case "Season calendar":
-                screen.ShowSection(DashboardSection.Calendar);
+                if (session.GetSnapshot().Team is null)
+                {
+                    screen.ShowSection(DashboardSection.Calendar);
+                }
+                else
+                {
+                    TeamView(TeamTab.Calendar);
+                }
+
                 break;
             case "Help":
                 HelpBrowser.Run(AnsiConsole.Console, new ConsoleKeyReader(), helpContent, theme);
@@ -359,7 +367,9 @@ async Task RunCareerAsync(GameSession session, string slotName)
             var picked = screen.Browse(
                 "Team view",
                 TeamViewRenderer.Count(snapshot, current, car),
-                selectedByTab.GetValueOrDefault(current),
+                selectedByTab.TryGetValue(current, out int remembered)
+                    ? remembered
+                    : TeamViewRenderer.Initial(snapshot, current),
                 (index, width) => view.Body(session.GetSnapshot(), current, index, width, screen.BodyRows, car),
                 TeamViewRenderer.Hints(current),
                 key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab ||

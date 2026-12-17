@@ -1,4 +1,4 @@
-using PaddockMaster.Cli;
+﻿using PaddockMaster.Cli;
 using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Cli.Screens;
 using PaddockMaster.Cli.Title;
@@ -189,6 +189,56 @@ public sealed class TeamViewTests
         Assert.Equal(TeamTab.Calendar, TeamViewRenderer.Step(TeamTab.Drivers, -1));
         Assert.Equal(TeamTab.Drivers, TeamViewRenderer.Step(TeamTab.Calendar, 1));
         Assert.Equal(TeamTab.Car, TeamViewRenderer.Step(TeamTab.Drivers, 1));
+    }
+
+    [Fact]
+    public void CalendarTabShowsTheCircuitUnderTheCursorBesideTheRounds()
+    {
+        GameSession session = CreateSeasonSession(races: 3);
+        GameSnapshot snapshot = session.GetSnapshot();
+        IReadOnlyList<CalendarRow> rows = snapshot.Calendar!.Rows;
+
+        // It opens on the next race.
+        int next = TeamViewRenderer.Initial(snapshot, TeamTab.Calendar);
+        Assert.Equal(3, next);
+        Assert.Equal(rows.Count, TeamViewRenderer.Count(snapshot, TeamTab.Calendar));
+
+        string opened = string.Join('\n', Render(session, TeamTab.Calendar, next));
+        Assert.Contains($"R4 {rows[3].Circuit.ToUpperInvariant()}", opened);
+        Assert.Contains("Next race", opened);
+        Assert.Matches("[\u2801-\u28FF]", opened);
+
+        // A finished round shows its winner and how the team did.
+        string first = string.Join('\n', Render(session, TeamTab.Calendar, 0));
+        Assert.Contains($"R1 {rows[0].Circuit.ToUpperInvariant()}", first);
+        Assert.Contains("Winner", first);
+        Assert.Contains($"{rows[0].PlayerPoints} pts", first);
+    }
+
+    [Fact]
+    public void CalendarScrollsUpAndDownThroughEverySeasonPlayed()
+    {
+        GameSession session = CreateSeasonSession(races: 3);
+        CalendarSnapshot current = session.GetSnapshot().Calendar!;
+        CalendarSnapshot older = current with
+        {
+            Rows = current.Rows.Select(row => row with { Status = CalendarStatus.Done }).ToArray()
+        };
+        CalendarSnapshot[] seasons = { older, current };
+
+        Assert.Equal(current.Rows.Count * 2, CalendarView.Count(seasons));
+        Assert.Equal((1, 3), CalendarView.Locate(seasons, CalendarView.Initial(seasons)));
+        // Up from the first round of a season lands on the last round of the one before.
+        Assert.Equal((0, current.Rows.Count - 1), CalendarView.Locate(seasons, current.Rows.Count - 1));
+        Assert.Equal((1, 0), CalendarView.Locate(seasons, current.Rows.Count));
+
+        var view = new CalendarView(new Theme());
+        string oldest = string.Join('\n', view.Body(seasons, 0, 76, 16));
+        Assert.Contains("SEASON 1 OF 2", oldest);
+        Assert.Contains("▼ newer", oldest);
+        string latest = string.Join('\n', view.Body(seasons, current.Rows.Count, 76, 16));
+        Assert.Contains("SEASON 2 OF 2", latest);
+        Assert.Contains("▲ older", latest);
     }
 
     [Fact]

@@ -28,11 +28,13 @@ public sealed class TeamViewRenderer
 
     private readonly Theme _theme;
     private readonly CarViewRenderer _car;
+    private readonly CalendarView _calendar;
 
     public TeamViewRenderer(Theme theme)
     {
         _theme = theme;
         _car = new CarViewRenderer(theme);
+        _calendar = new CalendarView(theme);
     }
 
     public static IReadOnlyList<TeamTab> Tabs { get; } = Enum.GetValues<TeamTab>();
@@ -49,8 +51,13 @@ public sealed class TeamViewRenderer
         TeamTab.Drivers => Math.Min(2, snapshot.Team?.Drivers.Count ?? 0),
         TeamTab.Car => car?.Suggestions.Count ?? 0,
         TeamTab.Facilities => snapshot.Team?.Facilities.Count ?? 0,
+        TeamTab.Calendar => CalendarView.Count(CalendarView.Seasons(snapshot)),
         _ => 0
     };
+
+    /// <summary>Where the cursor starts on a tab: the CALENDAR opens on the next race.</summary>
+    public static int Initial(GameSnapshot snapshot, TeamTab tab) =>
+        tab == TeamTab.Calendar ? CalendarView.Initial(CalendarView.Seasons(snapshot)) : 0;
 
     public static string Hints(TeamTab tab) => tab switch
     {
@@ -58,6 +65,7 @@ public sealed class TeamViewRenderer
         TeamTab.Car => CarViewRenderer.Hints,
         TeamTab.Facilities => "LEFT/RIGHT tab  UP/DOWN facility  ENTER upgrade  ESC back",
         TeamTab.Staff => "LEFT/RIGHT tab  ENTER staff  M staff market  ESC back",
+        TeamTab.Calendar => CalendarView.Hints,
         _ => "LEFT/RIGHT tab  ESC back"
     };
 
@@ -93,7 +101,7 @@ public sealed class TeamViewRenderer
             TeamTab.Sponsors => Sponsors(snapshot, width),
             TeamTab.Standings => Standings(snapshot, width, height - 2),
             TeamTab.Staff => Staff(team, width),
-            _ => Calendar(snapshot, width)
+            _ => _calendar.Body(CalendarView.Seasons(snapshot), selected, width, height > 0 ? height - lines.Count : 0)
         });
         return lines;
     }
@@ -802,44 +810,6 @@ public sealed class TeamViewRenderer
     }
 
     // ---- Calendar --------------------------------------------------------
-
-    private IEnumerable<string> Calendar(GameSnapshot snapshot, int width)
-    {
-        CalendarSnapshot? calendar = snapshot.Calendar;
-        if (calendar is null || calendar.Rows.Count == 0)
-        {
-            return new[] { " " + _theme.Muted("No calendar yet.") };
-        }
-
-        int circuitWidth = 14;
-        int finishWidth = 10;
-        int pointsWidth = 4;
-        int winnerWidth = Math.Max(8, width - 1 - 4 - 4 - circuitWidth - 5 - finishWidth - pointsWidth - 1);
-        var lines = new List<string>
-        {
-            " " + _theme.Muted(Pad("RND", 4) + Pad("", 4) + Pad("CIRCUIT", circuitWidth) + Pad("LAPS", 5) +
-                Pad("YOU", finishWidth) + Pad("WINNER", winnerWidth) + "PTS".PadLeft(pointsWidth))
-        };
-        foreach (CalendarRow row in calendar.Rows)
-        {
-            string finishes = row.PlayerFinishes.Count == 0 ? string.Empty : string.Join(" ", row.PlayerFinishes);
-            string winner = row.Winner is null ? string.Empty : row.Winner;
-            string points = row.PlayerPoints is int value && row.Status == CalendarStatus.Done ? value.ToString() : string.Empty;
-            string text = Pad($"R{row.Round}", 4) + Pad(row.Code, 4) + Pad(Fit(row.Circuit, circuitWidth - 1), circuitWidth) +
-                Pad(row.LapCount.ToString(), 5) + Pad(Fit(finishes, finishWidth - 1), finishWidth) +
-                Pad(Fit(winner, winnerWidth - 1), winnerWidth) + points.PadLeft(pointsWidth);
-            lines.Add(" " + row.Status switch
-            {
-                CalendarStatus.Next => _theme.Selected(text),
-                CalendarStatus.Done => Markup.Escape(text),
-                _ => _theme.Muted(text)
-            });
-        }
-
-        lines.Add(string.Empty);
-        lines.Add(" " + _theme.Muted("POINTS SO FAR ") + _theme.Header(calendar.PlayerPointsTotal.ToString()));
-        return lines;
-    }
 
     // ---- Helpers ---------------------------------------------------------
 
