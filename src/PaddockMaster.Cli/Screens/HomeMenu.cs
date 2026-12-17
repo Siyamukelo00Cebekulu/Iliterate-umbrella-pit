@@ -5,7 +5,12 @@ namespace PaddockMaster.Cli.Screens;
 /// <summary>The Team HQ menu for the current phase: the main action first, then the groups.</summary>
 public static class HomeMenu
 {
-    public static List<MenuItem> Build(GameSession session)
+    /// <param name="tutorial">
+    /// The career's first-session tutorial. While it runs, the rehearsal
+    /// weekend leads the menu and the season's own sessions are locked; once
+    /// it is done or skipped, Office ▸ Tutorial plays it again.
+    /// </param>
+    public static List<MenuItem> Build(GameSession session, FirstSessionTutorial? tutorial = null)
     {
         const string Team = "TEAM";
         const string Car = "CAR";
@@ -20,7 +25,29 @@ public static class HomeMenu
         bool raceOpen = current is { RaceCompleted: false };
         string nextName = current is null ? string.Empty : SeasonCalendar.Find(current.Name).Name;
 
-        // The first Race item is the main action on the green bar.
+        // The rehearsal weekend comes first, one session at a time.
+        if (tutorial?.Current is TutorialStop step && step >= TutorialStop.Practice)
+        {
+            const string Rehearsal = "tutorial weekend · nothing counts";
+            if (step == TutorialStop.Practice)
+            {
+                items.Add(new(FirstSessionTutorial.TryPractice, MenuKind.Race, SeasonGroup, Rehearsal));
+            }
+
+            if (step <= TutorialStop.Qualifying)
+            {
+                items.Add(new(FirstSessionTutorial.TryQualifying, MenuKind.Race, SeasonGroup, Rehearsal,
+                    step < TutorialStop.Qualifying ? $"{FirstSessionTutorial.TryPractice} comes first." : null));
+            }
+
+            items.Add(new(FirstSessionTutorial.TryRace, MenuKind.Race, SeasonGroup, Rehearsal,
+                step < TutorialStop.Race ? $"{FirstSessionTutorial.TryQualifying} comes first." : null));
+        }
+
+        // While the tutorial runs, the season's own sessions wait for it.
+        string? locked = tutorial?.WeekendLock;
+
+        // The first open Race item is the main action on the green bar.
         switch (state.Phase)
         {
             case GamePhase.TeamCreation:
@@ -54,20 +81,30 @@ public static class HomeMenu
                         if (weekend?.PracticeDone != true)
                         {
                             items.Add(new("Practice", MenuKind.Race, SeasonGroup,
-                                $"{nextName} · laps build setup, learn the tyres"));
-                            items.Add(new("Sim practice", MenuKind.Race, SeasonGroup, "the team runs both cars"));
+                                $"{nextName} · laps build setup, learn the tyres", locked));
+                            if (locked is null)
+                            {
+                                items.Add(new("Sim practice", MenuKind.Race, SeasonGroup, "the team runs both cars"));
+                            }
                         }
 
-                        items.Add(new("Qualifying", MenuKind.Race, SeasonGroup, "Q1, Q2, Q3 · sets the grid"));
-                        items.Add(new("Sim qualifying", MenuKind.Race, SeasonGroup, "the team runs both cars"));
+                        items.Add(new("Qualifying", MenuKind.Race, SeasonGroup, "Q1, Q2, Q3 · sets the grid", locked));
+                        if (locked is null)
+                        {
+                            items.Add(new("Sim qualifying", MenuKind.Race, SeasonGroup, "the team runs both cars"));
+                        }
                     }
 
                     items.Add(new("Start the race", MenuKind.Race, SeasonGroup, weekend?.Grid is null
                         ? $"{current.LapCount} laps · qualifying simulated first"
-                        : $"{nextName} · {current.LapCount} laps"));
+                        : $"{nextName} · {current.LapCount} laps", locked));
                 }
 
-                items.Add(new("Tutorial race", MenuKind.Race, SeasonGroup, "learn the pit wall · no career effect"));
+                if (locked is null)
+                {
+                    items.Add(new("Tutorial race", MenuKind.Race, SeasonGroup, "learn the pit wall · no career effect"));
+                }
+
                 items.Add(new("Back to factory", MenuKind.System, SeasonGroup));
                 break;
             case GamePhase.BetweenRaces:
@@ -111,6 +148,11 @@ public static class HomeMenu
         items.Add(new("Finances", MenuKind.Info, Office));
         items.Add(new("Calendar", MenuKind.Info, Office));
         items.Add(new("Help", MenuKind.Info, Office));
+        if (tutorial is { Active: false })
+        {
+            items.Add(new("Tutorial", MenuKind.Info, Office));
+        }
+
         items.Add(new("Save game", MenuKind.System, Office));
         items.Add(new("Exit", MenuKind.System, Office));
         return items;

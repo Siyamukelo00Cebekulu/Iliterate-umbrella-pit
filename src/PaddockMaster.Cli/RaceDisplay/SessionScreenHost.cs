@@ -1,7 +1,9 @@
 using System.Text;
 using System.Threading.Channels;
 using PaddockMaster.Cli.Help;
+using PaddockMaster.Cli.RaceDisplay.Layouts;
 using PaddockMaster.Cli.RaceDisplay.Session;
+using PaddockMaster.Cli.RaceDisplay.Tutorial;
 using PaddockMaster.Cli.Screens;
 using PaddockMaster.Core;
 using Spectre.Console;
@@ -38,7 +40,12 @@ public sealed class SessionScreenHost
     private readonly IRaceKeyInput _keyInput;
     private readonly HelpOverlay? _help;
     private readonly bool _tint;
+    private readonly Theme _theme;
+    private readonly RaceTutorial? _tutorial;
     private readonly Func<TimeSpan, CancellationToken, Task> _frameDelay;
+    private int _ticks;
+    private int _runs;
+    private int _helpOpens;
     private readonly StringBuilder _buffer = new();
     private readonly List<string> _messages = new();
     private string? _feedback;
@@ -55,9 +62,12 @@ public sealed class SessionScreenHost
         HelpContent? help = null,
         RacePacer? pacer = null,
         IRaceKeyInput? keyInput = null,
-        Func<TimeSpan, CancellationToken, Task>? frameDelay = null)
+        Func<TimeSpan, CancellationToken, Task>? frameDelay = null,
+        RaceTutorial? tutorial = null)
     {
         _console = console;
+        _theme = theme;
+        _tutorial = tutorial;
         _session = session;
         _playerTeam = playerTeam;
         _circuitName = circuitName;
@@ -77,6 +87,9 @@ public sealed class SessionScreenHost
     public int Speed => _speed;
 
     public IReadOnlyList<string> Messages => _messages;
+
+    /// <summary>The tutorial whose card sits under the session, if any.</summary>
+    public RaceTutorial? Tutorial => _tutorial;
 
     public string? Feedback => _feedback;
 
@@ -220,6 +233,11 @@ public sealed class SessionScreenHost
         else if (parsed.Command is SessionCommand command)
         {
             string? error = _session.Submit(command);
+            if (error is null && command is SessionRunCommand)
+            {
+                _runs++;
+            }
+
             _feedback = error ?? command switch
             {
                 SessionRunCommand run => $"{SessionScreenRenderer.ShortName(run.DriverName)}: out you go, {run.Laps} lap{(run.Laps == 1 ? string.Empty : "s")}.",
@@ -248,6 +266,7 @@ public sealed class SessionScreenHost
     {
         _ = RacePacer.GetTickInterval(speedMultiplier);
         _speed = speedMultiplier;
+        StepTutorial();
         return _console.Live(Frame()).StartAsync(async context =>
         {
             context.Refresh();
@@ -259,9 +278,13 @@ public sealed class SessionScreenHost
                 () => _session.IsFinished,
                 _session.Step,
                 () => _speed,
-                () => Interlocked.Exchange(ref ticked, 1),
+                () =>
+                {
+                    Interlocked.Increment(ref _ticks);
+                    Interlocked.Exchange(ref ticked, 1);
+                },
                 run.Token,
-                () => _paused);
+                () => _paused || _tutorial?.HoldsAt(Volatile.Read(ref _ticks)) == true);
             try
             {
                 while (!_session.IsFinished)
@@ -275,6 +298,12 @@ public sealed class SessionScreenHost
                     while (input.Reader.TryRead(out ConsoleKeyInfo key))
                     {
                         HandleKey(key);
+                        StepTutorial();
+                        refresh = true;
+                    }
+
+                    if (StepTutorial())
+                    {
                         refresh = true;
                     }
 
@@ -343,8 +372,63 @@ public sealed class SessionScreenHost
             return new AmberTint(_help.Build(width, height, "SESSION PAUSED"), _tint);
         }
 
+        if (_tutorial?.Current is TutorialStep step)
+        {
+            // The card takes the foot of the screen; the session draws smaller above it.
+            return new AmberTint(
+                new Rows(
+                    new Markup(string.Join("\n", BuildLines(width, height - TutorialCard.Height))),
+                    TutorialCard.Build(
+                        _theme,
+                        step,
+                        _tutorial.StepNumber,
+                        _tutorial.Steps.Count,
+                        _paused,
+                        width,
+                        waiting: "The session waits for you. Nothing in it counts for your career.",
+                        running: "The session is running. Nothing in it counts for your career.")),
+                _tint);
+        }
+
         return new AmberTint(new Markup(string.Join("\n", BuildLines(width, height))), _tint);
     }
+
+    /// <summary>
+    /// Lets the tutorial show its next step or close the current one, pausing
+    /// or resuming the clock as it asks. Returns true when the card changed.
+    /// </summary>
+    public bool StepTutorial()
+    {
+        if (_tutorial is null || _tutorial.IsFinished)
+        {
+            return false;
+        }
+
+        TutorialStep? before = _tutorial.Current;
+        TutorialRequest request = _tutorial.Update(new TutorialSignals(
+            Volatile.Read(ref _ticks),
+            _paused,
+            SelectedCar,
+            PitWallScreenFocus.PitWall,
+            _help?.IsOpen == true,
+            _speed,
+            0,
+            _runs,
+            _helpOpens));
+        if (request == TutorialRequest.Pause)
+        {
+            _paused = true;
+        }
+        else if (request == TutorialRequest.Resume)
+        {
+            _paused = false;
+        }
+
+        return !ReferenceEquals(before, _tutorial.Current);
+    }
+
+    /// <summary>The screen as text, card included, for tests.</summary>
+    public IRenderable BuildFrame() => Frame();
 
     private void Drain()
     {
@@ -424,6 +508,7 @@ public sealed class SessionScreenHost
         if (!_help.IsOpen)
         {
             _pausedBeforeHelp = _paused;
+            _helpOpens++;
         }
 
         _paused = true;

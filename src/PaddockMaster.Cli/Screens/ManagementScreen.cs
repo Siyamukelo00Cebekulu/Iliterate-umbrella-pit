@@ -35,12 +35,14 @@ public enum MenuKind
 /// A home menu item. The first <see cref="MenuKind.Race"/> item is the main
 /// action, drawn on a green bar with <paramref name="Detail"/>; the rest sit
 /// in columns by <paramref name="Group"/> (by kind when there is none).
+/// A <paramref name="Locked"/> item is shown dimmed and says why instead of opening.
 /// </summary>
 public sealed record MenuItem(
     string Label,
     MenuKind Kind = MenuKind.Action,
     string? Group = null,
-    string? Detail = null);
+    string? Detail = null,
+    string? Locked = null);
 
 /// <summary>
 /// The management game screen: one fixed frame the size of the terminal that
@@ -66,6 +68,10 @@ public sealed class ManagementScreen
     private StatusKind _statusKind;
     private bool _statusTyped = true;
     private string? _lastHomeChoice;
+    private string _activeScreen = string.Empty;
+
+    /// <summary>Rows the first-session tutorial card takes at the foot of the frame.</summary>
+    public const int TutorialCardRows = 4;
 
     public ManagementScreen(
         IAnsiConsole console,
@@ -98,8 +104,16 @@ public sealed class ManagementScreen
 
     private int BodyHeight => Height - 2 - 3;
 
-    /// <summary>Lines the body of a framed page can show.</summary>
-    public int BodyRows => BodyHeight;
+    /// <summary>Lines the body of a framed page can show, less the tutorial card when one is up.</summary>
+    public int BodyRows => BodyHeight - CardRows(_activeScreen);
+
+    /// <summary>
+    /// The first-session tutorial's card for a screen, by its title; null for
+    /// none. The card sits at the foot of the frame in place of the key hints.
+    /// </summary>
+    public Func<string, FirstSessionTip?>? Tutorial { get; set; }
+
+    private int CardRows(string screen) => Tutorial?.Invoke(screen) is null ? 0 : TutorialCardRows - 1;
 
     public void SetStatus(string text, StatusKind kind = StatusKind.Info)
     {
@@ -121,8 +135,9 @@ public sealed class ManagementScreen
     }
 
     /// <summary>The home screen: team summary and the action menu. Returns the chosen label.</summary>
-    public string Home(IReadOnlyList<MenuItem> items)
+    public string Home(IReadOnlyList<MenuItem> items, Func<ConsoleKeyInfo, string?>? hotkeys = null)
     {
+        _activeScreen = "TEAM HQ";
         HomeLayout layout = HomeLayout.From(items);
         int remembered = items.ToList().FindIndex(item => item.Label == _lastHomeChoice);
         int selected = remembered >= 0 ? remembered : layout.Primary ?? 0;
@@ -149,14 +164,24 @@ public sealed class ManagementScreen
                     case ConsoleKey.Tab:
                         selected = layout.Side(selected, 1);
                         break;
+                    case ConsoleKey.Enter when items[selected].Locked is string reason:
+                        SetStatus(reason, StatusKind.Warning);
+                        break;
                     case ConsoleKey.Enter:
                         chosen = items[selected].Label;
+                        break;
+                    case ConsoleKey.Escape when hotkeys?.Invoke(key) is string escape:
+                        chosen = escape;
                         break;
                     case ConsoleKey.Escape:
                         selected = Math.Max(0, items.ToList().FindIndex(item => item.Label == "Exit"));
                         break;
                     default:
-                        if (key.KeyChar == '?' && items.Any(item => item.Label == "Help"))
+                        if (hotkeys?.Invoke(key) is string label)
+                        {
+                            chosen = label;
+                        }
+                        else if (key.KeyChar == '?' && items.Any(item => item.Label == "Help"))
                         {
                             chosen = "Help";
                         }
@@ -235,6 +260,7 @@ public sealed class ManagementScreen
         Func<int, string?>? advice = null)
     {
         selected = Math.Clamp(selected, 0, Math.Max(0, count - 1));
+        _activeScreen = title.ToUpperInvariant();
         (ConsoleKeyInfo, int)? result = null;
         bool done = false;
         IRenderable Frame(string? status) => this.Frame(
@@ -357,13 +383,14 @@ public sealed class ManagementScreen
     {
         int offset = 0;
         PageExit? exit = null;
+        _activeScreen = title.ToUpperInvariant();
         int total = Viewport.CountLines(_console, content, InnerWidth);
         Run(() => PageFrame(title, content, offset, total, canPage), context =>
         {
             TypeStatus(context, typed => PageFrame(title, content, offset, total, canPage, typed));
             while (exit is null)
             {
-                int page = Math.Max(1, BodyHeight);
+                int page = Math.Max(1, BodyRows);
                 int maxOffset = Math.Max(0, total - page);
                 ConsoleKeyInfo key = WaitKey(context, () => PageFrame(title, content, offset, total, canPage));
                 switch (key.Key)
@@ -433,14 +460,29 @@ public sealed class ManagementScreen
     {
         GameSnapshot snapshot = _snapshot();
         var lines = new List<string>(new HomeRenderer(_theme).Dashboard(snapshot, InnerWidth));
-        lines.AddRange(MenuLines(items, selected));
+        bool card = Tutorial?.Invoke("TEAM HQ") is not null;
+        if (card)
+        {
+            // Make room for the tutorial card: the divider rules go, so the
+            // whole menu stays on screen at 80x24.
+            lines.RemoveAll(line => Markup.Remove(line).Trim() is { Length: > 0 } text &&
+                text.All(character => character is '─' or '-'));
+        }
+
         string? advice = string.IsNullOrEmpty(status) ? HomeRenderer.Advice(snapshot) : null;
+        if (card && !string.IsNullOrEmpty(advice ?? status))
+        {
+            // A message needs the card's spare row: the championship line gives way.
+            lines.RemoveAll(line => Markup.Remove(line).TrimStart().StartsWith("CHAMPIONSHIP", StringComparison.Ordinal));
+        }
+
+        lines.AddRange(MenuLines(items, selected));
         return Frame(
             "TEAM HQ",
             new List<IRenderable> { new Markup(string.Join(Environment.NewLine, lines)) },
             advice ?? status,
             "ARROWS move  ENTER select  ? help",
-            Ticker(snapshot),
+            card ? null : Ticker(snapshot),
             advice is null ? null : StatusKind.Warning);
     }
 
@@ -516,14 +558,14 @@ public sealed class ManagementScreen
         bool canPage,
         string? status = null)
     {
-        string position = total > BodyHeight
-            ? $"  {offset + 1}-{Math.Min(total, offset + BodyHeight)}/{total}"
+        string position = total > BodyRows
+            ? $"  {offset + 1}-{Math.Min(total, offset + BodyRows)}/{total}"
             : string.Empty;
-        string hints = (total > BodyHeight ? "UP/DOWN scroll  " : string.Empty) +
+        string hints = (total > BodyRows ? "UP/DOWN scroll  " : string.Empty) +
             (canPage ? "LEFT/RIGHT screens  " : string.Empty) + "ESC back" + position;
         return Frame(
             title.ToUpperInvariant(),
-            new List<IRenderable> { new Viewport(content, offset, BodyHeight) },
+            new List<IRenderable> { new Viewport(content, offset, BodyRows) },
             status ?? _status,
             hints);
     }
@@ -536,13 +578,31 @@ public sealed class ManagementScreen
         string? ticker = null,
         StatusKind? statusKind = null)
     {
+        FirstSessionTip? tip = Tutorial?.Invoke(screen);
+        // With no message, the card takes the status row too.
+        bool quiet = tip is not null && string.IsNullOrEmpty(status);
         var rows = new List<IRenderable>
         {
             TopBar(screen),
-            new Viewport(new Rows(parts), 0, BodyHeight - (ticker is null ? 0 : 1)),
-            new Markup(StatusMarkup(status, statusKind)),
-            new Markup(_theme.Muted(Fit(hints, InnerWidth)))
+            new Viewport(new Rows(parts), 0, BodyHeight - (ticker is null ? 0 : 1) - CardRows(screen) + (quiet ? 1 : 0))
         };
+        if (tip is null)
+        {
+            rows.Add(new Markup(StatusMarkup(status, statusKind)));
+            rows.Add(new Markup(_theme.Muted(Fit(hints, InnerWidth))));
+        }
+        else
+        {
+            // The card replaces the key hints: its last line says what to press.
+            rows.AddRange(TutorialCardLines(tip).Take(3).Select(line => new Markup(line)));
+            if (!quiet)
+            {
+                rows.Add(new Markup(StatusMarkup(status, statusKind)));
+            }
+
+            rows.Add(new Markup(TutorialCardLines(tip)[3]));
+        }
+
         if (ticker is not null)
         {
             rows.Add(new Markup(ticker));
@@ -558,6 +618,27 @@ public sealed class ManagementScreen
             Padding = new Padding(1, 0, 1, 0)
         };
         return new AmberTint(panel, enabled: !_theme.NoColor);
+    }
+
+    /// <summary>The tutorial card: a heading rule, two lines of text, then the key to press.</summary>
+    public IReadOnlyList<string> TutorialCardLines(FirstSessionTip tip)
+    {
+        char rule = _theme.Ascii ? '-' : '─';
+        string separator = _theme.Ascii ? " - " : " · ";
+        string heading = $" TUTORIAL {tip.Step} OF {FirstSessionTutorial.StepCount}{separator}{tip.Title} ";
+        int fill = Math.Max(0, InnerWidth - 2 - heading.Length);
+        var lines = new List<string>
+        {
+            _theme.Muted(rule + " ") + _theme.TutorialHeading(Fit(heading, InnerWidth - 2)) + _theme.Muted(new string(rule, fill))
+        };
+        foreach (string line in tip.Lines.Take(2).Concat(Enumerable.Repeat(string.Empty, 2)).Take(2))
+        {
+            lines.Add(RaceDisplay.Tutorial.TutorialCard.Highlight(_theme, line, InnerWidth, Markup.Escape));
+        }
+
+        string arrow = _theme.Ascii ? "> " : "▶ ";
+        lines.Add(_theme.Good(arrow) + RaceDisplay.Tutorial.TutorialCard.Highlight(_theme, tip.Task, InnerWidth - 2, _theme.Good));
+        return lines;
     }
 
     private IRenderable TopBar(string screen)
@@ -715,6 +796,11 @@ public sealed class ManagementScreen
         if (index == selected)
         {
             return _theme.Selected($" > {label}".PadRight(width - 1)) + " ";
+        }
+
+        if (items[index].Locked is not null)
+        {
+            return _theme.Muted($" {(_theme.Ascii ? "x" : "×")} {label}".PadRight(width));
         }
 
         string text = $"   {label}".PadRight(width);

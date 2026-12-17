@@ -67,7 +67,7 @@ while (true)
             throw new InvalidOperationException($"Unknown title selection {selection}.");
     }
 
-    await RunCareerAsync(session, slotName);
+    await RunCareerAsync(session, slotName, newCareer: selection is NewGameSelection);
 }
 
 static string GetVersion()
@@ -79,9 +79,18 @@ static string GetVersion()
     return metadata < 0 ? version : version[..metadata];
 }
 
-async Task RunCareerAsync(GameSession session, string slotName)
+async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
 {
     string lastSaved = GameStore.Serialize(session.State);
+
+    // Tutorial progress belongs to this career: a new game starts it afresh,
+    // and a career from before the tutorial existed simply has none.
+    TutorialProgressStore tutorialStore = TutorialProgressStore.ForSlot(saveSlots.Directory, slotName);
+    var tutorial = new FirstSessionTutorial(tutorialStore.Open(newCareer), tutorialStore.Save);
+
+    // The rehearsal weekend: a copy of the career the tutorial's sessions
+    // run on, made when the first of them starts and dropped at the end.
+    GameSession? rehearsal = null;
     Theme theme = displayOptions.CreateTheme();
     var screen = new ManagementScreen(
         AnsiConsole.Console,
@@ -108,6 +117,88 @@ async Task RunCareerAsync(GameSession session, string slotName)
             },
             Thread.Sleep);
         Console.Clear();
+    }
+
+    screen.Tutorial = title => tutorial.TipFor(title, HqNow());
+    if (tutorial.OffersWelcome && !Console.IsInputRedirected)
+    {
+        Welcome();
+    }
+
+    // What Team HQ offers now, so the tutorial card asks for a key that works.
+    FirstSessionTutorial.HqContext HqNow()
+    {
+        return new(session.State.Phase != GamePhase.TeamCreation);
+    }
+
+    // Board 15: keys, colours and the seven steps; then board 16.
+    void Welcome()
+    {
+        var renderer = new WelcomeRenderer(theme);
+        int selected = 0;
+        while (true)
+        {
+            var picked = screen.Browse(
+                "Welcome",
+                0,
+                0,
+                (_, width) => renderer.Welcome(session.State.PlayerTeam!.Name, tutorial, selected, width),
+                WelcomeRenderer.WelcomeHints,
+                key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab ||
+                    char.ToUpperInvariant(key.KeyChar) == 'S');
+            if (picked is not var (key, _))
+            {
+                return;
+            }
+
+            if (key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab)
+            {
+                selected = 1 - selected;
+                continue;
+            }
+
+            if (selected == 1 || char.ToUpperInvariant(key.KeyChar) == 'S')
+            {
+                tutorial.Skip();
+                screen.SetStatus("Tutorial skipped. Office ▸ Tutorial plays it any time.");
+                return;
+            }
+
+            tutorial.Start();
+            ReadingAScreen();
+            return;
+        }
+    }
+
+    void ReadingAScreen()
+    {
+        string budget = session.GetSnapshot().Team?.Budget.ToString("C0") ?? string.Empty;
+        screen.Browse(
+            "How to read a screen",
+            0,
+            0,
+            (_, width) => new WelcomeRenderer(theme).Reading(budget, width),
+            WelcomeRenderer.ReadingHints);
+    }
+
+    // Team HQ keys: C car & parts, S staff, V team view, G circuit guide;
+    // ESC offers to skip the tutorial while it runs.
+    string? HomeHotkey(ConsoleKeyInfo key, IReadOnlyList<MenuItem> items)
+    {
+        if (key.Key == ConsoleKey.Escape)
+        {
+            return tutorial.Active ? "Skip tutorial" : null;
+        }
+
+        string? label = char.ToUpperInvariant(key.KeyChar) switch
+        {
+            'C' => "Car & parts",
+            'S' => "Staff",
+            'V' => "View",
+            'G' => "Circuit guide",
+            _ => null
+        };
+        return label is not null && (label == "View" || items.Any(item => item.Label == label)) ? label : null;
     }
 
     void SaveCareer()
@@ -145,16 +236,68 @@ async Task RunCareerAsync(GameSession session, string slotName)
 
     while (true)
     {
-        List<MenuItem> items = HomeMenu.Build(session);
+        List<MenuItem> items = HomeMenu.Build(session, tutorial);
         if (Console.IsInputRedirected)
         {
             screen.RenderStatic(items);
             return;
         }
 
-        string choice = screen.Home(items);
+        string choice = screen.Home(items, key => HomeHotkey(key, items));
         switch (choice)
         {
+            case "Skip tutorial":
+                if (screen.Choose(
+                        "Skip the tutorial?",
+                        new[] { "Keep going", "Skip the tutorial" },
+                        detail: "Office ▸ Tutorial plays it again from step 1 any time.") == 1)
+                {
+                    tutorial.Skip();
+                    screen.SetStatus("Tutorial skipped. Office ▸ Tutorial plays it any time.");
+                }
+
+                break;
+            case FirstSessionTutorial.TryPractice:
+            case FirstSessionTutorial.TryQualifying:
+            case FirstSessionTutorial.TryRace:
+            {
+                if (rehearsal is null)
+                {
+                    try
+                    {
+                        rehearsal = session.CreateRehearsal();
+                    }
+                    catch (InvalidOperationException exception)
+                    {
+                        screen.SetStatus($"The tutorial weekend can't run: {exception.Message}", StatusKind.Warning);
+                        break;
+                    }
+                }
+
+                if (choice == FirstSessionTutorial.TryRace)
+                {
+                    await RunSeasonRaceAsync(rehearsal);
+                    if (!tutorial.Active)
+                    {
+                        rehearsal = null;
+                    }
+                }
+                else
+                {
+                    await RunTrackSessionAsync(
+                        choice == FirstSessionTutorial.TryPractice ? SessionKind.Practice : SessionKind.Qualifying,
+                        live: true,
+                        rehearsal);
+                }
+
+                break;
+            }
+            case "Tutorial":
+                tutorial.Restart();
+                rehearsal = null;
+                ReadingAScreen();
+                screen.SetStatus("Tutorial from step 1: follow the card at the foot of the screen.", StatusKind.Good);
+                break;
             case "Drivers":
                 TeamView(TeamTab.Drivers);
                 break;
@@ -300,6 +443,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 Season guideSeason = session.State.Season!;
                 SeasonEvent guideEvent = guideSeason.Calendar[guideSeason.CurrentEventIndex];
                 Circuit guideCircuit = SeasonCalendar.Find(guideEvent.Name);
+                tutorial.Visit(TutorialStop.Practice);
                 IReadOnlyList<string> lines = new CircuitPreviewRenderer(theme).Lines(
                     guideCircuit,
                     guideSeason.CurrentEventIndex + 1,
@@ -357,6 +501,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
     {
         var view = new TeamViewRenderer(theme);
         var selectedByTab = new Dictionary<TeamTab, int>();
+        tutorial.Visit(TutorialStop.TeamView);
         while (true)
         {
             GameSnapshot snapshot = session.GetSnapshot();
@@ -378,6 +523,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 index => TeamViewRenderer.Advice(session.GetSnapshot(), current, index, car));
             if (picked is not var (key, selected))
             {
+                tutorial.Complete(TutorialStop.TeamView);
                 return;
             }
 
@@ -421,6 +567,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
     void StaffScreen(int selected = 0)
     {
         var renderer = new StaffRenderer(theme);
+        tutorial.Visit(TutorialStop.Staff);
         if (session.GetSnapshot().StaffOffer is StaffOfferSnapshot pending)
         {
             int offered = StaffRules.Seats.ToList().FindIndex(seat =>
@@ -437,7 +584,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 selected,
                 (index, width) => renderer.Roster(session.GetSnapshot(), index, width),
                 StaffRenderer.RosterHints,
-                key => char.ToUpperInvariant(key.KeyChar) is 'M' or 'F',
+                key => char.ToUpperInvariant(key.KeyChar) is 'M' or 'F' or 'V',
                 _ => StaffRenderer.Advice(session.GetSnapshot()));
             if (picked is not var (key, index))
             {
@@ -450,6 +597,9 @@ async Task RunCareerAsync(GameSession session, string slotName)
             (string role, int seat) = StaffRules.Seats[index];
             switch (char.ToUpperInvariant(key.KeyChar))
             {
+                case 'V':
+                    TeamView(TeamTab.Drivers);
+                    break;
                 case 'M':
                     StaffMarket(role, seat);
                     break;
@@ -761,6 +911,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
     {
         var renderer = new CarPartsRenderer(theme);
         string carName = CarProfile.CarName(session.GetSnapshot().Team!.Name);
+        tutorial.Visit(TutorialStop.Parts);
         while (true)
         {
             CarDevelopmentSnapshot development = session.GetSnapshot().Team!.Development!;
@@ -801,10 +952,12 @@ async Task RunCareerAsync(GameSession session, string slotName)
                     "Worn parts below 30% cost reliability; a new one starts at 100%.");
             if (answer == 0)
             {
-                Report(
-                    session.Execute(new ReplacePartCommand(part.Part)),
-                    $"New {name} fitted.",
-                    "Unable to replace the part.");
+                CommandResult replaced = session.Execute(new ReplacePartCommand(part.Part));
+                Report(replaced, $"New {name} fitted.", "Unable to replace the part.");
+                if (replaced.Succeeded)
+                {
+                    tutorial.Complete(TutorialStop.Parts);
+                }
             }
         }
     }
@@ -812,6 +965,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
     void PartTree(CarPart part, CarPartsRenderer renderer)
     {
         CarPart[] allParts = CarDevelopment.AllParts.ToArray();
+        tutorial.Visit(TutorialStop.Development);
         int FirstReady(PartTreeSnapshot tree) => Math.Max(0, CarPartsRenderer.Ordered(tree)
             .ToList()
             .FindIndex(spec => spec.Status == SpecStatus.Available));
@@ -870,10 +1024,15 @@ async Task RunCareerAsync(GameSession session, string slotName)
                 detail: detail);
             if (answer == 0)
             {
+                CommandResult started = session.Execute(new StartPartProjectCommand(part, spec.Id));
                 Report(
-                    session.Execute(new StartPartProjectCommand(part, spec.Id)),
+                    started,
                     $"{tree.Name} {spec.Id} {spec.Name} in development: ready in {spec.BuildRaces} races.",
                     "Unable to start the project.");
+                if (started.Succeeded)
+                {
+                    tutorial.Complete(TutorialStop.Development);
+                }
             }
         }
     }
@@ -926,13 +1085,16 @@ async Task RunCareerAsync(GameSession session, string slotName)
         return result.Succeeded;
     }
 
-    async Task RunTrackSessionAsync(SessionKind kind, bool live)
+    // A practice or qualifying session. With a rehearsal it runs on the
+    // tutorial's copy of the career: tips on screen, nothing saved.
+    async Task RunTrackSessionAsync(SessionKind kind, bool live, GameSession? rehearsal = null)
     {
+        GameSession target = rehearsal ?? session;
         string name = kind == SessionKind.Practice ? "practice" : "qualifying";
         TrackSession track;
         try
         {
-            track = session.CreateTrackSession(kind, simulate: !live);
+            track = target.CreateTrackSession(kind, simulate: !live);
         }
         catch (InvalidOperationException exception)
         {
@@ -940,7 +1102,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
             return;
         }
 
-        Season season = session.State.Season!;
+        Season season = target.State.Season!;
         string circuit = SeasonCalendar.Find(season.Calendar[season.CurrentEventIndex].Name).Name;
         if (live)
         {
@@ -952,10 +1114,15 @@ async Task RunCareerAsync(GameSession session, string slotName)
             var host = new SessionScreenHost(
                 AnsiConsole.Console,
                 track,
-                session.State.PlayerTeam!.Name,
+                target.State.PlayerTeam!.Name,
                 circuit,
                 theme,
-                helpContent);
+                helpContent,
+                tutorial: rehearsal is null
+                    ? null
+                    : new PaddockMaster.Cli.RaceDisplay.Tutorial.RaceTutorial(kind == SessionKind.Practice
+                        ? FirstSessionTutorial.PracticeSteps()
+                        : FirstSessionTutorial.QualifyingSteps()));
             ClearScreen();
             using var cancellation = new CancellationTokenSource();
             ConsoleCancelEventHandler cancel = (_, eventArgs) =>
@@ -987,7 +1154,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
             track.RunToEnd();
         }
 
-        CommandResult result = session.Execute(new RunTrackSessionCommand(
+        CommandResult result = target.Execute(new RunTrackSessionCommand(
             kind,
             Simulate: !live,
             Commands: live ? track.CommandHistory : null));
@@ -997,39 +1164,53 @@ async Task RunCareerAsync(GameSession session, string slotName)
             return;
         }
 
-        WeekendState weekend = session.CurrentWeekend()!;
+        WeekendState weekend = target.CurrentWeekend()!;
         if (kind == SessionKind.Qualifying &&
             !track.Grid().Select(slot => slot.DriverName).SequenceEqual(weekend.Grid!.Select(slot => slot.DriverName)))
         {
             throw new InvalidOperationException("The qualifying shown differs from the recorded grid.");
         }
 
-        SaveCareer();
         TrackSessionCompletedEvent done = result.Events.OfType<TrackSessionCompletedEvent>().Single();
         string places = string.Join(" and ", done.PlayerPositions.Select(position => $"P{position}"));
+        string title = $"{(kind == SessionKind.Practice ? "Practice" : "Qualifying")} · {circuit}";
+        if (rehearsal is not null)
+        {
+            tutorial.Complete(kind == SessionKind.Practice ? TutorialStop.Practice : TutorialStop.Qualifying);
+            screen.SetStatus(kind == SessionKind.Practice
+                ? $"Tutorial practice done: {places} on the timesheet. Next: {FirstSessionTutorial.TryQualifying}."
+                : $"Tutorial qualifying done: you start {places}. Next: {FirstSessionTutorial.TryRace}.", StatusKind.Good);
+            screen.ShowPage(
+                "Tutorial " + title,
+                SessionResultsRenderer.Build(track.GetSnapshot(), target.State.PlayerTeam!.Name, theme));
+            return;
+        }
+
+        SaveCareer();
         screen.SetStatus(kind == SessionKind.Practice
             ? $"Practice done: {places} on the timesheet, setup {string.Join("% / ", weekend.Cars.Select(car => car.Setup))}%. Autosaved."
             : $"Qualifying done: you start {places}. Autosaved.", StatusKind.Good);
-        screen.ShowPage(
-            $"{(kind == SessionKind.Practice ? "Practice" : "Qualifying")} · {circuit}",
-            SessionResultsRenderer.Build(track.GetSnapshot(), session.State.PlayerTeam!.Name, theme));
+        screen.ShowPage(title, SessionResultsRenderer.Build(track.GetSnapshot(), session.State.PlayerTeam!.Name, theme));
     }
 
-    async Task RunSeasonRaceAsync()
+    // The race. With a rehearsal it is the tutorial's race: the pit-wall
+    // lessons on screen, results shown but never recorded in the career.
+    async Task RunSeasonRaceAsync(GameSession? rehearsal = null)
     {
-        SeasonEvent upcoming = session.State.Season!.Calendar[session.State.Season.CurrentEventIndex];
-        if (upcoming.Weekend?.Grid is null && session.GetTrackSessionValidationError(SessionKind.Qualifying) is null)
+        GameSession target = rehearsal ?? session;
+        SeasonEvent upcoming = target.State.Season!.Calendar[target.State.Season.CurrentEventIndex];
+        if (upcoming.Weekend?.Grid is null && target.GetTrackSessionValidationError(SessionKind.Qualifying) is null)
         {
             // No qualifying run: the team sets a grid first.
-            session.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true));
+            target.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true));
         }
 
-        Season season = session.State.Season!;
+        Season season = target.State.Season!;
         string eventName = season.Calendar[season.CurrentEventIndex].Name;
         RaceSimulation race;
         try
         {
-            race = session.CreateCurrentSeasonRaceSimulation();
+            race = target.CreateCurrentSeasonRaceSimulation();
         }
         catch (InvalidOperationException exception)
         {
@@ -1042,10 +1223,10 @@ async Task RunCareerAsync(GameSession session, string slotName)
             return;
         }
 
-        Team playerTeam = session.State.PlayerTeam!;
+        Team playerTeam = target.State.PlayerTeam!;
         CommentaryService commentary = CommentaryService.Load(
             Path.Combine(AppContext.BaseDirectory, "content", "commentary.json"),
-            session.State.Seed);
+            target.State.Seed);
         var raceDisplaySession = new RaceSimulationSession(
             race,
             playerTeam.Id,
@@ -1058,7 +1239,10 @@ async Task RunCareerAsync(GameSession session, string slotName)
             raceDisplaySession,
             playerTeam.Id,
             theme,
-            help: helpContent);
+            help: helpContent,
+            tutorial: rehearsal is null
+                ? null
+                : new PaddockMaster.Cli.RaceDisplay.Tutorial.RaceTutorial());
         ClearScreen();
         await raceHost.RunUntilInterruptedAsync(speedMultiplier);
 
@@ -1069,7 +1253,7 @@ async Task RunCareerAsync(GameSession session, string slotName)
             raceDisplaySession.RetirePlayerCarsAndFinish();
         }
 
-        CommandResult completed = session.Execute(
+        CommandResult completed = target.Execute(
             new CompleteCurrentSeasonRaceCommand(
                 ScheduledCommands: raceDisplaySession.CommandHistory));
         if (!completed.Succeeded)
@@ -1085,6 +1269,18 @@ async Task RunCareerAsync(GameSession session, string slotName)
         {
             throw new InvalidOperationException(
                 "Displayed race results differ from the recorded championship results.");
+        }
+
+        if (rehearsal is not null)
+        {
+            tutorial.Complete(TutorialStop.Race);
+            screen.SetStatus(
+                "Tutorial complete. The season's own weekend is open: Practice, Qualifying, then the race.",
+                StatusKind.Good);
+            screen.ShowPage(
+                $"Tutorial results · {eventName}",
+                SeasonRaceResultsRenderer.Build(raceCompleted.Results, playerTeam.Name, theme));
+            return;
         }
 
         SaveCareer();

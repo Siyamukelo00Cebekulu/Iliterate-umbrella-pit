@@ -1,0 +1,419 @@
+using System.Text.Json;
+using PaddockMaster.Cli.RaceDisplay.Tutorial;
+using PaddockMaster.Core;
+
+namespace PaddockMaster.Cli.Screens;
+
+/// <summary>The eight stops of the first-session tutorial, in order.</summary>
+public enum TutorialStop
+{
+    Hq = 1,
+    Parts,
+    Development,
+    Staff,
+    TeamView,
+    Practice,
+    Qualifying,
+    Race
+}
+
+/// <summary>
+/// One tutorial card: two lines about the screen and the key it asks for.
+/// In the text, <c>{NEXT EVENT}</c> marks a place to look and <c>`C`</c> a key.
+/// </summary>
+public sealed record FirstSessionTip(int Step, string Title, IReadOnlyList<string> Lines, string Task);
+
+/// <summary>What the player has done of the tutorial in one career.</summary>
+public sealed record TutorialProgress(bool Started = false, bool Skipped = false, IReadOnlyList<int>? Done = null)
+{
+    public IReadOnlyList<int> Steps => Done ?? Array.Empty<int>();
+
+    public bool Finished => Steps.Count >= FirstSessionTutorial.StepCount;
+}
+
+/// <summary>
+/// The guided first session: a new career walks the player from Team HQ
+/// through the car, development, staff and the team view, then through a
+/// rehearsal weekend (practice, qualifying and a race on a copy of the
+/// career, so none of it counts) before the season's real weekend opens.
+/// A step is done when the player reaches the next step's screen or does
+/// what the card asks; a screen's card shows only while it is the current
+/// step. The CLI only reads this; nothing here touches the career.
+/// </summary>
+public sealed class FirstSessionTutorial
+{
+    public const int StepCount = 8;
+
+    /// <summary>Team HQ labels for the rehearsal weekend.</summary>
+    public const string TryPractice = "Try practice";
+    public const string TryQualifying = "Try qualifying";
+    public const string TryRace = "Try the race";
+
+    private readonly Action<TutorialProgress>? _save;
+
+    public FirstSessionTutorial(TutorialProgress? progress = null, Action<TutorialProgress>? save = null)
+    {
+        Progress = progress ?? new TutorialProgress();
+        _save = save;
+    }
+
+    public TutorialProgress Progress { get; private set; }
+
+    /// <summary>True while the cards are showing and the real weekend is locked.</summary>
+    public bool Active => Progress.Started && !Progress.Skipped && !Progress.Finished;
+
+    /// <summary>The career offers the welcome until the tutorial is started, finished or skipped.</summary>
+    public bool OffersWelcome => !Progress.Started && !Progress.Skipped && !Progress.Finished;
+
+    /// <summary>The first step not yet done, while the tutorial is active.</summary>
+    public TutorialStop? Current => Active
+        ? Enum.GetValues<TutorialStop>().First(stop => !Progress.Steps.Contains((int)stop))
+        : null;
+
+    /// <summary>Why the season's own practice, qualifying and race are locked; null when they are open.</summary>
+    public string? WeekendLock => Active
+        ? "Locked until the tutorial weekend is done. ESC at Team HQ skips the tutorial."
+        : null;
+
+    public bool IsDone(TutorialStop stop) => Progress.Steps.Contains((int)stop);
+
+    public void Start() => Set(Progress with { Started = true, Skipped = false });
+
+    public void Skip() => Set(Progress with { Skipped = true });
+
+    /// <summary>From step 1 again, for Office ▸ Tutorial.</summary>
+    public void Restart() => Set(new TutorialProgress(Started: true));
+
+    /// <summary>
+    /// The player opened <paramref name="stop"/>'s screen. Reaching the step
+    /// after the current one completes the current one.
+    /// </summary>
+    public void Visit(TutorialStop stop)
+    {
+        if (Current is TutorialStop current && (int)stop == (int)current + 1)
+        {
+            Complete(current);
+        }
+    }
+
+    /// <summary>The player did what <paramref name="stop"/>'s card asked. Returns true when that finished the tutorial.</summary>
+    public bool Complete(TutorialStop stop)
+    {
+        if (!Active || Current != stop)
+        {
+            return false;
+        }
+
+        Set(Progress with { Done = Progress.Steps.Append((int)stop).ToArray() });
+        return Progress.Finished;
+    }
+
+    /// <summary>The card for a framed screen, by its title, or null.</summary>
+    public FirstSessionTip? TipFor(string screenTitle, HqContext? hq = null)
+    {
+        if (StopFor(screenTitle) is not TutorialStop stop || Current is not TutorialStop current)
+        {
+            return null;
+        }
+
+        if (stop == current)
+        {
+            return Tip(stop, hq ?? new HqContext());
+        }
+
+        // Team HQ always points the way to the current step.
+        return stop == TutorialStop.Hq ? Pointer(current, hq ?? new HqContext()) : null;
+    }
+
+    /// <summary>Which stop a framed screen belongs to.</summary>
+    public static TutorialStop? StopFor(string screenTitle)
+    {
+        string title = screenTitle.ToUpperInvariant();
+        return title switch
+        {
+            "TEAM HQ" => TutorialStop.Hq,
+            "STAFF" => TutorialStop.Staff,
+            "TEAM VIEW" => TutorialStop.TeamView,
+            _ when title.StartsWith("CAR & PARTS", StringComparison.Ordinal) => TutorialStop.Parts,
+            _ when title.StartsWith("DEVELOPMENT", StringComparison.Ordinal) => TutorialStop.Development,
+            _ when title.StartsWith("CIRCUIT GUIDE", StringComparison.Ordinal) => TutorialStop.Practice,
+            _ => null
+        };
+    }
+
+    /// <summary>What Team HQ offers right now, so its card asks for a key that works.</summary>
+    public sealed record HqContext(bool CarOpen = true);
+
+    public static string Name(TutorialStop stop) => stop switch
+    {
+        TutorialStop.Hq => "Team HQ",
+        TutorialStop.Parts => "Car & parts",
+        TutorialStop.Development => "Development",
+        TutorialStop.Staff => "Staff",
+        TutorialStop.TeamView => "Team view",
+        TutorialStop.Practice => "Practice",
+        TutorialStop.Qualifying => "Qualifying",
+        _ => "Race"
+    };
+
+    public static FirstSessionTip Tip(TutorialStop stop, HqContext hq) => stop switch
+    {
+        TutorialStop.Hq => new(1, "TEAM HQ", new[]
+            {
+                "{NEXT EVENT} is your next race and what the car needs there. {BUDGET}",
+                "is your money. The menu below is everything you do between races."
+            },
+            hq.CarOpen
+                ? "Press `C` for Car & parts, or `ENTER` on it"
+                : "Press `ENTER` on the green bar to set up the team, then `C`"),
+        TutorialStop.Parts => new(2, "CAR & PARTS", new[]
+            {
+                "Every part wears. {LEFT} is races until it fails; {RISK} is the chance.",
+                "The car on the right lights up the part you have selected."
+            },
+            "`ENTER` on the green bar acts on the part; `D` opens its upgrades"),
+        TutorialStop.Development => new(3, "DEVELOPMENT", new[]
+            {
+                "Each branch improves the part a different way, with the time it gains",
+                "at each track, the cost and the odds. Picking one locks the others."
+            },
+            "`ENTER` starts a project; then `ESC` to Team HQ and `S` for staff"),
+        TutorialStop.Staff => new(4, "STAFF", new[]
+            {
+                "Your people. Better ratings build upgrades faster and fail less.",
+                "An empty seat says vacant: `M` opens the staff market for it."
+            },
+            "Press `V` for the team view"),
+        TutorialStop.TeamView => new(5, "TEAM VIEW", new[]
+            {
+                "Eight tabs, one team: drivers to calendar. {LEFT/RIGHT} flips between",
+                "them, and the lit tab is where you are. Each tab lists its own keys."
+            },
+            "`RIGHT` for the next tab, `ESC` when you are done"),
+        TutorialStop.Practice => new(6, "PRACTICE", new[]
+            {
+                "The {TRACK} corner by corner, what it asks of a car, and the weather.",
+                "Practice is where the team learns it: laps build the car's setup."
+            },
+            $"`ESC`, then `ENTER` on {TryPractice} at Team HQ"),
+        TutorialStop.Qualifying => new(7, "QUALIFYING", QualifyingWhy, $"`ENTER` on {TryQualifying} at Team HQ"),
+        _ => new(8, "RACE", RaceWhy, $"`ENTER` on {TryRace} at Team HQ")
+    };
+
+    private static readonly string[] PracticeWhy =
+    {
+        "Practice builds the setup and teaches the tyres. Later you can let the",
+        "team run it with Sim practice; this first weekend is a rehearsal."
+    };
+
+    private static readonly string[] QualifyingWhy =
+    {
+        "Qualifying sets the grid: Q1 and Q2 knock out the slowest cars and Q3",
+        "decides pole. Later, Sim qualifying lets the team run it for you."
+    };
+
+    private static readonly string[] RaceWhy =
+    {
+        "The race from your rehearsal grid: pace, tyres, pit calls and radio.",
+        "When it ends, the season's own weekend unlocks and counts for points."
+    };
+
+    /// <summary>Team HQ's card while the current step is on another screen.</summary>
+    private static FirstSessionTip Pointer(TutorialStop current, HqContext hq)
+    {
+        IReadOnlyList<string> why = current switch
+        {
+            TutorialStop.Parts => new[] { "Condition, races left and risk for every part on the car.", string.Empty },
+            TutorialStop.Development => new[] { "Every part has an upgrade tree: pick one path and the rest lock.", string.Empty },
+            TutorialStop.Staff => new[] { "Good staff make projects faster and safer.", string.Empty },
+            TutorialStop.TeamView => new[] { "Drivers, car, money, sponsors and standings, one tab each.", string.Empty },
+            TutorialStop.Practice => PracticeWhy,
+            TutorialStop.Qualifying => QualifyingWhy,
+            _ => RaceWhy
+        };
+        string task = current switch
+        {
+            TutorialStop.Parts or TutorialStop.Development when !hq.CarOpen =>
+                "Press `ENTER` on the green bar to set up the team first",
+            TutorialStop.Parts => "Press `C` for Car & parts",
+            TutorialStop.Development => "Press `C`, then `D` on any part",
+            TutorialStop.Staff => "Press `S` for staff",
+            TutorialStop.TeamView => "Press `V` for the team view",
+            TutorialStop.Practice => $"`ENTER` on {TryPractice}; nothing in it counts",
+            TutorialStop.Qualifying => $"`ENTER` on {TryQualifying}; nothing in it counts",
+            _ => $"`ENTER` on {TryRace}; nothing in it counts"
+        };
+        return new((int)current, $"NEXT: {Name(current).ToUpperInvariant()}", why, task);
+    }
+
+    /// <summary>The tips on the practice screen during the rehearsal weekend.</summary>
+    public static IReadOnlyList<TutorialStep> PracticeSteps() => new[]
+    {
+        new TutorialStep(
+            "PRACTICE",
+            new[]
+            {
+                "{TIMING} lists every car's best lap. {YOUR CARS} shows yours, in the",
+                "garage until you send them out; {SESSION} has the clock and the track."
+            },
+            "Press `SPACE` to start the clock.",
+            (_, now) => !now.Paused),
+        new TutorialStep(
+            "SEND A CAR OUT",
+            new[]
+            {
+                "Orders are typed, then `ENTER`. `run 1 soft 3` sends car 1 out on",
+                "softs for three laps. Laps build the setup and teach the tyres."
+            },
+            "Type `run 1 soft 3` and press `ENTER`.",
+            (start, now) => now.PitCalls > start.PitCalls),
+        new TutorialStep(
+            "THE SECOND CAR",
+            new[]
+            {
+                "`2` picks car 2; an order without a car number goes to the picked car.",
+                "`abort` calls the picked car back to the garage."
+            },
+            "Press `2`, type `run medium 3` and press `ENTER`.",
+            (start, now) => now.PitCalls > start.PitCalls),
+        new TutorialStep(
+            "SPEED AND SKIP",
+            new[]
+            {
+                "`speed 4` runs the clock faster. `skip` hands both cars to the team",
+                "and runs the rest at once, the same as Sim practice at Team HQ."
+            },
+            "Press `?` for every order, then `ESC` to close it.",
+            (start, now) => now.HelpOpens > start.HelpOpens && !now.HelpOpen),
+        new TutorialStep(
+            "KEEP LAPPING",
+            new[]
+            {
+                "Watch the setup climb under {YOUR CARS} as the laps add up. When",
+                "the clock runs out, a key shows the timesheet."
+            },
+            "Nothing in this session counts.",
+            (start, now) => now.Ticks >= start.Ticks + 2 * RaceTutorial.TicksBetweenSteps,
+            PausesRace: false)
+    };
+
+    /// <summary>The tips on the qualifying screen during the rehearsal weekend.</summary>
+    public static IReadOnlyList<TutorialStep> QualifyingSteps() => new[]
+    {
+        new TutorialStep(
+            "QUALIFYING",
+            new[]
+            {
+                "Three rounds: after Q1 and Q2 the slowest cars are knocked out, and",
+                "Q3 sets the front of the grid. Only your best lap counts."
+            },
+            "Press `SPACE` to start the clock.",
+            (_, now) => !now.Paused),
+        new TutorialStep(
+            "SET A LAP",
+            new[]
+            {
+                "{TIMING} marks the drop zone: end a round below that line and you",
+                "are out. Soft tyres are the quickest over one lap."
+            },
+            "Type `run 1 soft` and press `ENTER`.",
+            (start, now) => now.PitCalls > start.PitCalls),
+        new TutorialStep(
+            "BOTH CARS",
+            new[]
+            {
+                "Car 2 needs a lap too. The number after `run` picks the car, so you",
+                "do not have to select it first."
+            },
+            "Type `run 2 soft` and press `ENTER`.",
+            (start, now) => now.PitCalls > start.PitCalls),
+        new TutorialStep(
+            "EVERY ROUND",
+            new[]
+            {
+                "Send both cars out again in each round you reach. `skip` lets the",
+                "team finish the session, the same as Sim qualifying."
+            },
+            "This grid is only for the rehearsal race.",
+            (start, now) => now.Ticks >= start.Ticks + 2 * RaceTutorial.TicksBetweenSteps,
+            PausesRace: false)
+    };
+
+    private void Set(TutorialProgress progress)
+    {
+        Progress = progress;
+        _save?.Invoke(progress);
+    }
+}
+
+/// <summary>
+/// Keeps one career's tutorial progress in a small file of its own, in a
+/// tutorial folder beside the saves folder, named like the save slot.
+/// </summary>
+public sealed class TutorialProgressStore
+{
+    private readonly string _path;
+
+    public TutorialProgressStore(string path)
+    {
+        _path = path;
+    }
+
+    public string Path => _path;
+
+    /// <summary>The file for <paramref name="slotName"/>.</summary>
+    public static TutorialProgressStore ForSlot(string saveDirectory, string slotName)
+    {
+        string root = System.IO.Path.GetDirectoryName(System.IO.Path.TrimEndingDirectorySeparator(saveDirectory))
+            ?? saveDirectory;
+        return new TutorialProgressStore(System.IO.Path.Combine(
+            root,
+            "tutorial",
+            SaveSlotStore.ToFileName(slotName) + ".json"));
+    }
+
+    /// <summary>
+    /// The progress a career begins its session with. A new career always
+    /// starts afresh, even in a slot an earlier career used; a career saved
+    /// before the tutorial existed gets no welcome, only Office ▸ Tutorial.
+    /// </summary>
+    public TutorialProgress Open(bool newCareer)
+    {
+        if (!newCareer)
+        {
+            return Load() ?? new TutorialProgress(Skipped: true);
+        }
+
+        var fresh = new TutorialProgress();
+        Save(fresh);
+        return fresh;
+    }
+
+    /// <summary>The career's progress, or null for a career that has never had one.</summary>
+    public TutorialProgress? Load()
+    {
+        try
+        {
+            return File.Exists(_path)
+                ? JsonSerializer.Deserialize<TutorialProgress>(File.ReadAllText(_path)) ?? new TutorialProgress()
+                : null;
+        }
+        catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
+        {
+            // A damaged file only costs the tutorial, never the game.
+            return new TutorialProgress();
+        }
+    }
+
+    public void Save(TutorialProgress progress)
+    {
+        try
+        {
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
+            File.WriteAllText(_path, JsonSerializer.Serialize(progress));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+}

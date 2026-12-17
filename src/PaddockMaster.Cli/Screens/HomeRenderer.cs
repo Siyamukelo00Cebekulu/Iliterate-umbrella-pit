@@ -310,7 +310,7 @@ public sealed class HomeLayout
         int primary = -1;
         for (int index = 0; index < items.Count; index++)
         {
-            if (items[index].Kind == MenuKind.Race)
+            if (items[index].Kind == MenuKind.Race && items[index].Locked is null)
             {
                 primary = index;
                 break;

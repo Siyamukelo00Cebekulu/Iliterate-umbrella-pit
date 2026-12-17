@@ -50,7 +50,17 @@
         "  Starting the race, selecting a car, pace, the timing screen (F2),",
         "  the track map (F7), a pit call, race speed and this help.",
         "",
-        "Type quit twice to leave the tutorial at any time."
+        "Type quit twice to leave the tutorial at any time.",
+        "",
+        "FIRST SESSION",
+        "  A new career offers a guided first session in eight steps:",
+        "  Team HQ, Car & parts, development, staff and the team view,",
+        "  then a rehearsal weekend of practice, qualifying and a race.",
+        "  The rehearsal runs on a copy of your career, so nothing in it",
+        "  counts; the season's own sessions stay locked until it ends.",
+        "  A card at the foot of each screen says where to look and",
+        "  which key to press. Each career keeps its own progress.",
+        "  ESC at Team HQ skips it; Office > Tutorial plays it again."
       ]
     },
     {
@@ -415,6 +425,7 @@
         "Team HQ shows the next event, your budget, the race strip and",
         "the championship. The green bar is the main next step; Up from",
         "the menu returns to it. Arrows move, Enter selects.",
+        "Shortcuts: C Car & parts, S Staff, V team view, G circuit guide.",
         "",
         "Drivers, Staff, Standings, Facilities and Finances open the team",
         "view, one tab per topic; Left/Right or Tab switch tabs:",

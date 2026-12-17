@@ -9,7 +9,15 @@ public static class TutorialCard
     /// <summary>Rows the card takes: two borders, two lines of text, the task and a hint.</summary>
     public const int Height = 6;
 
-    public static IRenderable Build(Theme theme, TutorialStep step, int number, int count, bool paused, int width)
+    public static IRenderable Build(
+        Theme theme,
+        TutorialStep step,
+        int number,
+        int count,
+        bool paused,
+        int width,
+        string waiting = "The race waits for you. Type quit twice to leave the tutorial.",
+        string running = "The race is running. Type quit twice to leave the tutorial.")
     {
         int inner = Math.Max(10, width - 4);
         string separator = theme.Ascii ? " - " : " · ";
@@ -27,9 +35,7 @@ public static class TutorialCard
 
         lines.Add(Highlight(theme, $"{arrow} {step.Task}", inner, theme.Header));
         lines.Add(theme.Muted(PitWallScreenRenderer.Fit(
-            step.PausesRace && paused
-                ? "The race waits for you. Type quit twice to leave the tutorial."
-                : "The race is running. Type quit twice to leave the tutorial.",
+            step.PausesRace && paused ? waiting : running,
             inner)));
 
         var panel = new Panel(new Markup(string.Join(Environment.NewLine, lines)))
@@ -49,7 +55,7 @@ public static class TutorialCard
     /// as something to press; the rest gets <paramref name="plain"/>. A line too
     /// wide for the card is cut and shown without highlights.
     /// </summary>
-    private static string Highlight(Theme theme, string text, int width, Func<string, string> plain)
+    public static string Highlight(Theme theme, string text, int width, Func<string, string> plain)
     {
         string visible = Plain(text);
         if (visible.Length > width)

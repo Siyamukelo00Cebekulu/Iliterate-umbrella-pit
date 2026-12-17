@@ -35,7 +35,9 @@ public sealed class SessionScreenRenderer
     public IReadOnlyList<string> Lines(TrackSessionSnapshot snapshot, SessionScreenState state, int width = 80, int height = 24)
     {
         width = Math.Max(80, width);
-        int bodyHeight = Math.Max(18, height - 6);
+        // 18 rows fill an 80x24 screen; under a tutorial card the body shrinks
+        // to 13 and the timing list keeps your cars and the drop zone in view.
+        int bodyHeight = Math.Max(height < 24 ? 13 : 18, height - 6);
         int sideWidth = width - TimingWidth - 2;
         var lines = new List<string> { StatusLine(snapshot, state, width) };
 
@@ -333,6 +335,12 @@ public sealed class SessionScreenRenderer
             rows.Add(Readings(snapshot.Readings, width));
         }
 
+        // Short of room (under a tutorial card) the rubber line gives way first.
+        if (rows.Count > capacity)
+        {
+            rows.RemoveAt(1);
+        }
+
         IReadOnlyList<string> messages = state.Messages ?? Array.Empty<string>();
         int room = Math.Max(0, capacity - rows.Count);
         rows.AddRange(messages.TakeLast(room).Select(message => Markup.Escape(TextBlocks.Fit(_theme, message, width))));
@@ -341,7 +349,7 @@ public sealed class SessionScreenRenderer
             rows.Add(string.Empty);
         }
 
-        return rows;
+        return rows.Take(Math.Max(capacity, 0)).ToList();
     }
 
     private string Readings(IReadOnlyList<TyreReading> readings, int width)
