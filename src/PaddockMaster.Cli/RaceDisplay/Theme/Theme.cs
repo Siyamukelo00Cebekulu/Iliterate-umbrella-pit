@@ -57,6 +57,12 @@ public sealed class Theme
     /// <summary>Dark amber: the car's outline in the x-ray.</summary>
     public string Shadow(string text) => StyleText("rgb(122,80,0)", text);
 
+    /// <summary>Where to look: a panel or screen the tutorial points at.</summary>
+    public string Look(string text) => StyleText("bold rgb(90,200,255)", text);
+
+    /// <summary>What to press or type: a key or command, shown like a keycap.</summary>
+    public string Key(string text) => StyleText("bold black on rgb(255,176,0)", text);
+
     public string Muted(string text)
     {
         return StyleText("dim", text);

@@ -75,6 +75,45 @@ public sealed class RaceTutorialTests
         Assert.False(tutorial.HoldsAt(100));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryCardFitsWithoutCuttingAndHidesTheHighlightMarks(bool ascii)
+    {
+        RaceTutorial tutorial = new();
+        for (int index = 0; index < tutorial.Steps.Count; index++)
+        {
+            TutorialStep step = tutorial.Steps[index];
+            var console = new TestConsole().Width(80);
+            console.Write(TutorialCard.Build(new Theme(ascii: ascii), step, index + 1, tutorial.Steps.Count, paused: true, width: 80));
+
+            string output = console.Output;
+            Assert.DoesNotContain("...", output);
+            Assert.DoesNotContain("{", output);
+            Assert.DoesNotContain("`", output);
+            foreach (string line in step.Lines)
+            {
+                Assert.Contains(TutorialCard.Plain(line), output);
+            }
+
+            Assert.Contains(TutorialCard.Plain(step.Task), output);
+        }
+    }
+
+    [Fact]
+    public void TheCardColoursPlacesToLookAndKeysToPress()
+    {
+        TutorialStep step = new RaceTutorial().Steps[0];
+        var console = new TestConsole().Width(80).Colors(Spectre.Console.ColorSystem.TrueColor).EmitAnsiSequences();
+        console.Write(TutorialCard.Build(new Theme(), step, 1, 10, paused: true, width: 80));
+
+        string output = console.Output;
+        // {TIMING} in light blue, so the eye goes to the timing panel.
+        Assert.Contains("\u001b[1;38;2;90;200;255mTIMING", output);
+        // `SPACE` as an amber keycap.
+        Assert.Contains("48;2;255;176;0mSPACE", output);
+    }
+
     [Fact]
     public void TheCardFitsTheSmallestTerminalUnderThePitWall()
     {

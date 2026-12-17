@@ -17,7 +17,7 @@ public static class TutorialCard
         var lines = new List<string>();
         foreach (string line in step.Lines.Take(2))
         {
-            lines.Add(Markup.Escape(PitWallScreenRenderer.Fit(line, inner)));
+            lines.Add(Highlight(theme, line, inner, Markup.Escape));
         }
 
         while (lines.Count < 2)
@@ -25,7 +25,7 @@ public static class TutorialCard
             lines.Add(string.Empty);
         }
 
-        lines.Add(theme.Header(PitWallScreenRenderer.Fit($"{arrow} {step.Task}", inner)));
+        lines.Add(Highlight(theme, $"{arrow} {step.Task}", inner, theme.Header));
         lines.Add(theme.Muted(PitWallScreenRenderer.Fit(
             step.PausesRace && paused
                 ? "The race waits for you. Type quit twice to leave the tutorial."
@@ -39,5 +39,55 @@ public static class TutorialCard
         panel.Expand = true;
         panel.Height = Height;
         return panel;
+    }
+
+    /// <summary>The text as the player reads it, without the highlight marks.</summary>
+    public static string Plain(string text) => string.Concat(Parse(text).Select(part => part.Text));
+
+    /// <summary>
+    /// Colours <c>{place}</c> marks as somewhere to look and <c>`key`</c> marks
+    /// as something to press; the rest gets <paramref name="plain"/>. A line too
+    /// wide for the card is cut and shown without highlights.
+    /// </summary>
+    private static string Highlight(Theme theme, string text, int width, Func<string, string> plain)
+    {
+        string visible = Plain(text);
+        if (visible.Length > width)
+        {
+            return plain(PitWallScreenRenderer.Fit(visible, width));
+        }
+
+        return string.Concat(Parse(text).Select(part => part.Mark switch
+        {
+            '{' => theme.Look(part.Text),
+            '`' => theme.Key(part.Text),
+            _ => part.Text.Length == 0 ? string.Empty : plain(part.Text)
+        }));
+    }
+
+    private static IEnumerable<(char Mark, string Text)> Parse(string text)
+    {
+        int index = 0;
+        while (index < text.Length)
+        {
+            int open = text.IndexOfAny(new[] { '{', '`' }, index);
+            if (open < 0)
+            {
+                yield return ('\0', text[index..]);
+                yield break;
+            }
+
+            char close = text[open] == '{' ? '}' : '`';
+            int end = text.IndexOf(close, open + 1);
+            if (end < 0)
+            {
+                yield return ('\0', text[index..]);
+                yield break;
+            }
+
+            yield return ('\0', text[index..open]);
+            yield return (text[open], text[(open + 1)..end]);
+            index = end + 1;
+        }
     }
 }

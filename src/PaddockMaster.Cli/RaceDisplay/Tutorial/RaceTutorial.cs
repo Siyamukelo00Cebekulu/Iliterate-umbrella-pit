@@ -16,6 +16,9 @@ public sealed record TutorialSignals(
 
 /// <summary>
 /// One lesson: what to read, what to do, and how to tell it was done.
+/// In <see cref="Lines"/> and <see cref="Task"/>, <c>{TIMING}</c> marks a place
+/// on screen to look at and <c>`F2`</c> marks a key or command to use; the card
+/// colours them so the player's eye goes to the right spot.
 /// <see cref="Done"/> compares the signals from when the step appeared with now.
 /// </summary>
 public sealed record TutorialStep(
@@ -157,73 +160,73 @@ public sealed class RaceTutorial
             "THE PIT WALL",
             new[]
             {
-                "Timing is on the left: position, gap to the leader, tyre and its age.",
-                "Your two cars are on the right, with strategy and team radio below."
+                "{TIMING} is on the left: position, gap to the leader, tyre and its age.",
+                "{YOUR CARS} are on the right, with {STRATEGY} and {RADIO} below."
             },
-            "Press SPACE to start the race.",
+            "Press `SPACE` to start the race.",
             (_, now) => !now.Paused),
         new TutorialStep(
             "YOUR CARS",
             new[]
             {
-                "The marker in the timing shows your cars. Keys and commands act on",
-                "the selected car, named at the start of the command line."
+                "The {marker} in {TIMING} shows your cars. Keys and commands act on",
+                "the selected car, named at the start of the {command line}."
             },
-            "Press 2 to select your second car.",
+            "Press `2` to select your second car.",
             (_, now) => now.SelectedCar == 2),
         new TutorialStep(
             "PACE",
             new[]
             {
                 "PUSH is quicker but wears the tyres and burns fuel; SAVE does the",
-                "opposite. STD sits between them."
+                "opposite. STD sits between them. See it under {YOUR CARS}."
             },
-            "Press + or - to change the selected car's pace.",
+            "Press `+` or `-` to change the selected car's pace.",
             (start, now) => now.PaceChanges > start.PaceChanges),
         new TutorialStep(
             "TIMING SCREEN",
             new[]
             {
-                "F1 to F7 switch screens. F2 shows the whole field with every column:",
+                "`F1` to `F7` switch screens. `F2` shows the whole field with every column:",
                 "interval, last and best lap, pit stops and team."
             },
-            "Press F2.",
+            "Press `F2`.",
             (_, now) => now.Focus == PitWallScreenFocus.Timing),
         new TutorialStep(
             "TRACK MAP",
             new[]
             {
-                "F7 draws the circuit with every car on it. Your cars are marked,",
+                "`F7` draws the circuit with every car on it. Your cars are marked,",
                 "and so is the leader."
             },
-            "Press F7.",
+            "Press `F7`.",
             (_, now) => now.Focus == PitWallScreenFocus.Map),
         new TutorialStep(
             "BACK TO THE WALL",
             new[]
             {
-                "The pit wall is home: timing, your cars, strategy and radio at once.",
-                "Tab also steps through the screens in turn."
+                "The pit wall is home: {TIMING}, {YOUR CARS}, {STRATEGY}, {RADIO}.",
+                "`Tab` also steps through the screens in turn."
             },
-            "Press F1.",
+            "Press `F1`.",
             (_, now) => now.Focus == PitWallScreenFocus.PitWall),
         new TutorialStep(
             "PIT STOPS",
             new[]
             {
-                "Type a command and press ENTER. A pit call waits until the car",
-                "reaches the pit entry; `pit cancel` takes it back."
+                "Type in the {command line} and press `ENTER`. A pit call waits until",
+                "the car reaches the pit entry; `pit cancel` takes it back."
             },
-            "Type  pit 2 now hard  and press ENTER.",
+            "Type `pit 2 now hard` and press `ENTER`.",
             (start, now) => now.PitCalls > start.PitCalls),
         new TutorialStep(
             "RACE SPEED",
             new[]
             {
-                "The race runs at 1x, 2x, 4x or 8x. SPACE pauses it at any time,",
+                "The race runs at 1x, 2x, 4x or 8x. `SPACE` pauses it at any time,",
                 "and the pit wall still takes commands while it is paused."
             },
-            "Type  speed 4  and press ENTER.",
+            "Type `speed 4` and press `ENTER`.",
             (start, now) => now.Speed != start.Speed),
         new TutorialStep(
             "HELP",
@@ -232,14 +235,14 @@ public sealed class RaceTutorial
                 "Every key, command and panel is explained in the help, and the",
                 "race pauses while it is open."
             },
-            "Press ? to open the help, then ESC to close it.",
+            "Press `?` to open the help, then `ESC` to close it.",
             (start, now) => now.HelpOpens > start.HelpOpens && !now.HelpOpen),
         new TutorialStep(
             "YOU'RE READY",
             new[]
             {
                 "That's the tutorial. Nothing in this race counts for your career.",
-                "Watch it to the flag, or type  quit  twice to leave."
+                "Watch it to the flag, or type `quit` twice to leave."
             },
             "Enjoy the race.",
             (start, now) => now.Ticks >= start.Ticks + 2 * TicksBetweenSteps,
