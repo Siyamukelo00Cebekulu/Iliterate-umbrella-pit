@@ -33,7 +33,7 @@ public static class TutorialCard
             inner)));
 
         var panel = new Panel(new Markup(string.Join(Environment.NewLine, lines)))
-            .Header(theme.Section($"TUTORIAL{separator}{number}/{count}{separator}{step.Title}"))
+            .Header(theme.TutorialHeading($" TUTORIAL{separator}{number}/{count}{separator}{step.Title} "))
             .Border(theme.FrameBorder)
             .BorderColor(theme.BorderColor);
         panel.Expand = true;

@@ -60,6 +60,9 @@ public sealed class Theme
     /// <summary>Where to look: a panel or screen the tutorial points at.</summary>
     public string Look(string text) => StyleText("bold rgb(90,200,255)", text);
 
+    /// <summary>The tutorial card's heading: black on the same light blue, so it catches the eye.</summary>
+    public string TutorialHeading(string text) => StyleText("bold black on rgb(90,200,255)", text);
+
     /// <summary>What to press or type: a key or command, shown like a keycap.</summary>
     public string Key(string text) => StyleText("bold black on rgb(255,176,0)", text);
 

@@ -112,6 +112,8 @@ public sealed class RaceTutorialTests
         Assert.Contains("\u001b[1;38;2;90;200;255mTIMING", output);
         // `SPACE` as an amber keycap.
         Assert.Contains("48;2;255;176;0mSPACE", output);
+        // The heading is a light-blue bar, so the card itself is easy to spot.
+        Assert.Contains("48;2;90;200;255m TUTORIAL", output);
     }
 
     [Fact]
