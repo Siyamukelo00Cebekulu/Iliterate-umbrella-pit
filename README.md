@@ -65,6 +65,14 @@ Linux). The game saves when you choose **Save team** and autosaves after every
 race. Choosing **Exit** in-game asks whether to save if anything has changed
 since the last save, then returns to the title screen.
 
+A save is written in full before it replaces the old one, so a crash or power
+cut while saving never damages a career. The save before the latest one is
+kept beside it as `<team>.json.bak`.
+
+If the game hits an error it can't recover from, it puts any unsaved progress
+in a new slot, `<team> (recovered)`, and leaves your last save untouched. It
+also writes a crash report to the `logs` folder next to `saves`.
+
 ### Run with .NET directly
 
 ```powershell

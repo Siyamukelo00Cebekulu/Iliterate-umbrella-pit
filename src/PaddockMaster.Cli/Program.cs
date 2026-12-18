@@ -15,59 +15,115 @@ if (displayOptions.NoColor)
     AnsiConsole.Console = displayOptions.CreateConsole();
 }
 
+var saveSlots = new SaveSlotStore(SaveSlotStore.DefaultDirectory);
+
+// The career being played, so a crash can keep its unsaved progress.
+GameSession? careerInPlay = null;
+string? careerSlot = null;
+
+// The main loop catches its own errors below; this catches the rest, such as
+// a content file that fails to load at start-up.
+AppDomain.CurrentDomain.UnhandledException += (_, crash) => Environment.Exit(ReportCrash(
+    crash.ExceptionObject as Exception ?? new InvalidOperationException($"{crash.ExceptionObject}")));
+
 string contentPath = Path.Combine(AppContext.BaseDirectory, "content", "name-pools.json");
 NamePools pools = ContentLoader.LoadNamePools(contentPath);
 HelpContent helpContent = HelpContent.Load(HelpContent.DefaultPath);
-var saveSlots = new SaveSlotStore(SaveSlotStore.DefaultDirectory);
 var titleScreen = new TitleScreen(
     AnsiConsole.Console,
     new ConsoleKeyReader(),
     GetVersion(),
     animate: !Console.IsOutputRedirected);
 
-while (true)
+try
 {
-    if (!Console.IsOutputRedirected)
+    while (true)
     {
-        Console.Clear();
-    }
-
-    TitleSelection selection = titleScreen.Run(saveSlots.List(), saveSlots.Exists);
-    GameSession session;
-    string slotName;
-    switch (selection)
-    {
-        case ExitSelection:
-            return 0;
-        case NewGameSelection newGame:
+        if (!Console.IsOutputRedirected)
         {
-            // The seed only makes a career repeatable; players never need to pick it.
-            session = GameSession.Create(Random.Shared.Next(1, int.MaxValue), pools);
-            CommandResult created = session.Execute(new CreateTeamCommand(newGame.TeamName));
-            if (!created.Succeeded)
-            {
-                AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(created.Error ?? "Unable to create team.")}");
-                _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Back to title?");
-                continue;
-            }
-
-            slotName = newGame.TeamName;
-            saveSlots.Save(slotName, session.State);
-            break;
+            Console.Clear();
         }
-        case ContinueSelection { Slot: var slot }:
-            session = saveSlots.Load(slot.Name, pools);
-            slotName = slot.Name;
-            break;
-        case LoadSelection { Slot: var slot }:
-            session = saveSlots.Load(slot.Name, pools);
-            slotName = slot.Name;
-            break;
-        default:
-            throw new InvalidOperationException($"Unknown title selection {selection}.");
+
+        TitleSelection selection = titleScreen.Run(saveSlots.List(), saveSlots.Exists);
+        GameSession session;
+        string slotName;
+        switch (selection)
+        {
+            case ExitSelection:
+                return 0;
+            case NewGameSelection newGame:
+            {
+                // The seed only makes a career repeatable; players never need to pick it.
+                session = GameSession.Create(Random.Shared.Next(1, int.MaxValue), pools);
+                CommandResult created = session.Execute(new CreateTeamCommand(newGame.TeamName));
+                if (!created.Succeeded)
+                {
+                    AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(created.Error ?? "Unable to create team.")}");
+                    _ = NavigationPrompt.PromptYesNo(AnsiConsole.Console, "Back to title?");
+                    continue;
+                }
+
+                slotName = newGame.TeamName;
+                saveSlots.Save(slotName, session.State);
+                break;
+            }
+            case ContinueSelection { Slot: var slot }:
+                session = saveSlots.Load(slot.Name, pools);
+                slotName = slot.Name;
+                break;
+            case LoadSelection { Slot: var slot }:
+                session = saveSlots.Load(slot.Name, pools);
+                slotName = slot.Name;
+                break;
+            default:
+                throw new InvalidOperationException($"Unknown title selection {selection}.");
+        }
+
+        careerInPlay = session;
+        careerSlot = slotName;
+        await RunCareerAsync(session, slotName, newCareer: selection is NewGameSelection);
+        careerInPlay = null;
+        careerSlot = null;
+    }
+}
+catch (Exception exception)
+{
+    return ReportCrash(exception);
+}
+
+// Keeps the career's unsaved progress, writes a log, explains, and returns the exit code.
+int ReportCrash(Exception exception)
+{
+    CareerRecovery recovery = careerInPlay is null || careerSlot is null
+        ? new CareerRecovery(RecoveryKind.NoCareer)
+        : CrashReport.SaveRecovery(saveSlots, careerSlot, careerInPlay.State);
+    string? logPath = CrashReport.WriteLog(
+        CrashReport.LogDirectoryFor(saveSlots.Directory),
+        exception,
+        GetVersion(),
+        DateTime.Now,
+        recovery);
+    try
+    {
+        if (!Console.IsOutputRedirected)
+        {
+            Console.Clear();
+            AnsiConsole.Cursor.Show();
+        }
+
+        AnsiConsole.Write(CrashReport.Build(exception, recovery, logPath));
+        if (!Console.IsInputRedirected)
+        {
+            Console.ReadKey(intercept: true);
+        }
+    }
+    catch (Exception)
+    {
+        // The screen itself may be what broke; the log and the recovery save are already written.
+        Console.Error.WriteLine($"Paddock Master has to close: {exception.Message}");
     }
 
-    await RunCareerAsync(session, slotName, newCareer: selection is NewGameSelection);
+    return 1;
 }
 
 static string GetVersion()

@@ -68,6 +68,87 @@ public sealed class SaveSlotStoreTests : IDisposable
         Assert.Empty(new SaveSlotStore(_directory).List());
     }
 
+    [Fact]
+    public void FirstSaveLeavesNoBackupOrTemporaryFile()
+    {
+        var store = new SaveSlotStore(_directory);
+
+        store.Save("Northstar Racing", CreateCareer("Northstar Racing").State);
+
+        string path = store.PathFor("Northstar Racing");
+        Assert.True(File.Exists(path));
+        Assert.False(File.Exists(path + GameStore.BackupSuffix));
+        Assert.False(File.Exists(path + GameStore.TemporarySuffix));
+    }
+
+    [Fact]
+    public void ResavingKeepsThePreviousSaveAsABackup()
+    {
+        var store = new SaveSlotStore(_directory);
+        GameSession session = CreateCareer("Northstar Racing");
+        store.Save("Northstar Racing", session.State);
+        string first = GameStore.Serialize(session.State);
+        Assert.True(session.Execute(new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
+
+        store.Save("Northstar Racing", session.State);
+
+        string path = store.PathFor("Northstar Racing");
+        Assert.Equal(GameStore.Serialize(session.State), File.ReadAllText(path));
+        Assert.Equal(first, File.ReadAllText(path + GameStore.BackupSuffix));
+        Assert.False(File.Exists(path + GameStore.TemporarySuffix));
+    }
+
+    [Fact]
+    public void SaveThatFailsPartWayLeavesTheLastSaveWhole()
+    {
+        var store = new SaveSlotStore(_directory);
+        GameSession session = CreateCareer("Northstar Racing");
+        store.Save("Northstar Racing", session.State);
+        string saved = File.ReadAllText(store.PathFor("Northstar Racing"));
+        Assert.True(session.Execute(new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
+        // A folder where the new save would be written makes the write fail.
+        Directory.CreateDirectory(store.PathFor("Northstar Racing") + GameStore.TemporarySuffix);
+
+        Assert.NotNull(Record.Exception(() => store.Save("Northstar Racing", session.State)));
+
+        Assert.Equal(saved, File.ReadAllText(store.PathFor("Northstar Racing")));
+        Assert.Equal("Northstar Racing", Assert.Single(store.List()).TeamName);
+    }
+
+    [Fact]
+    public void LeftoverFilesFromAnInterruptedSaveAreNotListedOrInTheWay()
+    {
+        var store = new SaveSlotStore(_directory);
+        Directory.CreateDirectory(_directory);
+        string path = store.PathFor("Northstar Racing");
+        File.WriteAllText(path + GameStore.TemporarySuffix, "{ half a save");
+        File.WriteAllText(path + GameStore.BackupSuffix, "{ an old save");
+        GameSession session = CreateCareer("Northstar Racing");
+
+        store.Save("Northstar Racing", session.State);
+
+        SaveSlotInfo slot = Assert.Single(store.List());
+        Assert.True(slot.IsReadable);
+        Assert.Equal(
+            GameStore.Serialize(session.State),
+            GameStore.Serialize(store.Load("Northstar Racing", CreatePools()).State));
+    }
+
+    [Fact]
+    public void ResavingMovesTheCareerToTheTopOfTheList()
+    {
+        var store = new SaveSlotStore(_directory);
+        GameSession older = CreateCareer("Older");
+        store.Save("Older", older.State);
+        File.SetLastWriteTimeUtc(store.PathFor("Older"), DateTime.UtcNow.AddHours(-2));
+        store.Save("Newer", CreateCareer("Newer").State);
+        File.SetLastWriteTimeUtc(store.PathFor("Newer"), DateTime.UtcNow.AddHours(-1));
+
+        store.Save("Older", older.State);
+
+        Assert.Equal(new[] { "Older", "Newer" }, store.List().Select(slot => slot.Name));
+    }
+
     [Theory]
     [InlineData("Northstar Racing", "Northstar Racing")]
     [InlineData("A/B:C*?", "A_B_C__")]
