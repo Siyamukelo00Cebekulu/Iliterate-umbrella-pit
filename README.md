@@ -418,10 +418,10 @@ PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● G
 ╭─WEATHER─────────────────────────────────────────────╮╭─COMMENTARY──────────────────────────────────────────╮
 │ AIR 24.0°C  TRACK 38.0°C  WIND -- --  HUM 45%       ││ L12 Position change: Eclipse Motorsport ahead of    │
 │ WET DRY  GRIP 1.0  RAIN 9%                          ││ Northstar Racing, lap 12.                           │
-│ FORECAST L14-L20 ░░░░▒░░  CONFIDENCE MEDIUM         ││ L12 Helix Motorsport passes Helix Motorsport on lap │
-│ ADVICE Dry. No rain expected.                       ││ 12.                                                 │
+│ FORECAST L14-L20 ░░░░▒░░  CONFIDENCE MEDIUM         ││ L12 Elena Sato gets past teammate Ruben Tanaka on   │
+│ ADVICE Dry. No rain expected.                       ││ lap 12.                                             │
 │ RACE CONTROL                                        ││ L12 End of lap 12. Granite Racing is at the front.  │
-│ No race control events.                             ││ L13 Position change: Bluebird Racing ahead of Comet │
+│ No race control events.                             ││ L13 Bluebird Racing passes Comet Grand Prix on lap  │
 ╰─────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯
 ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ > pit 1 in 3 hard  ? help  1/2 car  +/- pace  Space pause  pit now hard                                    │

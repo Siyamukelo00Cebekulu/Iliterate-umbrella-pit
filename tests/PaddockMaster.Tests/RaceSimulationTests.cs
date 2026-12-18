@@ -307,6 +307,30 @@ public sealed class RaceSimulationTests
     }
 
     [Fact]
+    public void EveryPassInASeasonRaceNamesBothDrivers()
+    {
+        GameSession session = GameSession.Create(2026, new NamePools(
+            Enumerable.Range(1, 12).Select(index => $"Team {index}").ToArray(),
+            Enumerable.Range(1, 30).Select(index => $"Driver {index}").ToArray(),
+            Enumerable.Range(1, 4).Select(index => $"Staff {index}").ToArray()));
+        Assert.True(session.Execute(new CreateTeamCommand("Northstar")).Succeeded);
+        Assert.True(session.Execute(new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
+        Assert.True(session.Execute(new StartSeasonCommand()).Succeeded);
+        RaceSimulation race = session.CreateCurrentSeasonRaceSimulation();
+
+        race.RunToEnd();
+
+        OvertakeEvent[] passes = race.Events.OfType<OvertakeEvent>().ToArray();
+        Assert.NotEmpty(passes);
+        Assert.All(passes, pass =>
+        {
+            Assert.False(string.IsNullOrEmpty(pass.ChallengerDriverName));
+            Assert.False(string.IsNullOrEmpty(pass.OvertakenDriverName));
+            Assert.NotEqual(pass.ChallengerDriverName, pass.OvertakenDriverName);
+        });
+    }
+
+    [Fact]
     public void LapTimesStillAddUpAfterOvertakes()
     {
         RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(1)

@@ -23,6 +23,10 @@
     { "text": "{challenger} passes {overtaken} on lap {lap}.", "importance": 4 },
     { "text": "Position change: {challenger} ahead of {overtaken}, lap {lap}.", "importance": 4 }
   ],
+  "TeammateOvertakeEvent": [
+    { "text": "{challenger} gets past teammate {overtaken} on lap {lap}.", "importance": 4 },
+    { "text": "Swap at {team}: {challenger} ahead of {overtaken}, lap {lap}.", "importance": 4 }
+  ],
   "IncidentEvent": [
     { "text": "Crash! {description}", "importance": 5 },
     { "text": "Out of the race on lap {lap}: {description}", "importance": 5 }

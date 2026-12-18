@@ -88,6 +88,57 @@ public sealed class CommentaryServiceTests
     }
 
     [Fact]
+    public void APassBetweenTeammatesNamesTheDrivers()
+    {
+        CommentaryService service = CreateService(seed: 4, maximumLinesPerTick: 10);
+        RaceEvent[] events =
+        {
+            new OvertakeEvent("Helix Motorsport", "Helix Motorsport", 12, "Gabriel Silva", "Carla Reyes"),
+            new OvertakeEvent("Helix Motorsport", "Helix Motorsport", 14, "Carla Reyes", "Gabriel Silva")
+        };
+
+        IReadOnlyList<CommentaryLine> lines = service.ProcessTick(events, CreateContext());
+
+        Assert.Equal(2, lines.Count);
+        Assert.All(lines, line =>
+        {
+            Assert.Equal(nameof(OvertakeEvent), line.EventType);
+            Assert.DoesNotContain("Helix Motorsport passes Helix Motorsport", line.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("{", line.Text, StringComparison.Ordinal);
+        });
+        Assert.Contains("Gabriel Silva", lines[0].Text, StringComparison.Ordinal);
+        Assert.True(
+            lines[0].Text.IndexOf("Gabriel Silva", StringComparison.Ordinal) <
+                lines[0].Text.IndexOf("Carla Reyes", StringComparison.Ordinal),
+            lines[0].Text);
+    }
+
+    [Fact]
+    public void ASwapBetweenUnnamedTeammatesIsLeftOut()
+    {
+        CommentaryService service = CreateService(seed: 4, maximumLinesPerTick: 10);
+
+        IReadOnlyList<CommentaryLine> lines = service.ProcessTick(
+            new RaceEvent[] { new OvertakeEvent("Apex", "Apex", 3) },
+            CreateContext());
+
+        Assert.Empty(lines);
+    }
+
+    [Fact]
+    public void APassBetweenTeamsStillNamesTheTeams()
+    {
+        CommentaryService service = CreateService(seed: 4, maximumLinesPerTick: 10);
+
+        CommentaryLine line = Assert.Single(service.ProcessTick(
+            new RaceEvent[] { new OvertakeEvent("Apex", "Comet", 3, "Ann Lee", "Bo Kim") },
+            CreateContext()));
+
+        Assert.Contains("Apex", line.Text, StringComparison.Ordinal);
+        Assert.Contains("Comet", line.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LoadReadsValidatedJsonContent()
     {
         string path = Path.Combine(

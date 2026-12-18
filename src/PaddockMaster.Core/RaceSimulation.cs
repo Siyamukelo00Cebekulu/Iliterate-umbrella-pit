@@ -851,7 +851,12 @@ public sealed partial class RaceSimulation
                     true,
                     $"{follower.Entry.DriverName ?? "Car 2"} let through by {leader.Entry.DriverName ?? "car 1"}.",
                     lap));
-                _events.Add(new OvertakeEvent(follower.Entry.TeamName, leader.Entry.TeamName, lap));
+                _events.Add(new OvertakeEvent(
+                    follower.Entry.TeamName,
+                    leader.Entry.TeamName,
+                    lap,
+                    follower.Entry.DriverName,
+                    leader.Entry.DriverName));
                 return;
         }
     }
@@ -1414,7 +1419,9 @@ public sealed partial class RaceSimulation
             _events.Add(new OvertakeEvent(
                 challenger.Entry.TeamName,
                 defender.Entry.TeamName,
-                lap));
+                lap,
+                challenger.Entry.DriverName,
+                defender.Entry.DriverName));
         }
     }
 

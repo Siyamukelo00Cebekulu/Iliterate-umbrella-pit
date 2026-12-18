@@ -20,6 +20,9 @@ public sealed class CommentaryService
     public const int DefaultMaximumLinesPerTick = 3;
     public const int DefaultBufferCapacity = 200;
 
+    /// <summary>Templates for one car passing its teammate, keyed beside the event types.</summary>
+    public const string TeammateOvertakeTemplates = "TeammateOvertakeEvent";
+
     private readonly IReadOnlyDictionary<string, IReadOnlyList<CommentaryTemplate>> _templates;
     private readonly SeededRandom _random;
     private readonly int _maximumLinesPerTick;
@@ -117,7 +120,7 @@ public sealed class CommentaryService
         var produced = new List<CommentaryLine>(selected.Length);
         foreach (CommentaryCandidate candidate in selected)
         {
-            CommentaryTemplate template = SelectTemplate(candidate.EventType);
+            CommentaryTemplate template = SelectTemplate(candidate.TemplateKey);
             string text = template.Text;
             foreach ((string key, string value) in candidate.Values)
             {
@@ -201,6 +204,27 @@ public sealed class CommentaryService
                 },
                 IsPlayerTeam(context, failure.TeamName),
                 order),
+            // Teammates are told apart by their drivers; with no names to
+            // go on, a swap inside a team is left out.
+            OvertakeEvent overtake when string.Equals(
+                    overtake.ChallengerTeamName,
+                    overtake.OvertakenTeamName,
+                    StringComparison.Ordinal) =>
+                overtake.ChallengerDriverName is null || overtake.OvertakenDriverName is null
+                    ? null
+                    : Candidate(
+                        overtake,
+                        overtake.Lap,
+                        new Dictionary<string, string>
+                        {
+                            ["challenger"] = overtake.ChallengerDriverName,
+                            ["overtaken"] = overtake.OvertakenDriverName,
+                            ["team"] = overtake.ChallengerTeamName,
+                            ["lap"] = overtake.Lap.ToString(CultureInfo.InvariantCulture)
+                        },
+                        IsPlayerTeam(context, overtake.ChallengerTeamName),
+                        order,
+                        TeammateOvertakeTemplates),
             OvertakeEvent overtake => Candidate(
                 overtake,
                 overtake.Lap,
@@ -270,21 +294,28 @@ public sealed class CommentaryService
         };
     }
 
+    /// <param name="templateKey">
+    /// The templates to use when they are not the event type's own, such as
+    /// <see cref="TeammateOvertakeTemplates"/>. No templates, no line.
+    /// </param>
     private CommentaryCandidate? Candidate(
         RaceEvent raceEvent,
         int? lap,
         IReadOnlyDictionary<string, string> values,
         bool involvesPlayer,
-        int order)
+        int order,
+        string? templateKey = null)
     {
         string eventType = raceEvent.GetType().Name;
-        if (!_templates.TryGetValue(eventType, out IReadOnlyList<CommentaryTemplate>? templates))
+        templateKey ??= eventType;
+        if (!_templates.TryGetValue(templateKey, out IReadOnlyList<CommentaryTemplate>? templates))
         {
             return null;
         }
 
         return new CommentaryCandidate(
             eventType,
+            templateKey,
             lap,
             values,
             templates.Max(template => template.Importance),
@@ -292,15 +323,15 @@ public sealed class CommentaryService
             order);
     }
 
-    private CommentaryTemplate SelectTemplate(string eventType)
+    private CommentaryTemplate SelectTemplate(string templateKey)
     {
-        IReadOnlyList<CommentaryTemplate> templates = _templates[eventType];
+        IReadOnlyList<CommentaryTemplate> templates = _templates[templateKey];
         int index;
         if (templates.Count == 1)
         {
             index = 0;
         }
-        else if (_lastTemplateIndex.TryGetValue(eventType, out int previousIndex))
+        else if (_lastTemplateIndex.TryGetValue(templateKey, out int previousIndex))
         {
             index = (previousIndex + 1 + _random.NextInt(0, templates.Count - 1)) %
                 templates.Count;
@@ -310,7 +341,7 @@ public sealed class CommentaryService
             index = _random.NextInt(0, templates.Count);
         }
 
-        _lastTemplateIndex[eventType] = index;
+        _lastTemplateIndex[templateKey] = index;
         return templates[index];
     }
 
@@ -344,6 +375,7 @@ public sealed class CommentaryService
 
     private sealed record CommentaryCandidate(
         string EventType,
+        string TemplateKey,
         int? Lap,
         IReadOnlyDictionary<string, string> Values,
         int Importance,

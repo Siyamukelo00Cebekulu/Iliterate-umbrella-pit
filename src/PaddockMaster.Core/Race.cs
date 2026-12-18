@@ -332,9 +332,15 @@ public sealed record TeamOrderEvent(
     string Detail,
     int Lap) : RaceEvent;
 
+/// <summary>
+/// One car passes another. The driver names tell two cars of the same team
+/// apart; they are null for entries without a named driver.
+/// </summary>
 public sealed record OvertakeEvent(
     string ChallengerTeamName,
     string OvertakenTeamName,
-    int Lap) : RaceEvent;
+    int Lap,
+    string? ChallengerDriverName = null,
+    string? OvertakenDriverName = null) : RaceEvent;
 
 public sealed record RaceFinishedEvent(IReadOnlyList<RaceResult> Results) : RaceEvent;
