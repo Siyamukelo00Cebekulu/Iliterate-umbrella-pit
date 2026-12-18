@@ -63,7 +63,17 @@ public sealed class HomeRenderer
             return null;
         }
 
-        if (team.Drivers.Count < 2 && snapshot.Season is not null)
+        if (snapshot.CareerOver)
+        {
+            return "Your career is over. Start a new one from the title screen.";
+        }
+
+        if (snapshot.Season?.Review is SeasonReview review)
+        {
+            return $"Season {review.Season} is over: read the Season review, then choose Next season.";
+        }
+
+        if (team.Drivers.Count < 2 && (snapshot.Season is not null || snapshot.SeasonNumber > 1))
         {
             return "You need two drivers to race: sign one in Driver market.";
         }
@@ -84,9 +94,11 @@ public sealed class HomeRenderer
         }
 
         DriverContractSnapshot? ending = team.DriverContracts?
-            .Where(contract => contract.RacesRemaining <= 1)
+            .Where(contract => contract.RacesLeft == 1)
             .FirstOrDefault();
-        return ending is null ? null : $"{ending.DriverName}'s contract ends after the next race.";
+        return ending is null
+            ? null
+            : $"{ending.DriverName}'s contract ends after the next race: extend it in Drivers.";
     }
 
     private IReadOnlyList<string> NextEvent(GameSnapshot snapshot, int inner)
@@ -98,13 +110,18 @@ public sealed class HomeRenderer
             CalendarRow? first = calendar?.Rows.FirstOrDefault();
             return new[]
             {
-                _theme.Header("SEASON NOT STARTED"),
+                _theme.Header(snapshot.SeasonNumber > 1 ? $"SEASON {snapshot.SeasonNumber} NOT STARTED" : "SEASON NOT STARTED"),
                 Markup.Escape(Fit(first is null
                     ? "The calendar is set when the season starts."
                     : $"{calendar!.Rows.Count} rounds, from {first.Circuit} to {calendar.Rows[^1].Circuit}.", inner)),
                 Markup.Escape(Fit("Start season to begin round 1.", inner)),
                 first is null ? string.Empty : CarNeeds(SeasonCalendar.Find(first.Circuit), inner)
             };
+        }
+
+        if (season.Review is SeasonReview review)
+        {
+            return Review(review, inner);
         }
 
         if (season.CurrentEventIndex >= season.Calendar.Count)
@@ -152,6 +169,36 @@ public sealed class HomeRenderer
             TextBlocks.Spread(Markup.Escape(Fit(circuit.Character.Traits, inner - rain.Length - 1)), _theme.Header(rain), inner),
             $"{practice}  {qualifying}  {race}",
             CarNeeds(circuit, inner)
+        };
+    }
+
+    /// <summary>The finished season in four lines: the verdict, the result, the money and what comes next.</summary>
+    private IReadOnlyList<string> Review(SeasonReview review, int inner)
+    {
+        string title = review.Verdict switch
+        {
+            BoardVerdict.Pleased => _theme.Good(Fit($"SEASON {review.Season} COMPLETE · BOARD PLEASED", inner)),
+            BoardVerdict.Warning => _theme.Warning(Fit($"SEASON {review.Season} COMPLETE · TARGET MISSED", inner)),
+            BoardVerdict.Sacked => _theme.Bad(Fit("SACKED · CAREER OVER", inner)),
+            _ => _theme.Bad(Fit("BANKRUPT · CAREER OVER", inner))
+        };
+        string result = $"Constructors P{review.ConstructorsPosition}, target P{review.ConstructorsTarget} · {review.Points} pts";
+        string money = review.Verdict switch
+        {
+            BoardVerdict.Pleased => $"Sponsor bonus {CarPartsRenderer.Money(review.SponsorBonus)}. Next target P{review.NextConstructorsTarget}.",
+            BoardVerdict.Warning => $"No bonus. Miss P{review.NextConstructorsTarget} next season and you are out.",
+            BoardVerdict.Sacked => "Two seasons short of the target: the board lets you go.",
+            _ => "The money ran out: the team closes its doors."
+        };
+        string next = review.CareerOver
+            ? "Start a new career from the title screen."
+            : $"Season review, then Next season ({review.Season + 1}).";
+        return new[]
+        {
+            title,
+            Markup.Escape(Fit(result, inner)),
+            Markup.Escape(Fit(money, inner)),
+            _theme.Muted(Fit(next, inner))
         };
     }
 
@@ -250,7 +297,10 @@ public sealed class HomeRenderer
         string team = snapshot.Team!.Name;
         if (season is null)
         {
-            return label + _theme.Muted("starts with round 1");
+            SeasonReview? last = snapshot.History?.LastOrDefault()?.Review;
+            return label + _theme.Muted(last is null
+                ? "starts with round 1"
+                : Fit($"season {last.Season}: P{last.ConstructorsPosition} · season {snapshot.SeasonNumber} starts with round 1", width - 15));
         }
 
         ChampionshipStandingSnapshot[] drivers = season.DriverStandings.ToArray();

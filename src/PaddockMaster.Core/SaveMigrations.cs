@@ -15,8 +15,10 @@ public static class SaveMigrations
     /// 0 - saves written before versioning (power/aero/reliability car).
     /// 1 - same model, stamped with a version.
     /// 2 - cars have twelve attributes.
+    /// 3 - careers run over several seasons: driver deals count seasons, not
+    ///     races, and the game keeps a season number and past seasons.
     /// </summary>
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     public static JsonObject Upgrade(JsonObject save)
     {
@@ -35,6 +37,10 @@ public static class SaveMigrations
                     break;
                 case 1:
                     ConvertCars(save);
+                    break;
+                case 2:
+                    ConvertDriverContracts(save);
+                    save["SeasonNumber"] = 1;
                     break;
                 default:
                     throw new InvalidDataException(
@@ -56,6 +62,44 @@ public static class SaveMigrations
         }
 
         return node.GetValue<int>();
+    }
+
+    /// <summary>
+    /// Version 2 to 3: a driver's deal ran a number of races and ended with
+    /// the season at the latest, so every deal now runs to the end of the
+    /// current season. Staff contracts and part projects still count races
+    /// and keep their RacesRemaining.
+    /// </summary>
+    private static void ConvertDriverContracts(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                foreach (KeyValuePair<string, JsonNode?> property in obj.ToArray())
+                {
+                    if (property.Key == "DriverContracts" && property.Value is JsonArray contracts)
+                    {
+                        foreach (JsonObject contract in contracts.OfType<JsonObject>())
+                        {
+                            contract.Remove("RacesRemaining");
+                            contract["SeasonsRemaining"] = 1;
+                        }
+                    }
+                    else
+                    {
+                        ConvertDriverContracts(property.Value);
+                    }
+                }
+
+                break;
+            case JsonArray array:
+                foreach (JsonNode? item in array)
+                {
+                    ConvertDriverContracts(item);
+                }
+
+                break;
+        }
     }
 
     /// <summary>

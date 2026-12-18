@@ -58,7 +58,8 @@ public sealed partial class GameSession
             State.PlayerTeam,
             State.AiTeams ?? Array.Empty<Team>(),
             State.Season,
-            State.PlayerTeam.Drivers);
+            State.PlayerTeam.Drivers,
+            State.SeasonNumber);
     }
 
     private void AddNews(NewsKind kind, string text)
@@ -185,8 +186,10 @@ public sealed partial class GameSession
                             contract.DriverId,
                             driver?.Name ?? "Unknown driver",
                             contract.SalaryPerRace,
-                            contract.RacesRemaining,
-                            DriverContractRules.GetReleaseFee(contract));
+                            contract.SeasonsRemaining,
+                            DriverContractRules.GetReleaseFee(contract, RacesLeftThisSeason()),
+                            DriverContractRules.RacesLeft(contract, RacesLeftThisSeason()),
+                            ExtensionSalary(contract, driver));
                     })
                     .ToArray(),
                 CarDevelopmentView.Build(State.PlayerTeam, NextCircuit()));
@@ -226,7 +229,9 @@ public sealed partial class GameSession
                 State.Season.Objective,
                 State.Season.ConstructorsTargetPosition,
                 State.Season.Outcome,
-                State.Season.OutcomeExplanation);
+                State.Season.OutcomeExplanation,
+                State.Season.Number,
+                State.Season.Review);
 
         IReadOnlyList<DriverMarketSnapshot>? driverMarket = State.AvailableDrivers?
             .Select(driver => new DriverMarketSnapshot(
@@ -242,11 +247,14 @@ public sealed partial class GameSession
             team,
             seasonSnapshot,
             driverMarket,
-            GetMaximumContractRaces(),
+            GetMaximumContractSeasons(),
             SeasonCalendar.Build(State.Season, State.PlayerTeam?.Name),
             State.News,
             StaffMarketSnapshot(),
-            StaffOfferSnapshot());
+            StaffOfferSnapshot(),
+            State.SeasonNumber,
+            CareerHistorySnapshot(),
+            CareerOver());
     }
 
     private GameSession(
@@ -274,7 +282,13 @@ public sealed partial class GameSession
 
     internal static GameSession Restore(GameState state, NamePools namePools)
     {
-        return new GameSession(WithFullStaff(state), namePools);
+        var session = new GameSession(WithFullStaff(state), namePools);
+        if (session.ReviewFinishedSeason() is not null)
+        {
+            session.State = session.State with { RandomState = session._random.State };
+        }
+
+        return session;
     }
 
     public CommandResult Execute(GameCommand command)
@@ -304,6 +318,8 @@ public sealed partial class GameSession
             RunTrackSessionCommand trackSession => ExecuteRunTrackSession(trackSession),
             CompleteCurrentSeasonRaceCommand completeRace => ExecuteCompleteCurrentRace(completeRace),
             AdvanceToNextSeasonEventCommand advanceEvent => ExecuteAdvanceSeasonEvent(),
+            StartNextSeasonCommand => ExecuteStartNextSeason(),
+            ExtendDriverContractCommand extend => ExecuteExtendDriverContract(extend),
             _ => new CommandResult(false, $"Unsupported command: {command.GetType().Name}", Array.Empty<GameEvent>())
         };
         if (State.RandomState != _random.State)
@@ -355,7 +371,7 @@ public sealed partial class GameSession
             .Select(driver => new DriverContract(
                 driver.Id,
                 DriverContractRules.SuggestedSalaryPerRace(driver.Pace),
-                SeasonEngine.EventCount))
+                CareerRules.InitialContractSeasons(driver.Name)))
             .ToArray();
 
         var availableDrivers = new List<Driver>();
@@ -505,7 +521,7 @@ public sealed partial class GameSession
             .Select(driver => new DriverContract(
                 driver.Id,
                 DriverContractRules.SuggestedSalaryPerRace(driver.Pace),
-                SeasonEngine.EventCount))
+                CareerRules.InitialContractSeasons(driver.Name)))
             .ToArray();
         int engineerRating = Math.Clamp(
             leagueTeam.Strength + _random.NextInt(-10, 11),
@@ -951,7 +967,7 @@ public sealed partial class GameSession
 
         if (State.Season is not null && State.Season.Outcome != SeasonOutcome.InProgress)
         {
-            return new CommandResult(false, "The season is complete; no race contracts are available.", Array.Empty<GameEvent>());
+            return new CommandResult(false, "The season is over: sign drivers once the next season is set up.", Array.Empty<GameEvent>());
         }
 
         if (State.PlayerTeam.Drivers.Count >= 2)
@@ -959,12 +975,12 @@ public sealed partial class GameSession
             return new CommandResult(false, "Release a driver before signing a replacement.", Array.Empty<GameEvent>());
         }
 
-        int maximumContractRaces = GetMaximumContractRaces();
-        if (command.ContractRaces < 1 || command.ContractRaces > maximumContractRaces)
+        int maximumContractSeasons = GetMaximumContractSeasons();
+        if (command.ContractSeasons < 1 || command.ContractSeasons > maximumContractSeasons)
         {
             return new CommandResult(
                 false,
-                $"Contract length must be between 1 and {maximumContractRaces} race events.",
+                $"Contract length must be between 1 and {maximumContractSeasons} seasons.",
                 Array.Empty<GameEvent>());
         }
 
@@ -988,9 +1004,12 @@ public sealed partial class GameSession
 
         FinancialState finances = State.PlayerTeam.Finances ??
             new FinancialState(State.PlayerTeam.Budget, Array.Empty<FinancialTransaction>());
+        // Only this season's wages have to be in the bank: later seasons are
+        // paid from later seasons' money.
+        int racesLeft = RacesLeftThisSeason();
         long existingCommitment = contracts.Sum(contract =>
-            (long)contract.SalaryPerRace * contract.RacesRemaining);
-        long newCommitment = (long)command.SalaryPerRace * command.ContractRaces;
+            (long)contract.SalaryPerRace * racesLeft);
+        long newCommitment = (long)command.SalaryPerRace * racesLeft;
         if (existingCommitment + newCommitment > finances.Balance)
         {
             return new CommandResult(
@@ -1002,7 +1021,7 @@ public sealed partial class GameSession
         DriverContract newContract = new(
             driver.Id,
             command.SalaryPerRace,
-            command.ContractRaces);
+            command.ContractSeasons);
         var updatedTeam = State.PlayerTeam with
         {
             Drivers = State.PlayerTeam.Drivers.Append(driver).ToArray(),
@@ -1019,14 +1038,14 @@ public sealed partial class GameSession
             Season = updatedSeason
         };
 
-        AddNews(NewsKind.Team, $"{driver.Name} signs for {command.ContractRaces} races");
+        AddNews(NewsKind.Team, $"{driver.Name} signs for {CareerRules.Seasons(command.ContractSeasons)}");
         var signedEvent = new DriverSignedEvent(
             DateTimeOffset.UtcNow,
             updatedTeam.Id,
             driver.Id,
             driver.Name,
             command.SalaryPerRace,
-            command.ContractRaces);
+            command.ContractSeasons);
         _events.Add(signedEvent);
         return new CommandResult(true, null, new[] { signedEvent });
     }
@@ -1063,7 +1082,7 @@ public sealed partial class GameSession
             return new CommandResult(false, "The driver does not have an active contract.", Array.Empty<GameEvent>());
         }
 
-        int releaseFee = DriverContractRules.GetReleaseFee(contract);
+        int releaseFee = DriverContractRules.GetReleaseFee(contract, RacesLeftThisSeason());
         FinancialState finances = State.PlayerTeam.Finances ??
             new FinancialState(State.PlayerTeam.Budget, Array.Empty<FinancialTransaction>());
         if (finances.Balance < releaseFee)
@@ -1482,29 +1501,6 @@ public sealed partial class GameSession
         return DriverContractRules.HasValidLineup(team);
     }
 
-    private int GetMaximumContractRaces()
-    {
-        if (State.Season is null)
-        {
-            return SeasonEngine.EventCount;
-        }
-
-        Season season = State.Season;
-        if (season.Outcome != SeasonOutcome.InProgress)
-        {
-            return 0;
-        }
-
-        int firstUpcomingEvent = season.CurrentEventIndex;
-        if (firstUpcomingEvent < season.Calendar.Count &&
-            season.Calendar[firstUpcomingEvent].RaceCompleted)
-        {
-            firstUpcomingEvent++;
-        }
-
-        return Math.Max(0, season.Calendar.Count - firstUpcomingEvent);
-    }
-
     private static Season? AddDriverToSeasonStandings(
         Season? season,
         Driver driver,
@@ -1556,21 +1552,23 @@ public sealed partial class GameSession
             return new CommandResult(false, "A league is required before starting a season.", Array.Empty<GameEvent>());
         }
 
-        if (command.ConstructorsTargetPosition < 1 ||
-            command.MaximumFinalDriverPosition < 1)
+        int constructorsTarget = command.ConstructorsTargetPosition ?? BoardTarget();
+        int driverTarget = command.MaximumFinalDriverPosition ??
+            CareerRules.DriverObjective(constructorsTarget);
+        if (constructorsTarget < 1 || driverTarget < 1)
         {
             return new CommandResult(false, "Season targets must be positive positions.", Array.Empty<GameEvent>());
         }
 
         Season season = SeasonEngine.Create(
             State.League,
-            State.Seed,
+            CareerRules.SeasonSeed(State.Seed, State.SeasonNumber),
             $"{State.PlayerTeam.Name} driver objective",
-            command.MaximumFinalDriverPosition,
-            command.ConstructorsTargetPosition,
+            driverTarget,
+            constructorsTarget,
             State.PlayerTeam.Name,
             State.PlayerTeam,
-            State.AiTeams);
+            State.AiTeams) with { Number = State.SeasonNumber };
         State = State with
         {
             Season = season,
@@ -1975,6 +1973,10 @@ public sealed partial class GameSession
                 updatedSeason.Id,
                 outcome,
                 evaluation.Reason));
+            if (ReviewFinishedSeason() is { } reviewed)
+            {
+                payrollEvents.AddRange(reviewed);
+            }
         }
 
         return new CommandResult(
@@ -2057,20 +2059,7 @@ public sealed partial class GameSession
                 "Driver salary",
                 description));
 
-            int racesRemaining = contract.RacesRemaining - 1;
-            if (racesRemaining > 0)
-            {
-                remainingContracts.Add(contract with { RacesRemaining = racesRemaining });
-                continue;
-            }
-
-            drivers.Remove(driver);
-            market.Add(driver);
-            payrollEvents.Add(new DriverContractExpiredEvent(
-                DateTimeOffset.UtcNow,
-                team.Id,
-                driver.Id,
-                driver.Name));
+            remainingContracts.Add(contract);
         }
 
         var updatedTeam = team with
@@ -2106,13 +2095,15 @@ public sealed partial class GameSession
 
         var events = new List<GameEvent>();
         int eventIndex = State.Season.CurrentEventIndex;
-        int maximumContractRaces = GetMaximumContractRaces();
+        int maximumContractSeasons = GetMaximumContractSeasons();
+        int racesLeft = RacesLeftThisSeason();
         foreach (Team team in State.AiTeams.ToArray())
         {
             IReadOnlyList<GameCommand> commands = AiDecisionEngine.Decide(
                 team,
                 State.AvailableDrivers ?? Array.Empty<Driver>(),
-                maximumContractRaces);
+                maximumContractSeasons,
+                racesLeft);
             foreach (GameCommand command in commands)
             {
                 CommandResult result = ExecuteAiTeamCommand(
@@ -2239,7 +2230,11 @@ public sealed partial class GameSession
 
         int previousIndex = season.CurrentEventIndex;
         int newIndex = previousIndex + 1;
-        string raceKey = $"Race weekend {previousIndex + 1}";
+        // Costs are booked once per weekend; later seasons name the season so
+        // their weekends do not clash with the first season's.
+        string raceKey = season.Number > 1
+            ? $"Season {season.Number} race weekend {previousIndex + 1}"
+            : $"Race weekend {previousIndex + 1}";
         CommandResult recurring = ExecuteRecurringCosts(
             new ApplyRecurringCostsCommand(raceKey));
         if (!recurring.Succeeded)

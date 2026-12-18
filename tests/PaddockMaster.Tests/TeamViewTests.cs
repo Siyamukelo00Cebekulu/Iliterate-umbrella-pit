@@ -18,6 +18,7 @@ public sealed class TeamViewTests
     [InlineData(TeamTab.Standings)]
     [InlineData(TeamTab.Staff)]
     [InlineData(TeamTab.Calendar)]
+    [InlineData(TeamTab.History)]
     public void EveryTabFitsEightyByTwentyFour(TeamTab tab)
     {
         GameSession session = CreateSeasonSession(races: 3);
@@ -186,8 +187,9 @@ public sealed class TeamViewTests
     [Fact]
     public void TabsWrapAroundInBothDirections()
     {
-        Assert.Equal(TeamTab.Calendar, TeamViewRenderer.Step(TeamTab.Drivers, -1));
-        Assert.Equal(TeamTab.Drivers, TeamViewRenderer.Step(TeamTab.Calendar, 1));
+        Assert.Equal(TeamTab.History, TeamViewRenderer.Step(TeamTab.Drivers, -1));
+        Assert.Equal(TeamTab.Drivers, TeamViewRenderer.Step(TeamTab.History, 1));
+        Assert.Equal(TeamTab.History, TeamViewRenderer.Step(TeamTab.Calendar, 1));
         Assert.Equal(TeamTab.Car, TeamViewRenderer.Step(TeamTab.Drivers, 1));
     }
 

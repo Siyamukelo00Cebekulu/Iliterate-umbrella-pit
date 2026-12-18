@@ -37,7 +37,7 @@ public sealed class DriverMarketTests
             driver => driver.Id == released.DriverId);
 
         CommandResult sign = session.Execute(
-            new SignDriverCommand(candidate.Id, candidate.SuggestedSalaryPerRace, 4));
+            new SignDriverCommand(candidate.Id, candidate.SuggestedSalaryPerRace, 2));
 
         Assert.True(sign.Succeeded);
         Assert.Contains(sign.Events, gameEvent => gameEvent is DriverSignedEvent);
@@ -49,7 +49,8 @@ public sealed class DriverMarketTests
             session.GetSnapshot().Team!.DriverContracts!,
             contract => contract.DriverId == candidate.Id &&
                 contract.SalaryPerRace == candidate.SuggestedSalaryPerRace &&
-                contract.RacesRemaining == 4);
+                contract.SeasonsRemaining == 2 &&
+                contract.RacesLeft == 2 * SeasonEngine.EventCount);
     }
 
     [Fact]
@@ -62,11 +63,11 @@ public sealed class DriverMarketTests
         CommandResult unaffordable = session.Execute(new SignDriverCommand(
             candidate.Id,
             int.MaxValue,
-            SeasonEngine.EventCount));
+            1));
         CommandResult overlong = session.Execute(new SignDriverCommand(
             candidate.Id,
             candidate.SuggestedSalaryPerRace,
-            SeasonEngine.EventCount + 1));
+            CareerRules.MaxContractSeasons + 1));
 
         Assert.False(unaffordable.Succeeded);
         Assert.False(overlong.Succeeded);
@@ -110,7 +111,7 @@ public sealed class DriverMarketTests
     }
 
     [Fact]
-    public void SalariesAreChargedAtRaceCompletionAndExpiredDriversReturnToMarket()
+    public void SalariesAreChargedAtRaceCompletionAndDealsRunToTheSeasonEnd()
     {
         GameSession session = CreateManagementSession();
         Assert.True(session.Execute(new StartSeasonCommand(12, 20)).Succeeded);
@@ -142,16 +143,14 @@ public sealed class DriverMarketTests
             2,
             session.State.PlayerTeam.Finances.Transactions.Count(
                 transaction => transaction.Category == "Driver salary"));
+        // A one-season deal runs to the end of the season, not one race.
+        Assert.DoesNotContain(completedRace.Events, gameEvent => gameEvent is DriverContractExpiredEvent);
         Assert.Contains(
-            completedRace.Events,
-            gameEvent => gameEvent is DriverContractExpiredEvent expired &&
-                expired.DriverId == shortTermDriver.Id);
-        Assert.DoesNotContain(
             session.State.PlayerTeam.Drivers,
             driver => driver.Id == shortTermDriver.Id);
-        Assert.Contains(
-            session.State.AvailableDrivers!,
-            driver => driver.Id == shortTermDriver.Id);
+        Assert.Equal(
+            SeasonEngine.EventCount - 1,
+            session.GetSnapshot().Team!.DriverContracts!.Single(contract => contract.DriverId == shortTermDriver.Id).RacesLeft);
         Assert.Contains(
             session.State.Season!.DriverStandings,
             standing => standing.Name == shortTermDriver.Name);
@@ -159,18 +158,6 @@ public sealed class DriverMarketTests
             session.State.Season.Calendar[0].Results!,
             result => result.DriverName == shortTermDriver.Name);
 
-        Assert.False(session.Execute(
-            new AdvanceToNextSeasonEventCommand()).Succeeded);
-        Assert.True(session.Execute(
-            new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
-        DriverMarketSnapshot replacement = session.GetSnapshot()
-            .DriverMarket!.First(driver => driver.Id == shortTermDriver.Id);
-        Assert.True(session.Execute(new SignDriverCommand(
-            replacement.Id,
-            replacement.SuggestedSalaryPerRace,
-            9)).Succeeded);
-        Assert.True(session.Execute(
-            new AdvancePhaseCommand(GamePhase.BetweenRaces)).Succeeded);
         Assert.True(session.Execute(
             new AdvanceToNextSeasonEventCommand()).Succeeded);
     }
@@ -191,7 +178,7 @@ public sealed class DriverMarketTests
         Assert.True(session.Execute(new SignDriverCommand(
             replacement.Id,
             replacement.SuggestedSalaryPerRace,
-            SeasonEngine.EventCount)).Succeeded);
+            1)).Succeeded);
         Assert.True(session.Execute(new StartSeasonCommand()).Succeeded);
         Assert.True(session.Execute(
             new AdvancePhaseCommand(GamePhase.Management)).Succeeded);

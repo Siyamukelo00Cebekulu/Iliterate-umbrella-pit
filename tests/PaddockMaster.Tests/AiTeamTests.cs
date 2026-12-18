@@ -19,7 +19,9 @@ public sealed class AiTeamTests
             Assert.Equal(2, team.Drivers.Count);
             Assert.Equal(2, team.DriverContracts!.Count);
             Assert.All(team.DriverContracts, contract =>
-                Assert.Equal(SeasonEngine.EventCount, contract.RacesRemaining));
+                Assert.Equal(
+                    CareerRules.InitialContractSeasons(team.Drivers.Single(driver => driver.Id == contract.DriverId).Name),
+                    contract.SeasonsRemaining));
         });
         Assert.Equal(LeagueGenerator.TeamCount - 1, session.Events.OfType<AiTeamCreatedEvent>().Count());
     }
@@ -162,6 +164,7 @@ public sealed class AiTeamTests
         IReadOnlyList<GameCommand> commands = AiDecisionEngine.Decide(
             lowBudgetTeam,
             session.State.AvailableDrivers!,
+            CareerRules.MaxContractSeasons,
             SeasonEngine.EventCount);
 
         Assert.Empty(commands);

@@ -1,9 +1,10 @@
 # Paddock Master
 
 Paddock Master is a single-player motorsport team management game that runs
-in your terminal. You run a racing team through a ten-round season: sign
-drivers, hire staff, develop the car and keep the money flowing, then run
-practice, qualifying and the race yourself from a live pit wall.
+in your terminal. You run a racing team season after season: sign drivers,
+hire staff, develop the car and keep the money flowing, then run practice,
+qualifying and the race yourself from a live pit wall. Each season the board
+sets a constructors target; miss it two seasons in a row and you are out.
 
 The simulation is deterministic: the same seed and the same commands always
 give the same races and the same season.
@@ -150,8 +151,8 @@ line up.
 
 ### Team view
 
-Eight tabs: Drivers, Car, Facilities, Finances, Sponsors, Standings, Staff
-and Calendar.
+Nine tabs: Drivers, Car, Facilities, Finances, Sponsors, Standings, Staff,
+Calendar and History.
 
 The **Car** tab ranks your car against the field in each area, lists the
 circuits that suit it, and passes on the upgrades your staff and drivers ask
@@ -163,7 +164,7 @@ for.
 ```text
 ╔══════════════════════════════════════════════════════════════════════════════╗
 ║ PADDOCK MASTER · TEAM VIEW                     NORTHSTAR RACING · R7 028 500 ║
-║  ◀ DRIVERS  CAR  FACILITIES FINANCES SPONSORS STANDINGS STAFF CALENDAR ▶     ║
+║  DRIVERS  CAR  FACILITIES FINANCES SPONSORS STANDINGS STAFF CALENDAR HISTORY ║
 ║ ──────────────────────────────────────────────────────────────────────────── ║
 ║ CAR PROFILE · NR-01       vs avg rank     │ BEST TRACKS FOR THIS CAR     fit ║
 ║ Straights    ██████░░░░ 63   -7    8th    │ SUZ ███████░░░  65 Rd 4 · now    ║
@@ -197,7 +198,7 @@ selected circuit.
 ```text
 ╔══════════════════════════════════════════════════════════════════════════════╗
 ║ PADDOCK MASTER · TEAM VIEW                     NORTHSTAR RACING · R7 028 500 ║
-║  ◀ DRIVERS CAR FACILITIES FINANCES SPONSORS STANDINGS STAFF  CALENDAR  ▶     ║
+║  DRIVERS CAR FACILITIES FINANCES SPONSORS STANDINGS STAFF  CALENDAR  HISTORY ║
 ║ ──────────────────────────────────────────────────────────────────────────── ║
 ║  SEASON                             2 PTS ┌─ R1 SILVERSTONE ───────────────┐ ║
 ║  RND     CIRCUIT           YOU        PTS │             ⣀⡤⠤⠴▮⠒⠒⢲⡀          │ ║
@@ -228,7 +229,7 @@ selected circuit.
 ```text
 ╔══════════════════════════════════════════════════════════════════════════════╗
 ║ PADDOCK MASTER · TEAM VIEW                     NORTHSTAR RACING · R7 028 500 ║
-║  ◀ DRIVERS CAR FACILITIES FINANCES SPONSORS  STANDINGS  STAFF CALENDAR ▶     ║
+║  DRIVERS CAR FACILITIES FINANCES SPONSORS  STANDINGS  STAFF CALENDAR HISTORY ║
 ║ ──────────────────────────────────────────────────────────────────────────── ║
 ║    # DRIVER           TEAM       PTS  GAP │   # CONSTRUCTOR        PTS   GAP ║
 ║    1 Lina Laurent     Granite R…  68    - │   1 Granite Racing     121     - ║
@@ -259,7 +260,7 @@ selected circuit.
 ```text
 ╔══════════════════════════════════════════════════════════════════════════════╗
 ║ PADDOCK MASTER · TEAM VIEW                     NORTHSTAR RACING · R7 028 500 ║
-║  ◀ DRIVERS CAR FACILITIES  FINANCES  SPONSORS STANDINGS STAFF CALENDAR ▶     ║
+║  DRIVERS CAR FACILITIES  FINANCES  SPONSORS STANDINGS STAFF CALENDAR HISTORY ║
 ║ ──────────────────────────────────────────────────────────────────────────── ║
 ║  BALANCE R 7,03M   RACES RUN 3   NET/RACE - R 990k   RUNWAY 7 races          ║
 ║                                                                              ║
@@ -542,7 +543,7 @@ qualifying, the race, then the next round). The rest of the menu is grouped:
 
 | Group | Items |
 |---|---|
-| SEASON | This weekend's practice, qualifying and race, each of which the team can also run for you ("Sim practice"); the tutorial race |
+| SEASON | This weekend's practice, qualifying and race, each of which the team can also run for you ("Sim practice"); the tutorial race; after the last round, Season review and Next season |
 | TEAM | Drivers, Driver market, Staff, Staff market, Standings |
 | CAR | Car & parts, Facilities, Circuit guide |
 | OFFICE | Finances, Calendar, Help, Tutorial, Save game, Exit |
@@ -567,6 +568,35 @@ PageUp/PageDown.
 
 After a race the classification opens as a page with your drivers marked and
 the points each place scored, and the career is saved automatically.
+
+### Seasons and the board
+
+A career runs season after season until the board sacks you or the money runs
+out. Each season has a constructors target: P6 in the first, then one place
+better than you finished (a top-three team is asked to hold its place).
+
+After the last round the green bar becomes **Season review**: where you
+finished against the target, the sponsor bonus, your balance, next season's
+funding and target, and what the board thinks. Meeting the target pays a bonus
+of 1M plus 250k for each place better. Missing it pays nothing and earns a
+warning; a second miss in a row ends the career, and so does finishing a
+season with no money.
+
+**Next season** then starts the winter:
+
+- Driver deals count down a season, and drivers whose deals end leave.
+- The car keeps half of what its parts added and goes back to new v1 parts.
+  Unfinished projects are refunded.
+- Season funding arrives: 5M for the champions, 250k less for each place lower.
+- Rival teams' cars rise and fall a little.
+
+Sign any drivers you need, then **Start season**.
+
+Driver deals run one to three seasons, counting the current one. Extend a deal
+from the Drivers tab (Enter); the driver asks for at least the market rate for
+their pace. Releasing a driver costs half the wages left on the deal. The
+**History** tab lists every season of the career, and the calendar goes back
+through past seasons.
 
 ### Practice and qualifying
 
@@ -704,17 +734,18 @@ it fits an 80-column screen.
   team orders
 - Nine car parts with condition, failure risk, and development projects
 - Twelve staff roles, with a staff market and rival teams poaching your people
-- Driver contracts, a driver market, wages, and release fees
-- Budgets, prize money, sponsors, season targets, and bankruptcy
+- Careers that run season after season: board targets and verdicts, sponsor
+  bonuses, season funding, half of the car's development carried over, rival
+  teams that rise and fall, and a history of every season
+- Driver contracts of one to three seasons, extensions, a driver market,
+  wages, and release fees
+- Budgets, prize money, sponsors, and bankruptcy
 - AI teams that run their own finances, development and recruitment
 - A news ticker, in-game help for every screen, and a 1,000-race harness for
   balance testing
 
 ## What's next
 
-- **Multi-season careers:** start the next season after the final race, with
-  contracts running down, sponsor bonuses and penalties, and a career history.
-  Today a career ends after one season.
 - **Driver development:** drivers age, young drivers grow toward their
   potential, veterans decline and retire, and rookies refill the market.
 

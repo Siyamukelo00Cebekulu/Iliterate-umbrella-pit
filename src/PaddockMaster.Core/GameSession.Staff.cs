@@ -281,15 +281,17 @@ public sealed partial class GameSession
             rivals.Add(filled);
         }
 
+        // Each season draws its own market and offers; the first keeps the career's seed.
+        int seed = CareerRules.SeasonSeed(State.Seed, State.SeasonNumber);
         int hr = StaffRules.RatingOf(State.PlayerTeam, StaffRules.HrRecruitment);
         State = State with
         {
             AiTeams = State.AiTeams is null ? null : rivals,
-            StaffMarket = StaffRules.RefreshMarket(market, State.Seed, round, hr)
+            StaffMarket = StaffRules.RefreshMarket(market, seed, round, hr)
         };
 
         if (State.StaffOffer is null && State.AiTeams is { Count: > 0 } &&
-            StaffRules.RollOffer(State.PlayerTeam, State.AiTeams, State.Seed, round) is StaffOffer offer)
+            StaffRules.RollOffer(State.PlayerTeam, State.AiTeams, seed, round) is StaffOffer offer)
         {
             Staff target = State.PlayerTeam.Staff.First(item => item.Id == offer.StaffId);
             State = State with { StaffOffer = offer };

@@ -26,13 +26,16 @@ public sealed class CalendarView
     }
 
     /// <summary>
-    /// The seasons to browse, oldest first. Only the current season exists
-    /// until careers run over several seasons; older ones go in front of it.
+    /// The seasons to browse, oldest first: the career's finished seasons,
+    /// then the current one (a preview before it starts).
     /// </summary>
     public static IReadOnlyList<CalendarSnapshot> Seasons(GameSnapshot snapshot) =>
-        snapshot.Calendar is { Rows.Count: > 0 } calendar
-            ? new[] { calendar }
-            : Array.Empty<CalendarSnapshot>();
+        (snapshot.History ?? Array.Empty<PastSeasonSnapshot>())
+            .Select(season => season.Calendar)
+            .Append(snapshot.Calendar)
+            .OfType<CalendarSnapshot>()
+            .Where(calendar => calendar.Rows.Count > 0)
+            .ToArray();
 
     /// <summary>Rounds across every season: how far UP/DOWN can move.</summary>
     public static int Count(IReadOnlyList<CalendarSnapshot> seasons) => seasons.Sum(season => season.Rows.Count);

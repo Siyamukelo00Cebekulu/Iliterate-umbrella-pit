@@ -178,7 +178,7 @@ public sealed class DashboardRenderer
                 RenderDrivers(snapshot.Team);
                 break;
             case DashboardSection.DriverMarket:
-                RenderDriverMarket(snapshot.DriverMarket, snapshot.MaximumContractRaces);
+                RenderDriverMarket(snapshot.DriverMarket, snapshot.MaximumContractSeasons);
                 break;
             case DashboardSection.Staff:
                 RenderStaff(snapshot.Team);
@@ -279,7 +279,7 @@ public sealed class DashboardRenderer
     private void RenderDrivers(TeamSnapshot team)
     {
         var table = CreateTable(
-            "Driver", "Pace", "Potential range", "Salary / race", "Races left", "Release fee");
+            "Driver", "Pace", "Potential range", "Salary / race", "Seasons left", "Release fee");
         foreach (DriverSnapshot driver in team.Drivers)
         {
             DriverContractSnapshot? contract = team.DriverContracts?
@@ -289,7 +289,7 @@ public sealed class DashboardRenderer
                 $"[bold green]{driver.Pace}[/]",
                 $"[yellow]{driver.Potential.Minimum}-{driver.Potential.Maximum}[/]",
                 contract is null ? "[grey]Unavailable[/]" : $"[green]{contract.SalaryPerRace:C0}[/]",
-                contract?.RacesRemaining.ToString() ?? "[grey]-[/]",
+                contract?.SeasonsRemaining.ToString() ?? "[grey]-[/]",
                 contract is null ? "[grey]-[/]" : $"[yellow]{contract.ReleaseFee:C0}[/]");
         }
 
@@ -298,7 +298,7 @@ public sealed class DashboardRenderer
 
     private void RenderDriverMarket(
         IReadOnlyList<DriverMarketSnapshot>? market,
-        int maximumContractRaces)
+        int maximumContractSeasons)
     {
         if (market is null || market.Count == 0)
         {
@@ -317,7 +317,11 @@ public sealed class DashboardRenderer
                 $"[green]{driver.SuggestedSalaryPerRace:C0}[/]");
         }
 
-        WriteTable(table, $"Available drivers | Maximum contract: {maximumContractRaces} races");
+        WriteTable(
+            table,
+            maximumContractSeasons > 0
+                ? $"Available drivers | Maximum contract: {maximumContractSeasons} seasons"
+                : "Available drivers | Signing opens when the next season is set up");
     }
 
     private void RenderStaff(TeamSnapshot team)

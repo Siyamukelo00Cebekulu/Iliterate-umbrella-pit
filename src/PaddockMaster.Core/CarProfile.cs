@@ -68,8 +68,11 @@ public static class CarProfile
 
     public static IReadOnlyList<CarArea> Areas { get; } = Enum.GetValues<CarArea>();
 
-    /// <summary>"NS-01" for Northstar Racing: the team's initials and the car number.</summary>
-    public static string CarName(string teamName)
+    /// <summary>
+    /// "NS-01" for Northstar Racing: the team's initials and the car number,
+    /// which goes up by one each season ("NS-02" in the second).
+    /// </summary>
+    public static string CarName(string teamName, int season = 1)
     {
         string[] words = teamName
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
@@ -81,7 +84,7 @@ public static class CarProfile
             1 => words[0].Length > 1 ? words[0][..2] : words[0] + "X",
             _ => $"{words[0][0]}{words[1][0]}"
         };
-        return $"{initials.ToUpperInvariant()}-01";
+        return $"{initials.ToUpperInvariant()}-{Math.Max(1, season):00}";
     }
 
     /// <summary>The car's 0-100 rating in one area.</summary>
@@ -116,7 +119,8 @@ public static class CarProfile
         Team team,
         IReadOnlyList<Team> rivals,
         Season? season,
-        IReadOnlyList<Driver> drivers)
+        IReadOnlyList<Driver> drivers,
+        int seasonNumber = 1)
     {
         var resolver = new CarRatingResolver();
         CarAttributes car = resolver.Resolve(team).Attributes;
@@ -158,7 +162,7 @@ public static class CarProfile
         PartSnapshot[] urgent = development.Parts.Where(part => part.RacesLeft <= 1).ToArray();
 
         return new CarProfileSnapshot(
-            CarName(team.Name),
+            CarName(team.Name, seasonNumber),
             areas,
             strong,
             weak,

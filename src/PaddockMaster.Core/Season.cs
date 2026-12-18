@@ -58,6 +58,11 @@ public enum SeasonOutcome
     Lost
 }
 
+/// <summary>
+/// One season. <paramref name="Number"/> counts from 1 over a career, and
+/// <paramref name="Review"/> is the board's verdict once the last race is run.
+/// Past seasons are kept in <see cref="GameState.CareerHistory"/>.
+/// </summary>
 public sealed record Season(
     Guid Id,
     string PlayerTeamName,
@@ -68,7 +73,9 @@ public sealed record Season(
     Objective Objective,
     int ConstructorsTargetPosition,
     SeasonOutcome Outcome,
-    string? OutcomeExplanation);
+    string? OutcomeExplanation,
+    int Number = 1,
+    SeasonReview? Review = null);
 
 public sealed record SeasonSnapshot(
     IReadOnlyList<SeasonEventSnapshot> Calendar,
@@ -78,7 +85,9 @@ public sealed record SeasonSnapshot(
     Objective Objective,
     int ConstructorsTargetPosition,
     SeasonOutcome Outcome,
-    string? OutcomeExplanation);
+    string? OutcomeExplanation,
+    int Number = 1,
+    SeasonReview? Review = null);
 
 public sealed record SeasonEventSnapshot(
     string Name,

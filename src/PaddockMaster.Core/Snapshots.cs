@@ -6,12 +6,24 @@ public sealed record DriverSnapshot(
     PotentialRange Potential,
     Guid Id = default);
 
+/// <summary>
+/// A driver's deal. <paramref name="SeasonsRemaining"/> counts the current
+/// season; <paramref name="RacesLeft"/> is every race still to be paid.
+/// <paramref name="ExtensionSalary"/> is what the driver asks to extend, or 0
+/// when the deal is already as long as it can be.
+/// </summary>
 public sealed record DriverContractSnapshot(
     Guid DriverId,
     string DriverName,
     int SalaryPerRace,
-    int RacesRemaining,
-    int ReleaseFee);
+    int SeasonsRemaining,
+    int ReleaseFee,
+    int RacesLeft = 0,
+    int ExtensionSalary = 0)
+{
+    /// <summary>The deal ends with the current season.</summary>
+    public bool EndsThisSeason => SeasonsRemaining <= 1;
+}
 
 public sealed record DriverMarketSnapshot(
     Guid Id,
@@ -138,14 +150,30 @@ public sealed record TeamSnapshot(
     IReadOnlyList<DriverContractSnapshot>? DriverContracts = null,
     CarDevelopmentSnapshot? Development = null);
 
+/// <summary>A finished season of the career: the board's review and its calendar.</summary>
+public sealed record PastSeasonSnapshot(
+    int Number,
+    SeasonReview? Review,
+    CalendarSnapshot Calendar);
+
+/// <summary>
+/// Everything the screens show. <paramref name="MaximumContractSeasons"/> is
+/// the longest deal a driver can sign now (0 when signing is closed);
+/// <paramref name="History"/> holds the seasons already finished, oldest
+/// first; <paramref name="CareerOver"/> is set once the team is sacked or
+/// bankrupt.
+/// </summary>
 public sealed record GameSnapshot(
     int Seed,
     GamePhase Phase,
     TeamSnapshot? Team,
     SeasonSnapshot? Season = null,
     IReadOnlyList<DriverMarketSnapshot>? DriverMarket = null,
-    int MaximumContractRaces = 10,
+    int MaximumContractSeasons = CareerRules.MaxContractSeasons,
     CalendarSnapshot? Calendar = null,
     IReadOnlyList<NewsItem>? News = null,
     IReadOnlyList<StaffCandidateSnapshot>? StaffMarket = null,
-    StaffOfferSnapshot? StaffOffer = null);
+    StaffOfferSnapshot? StaffOffer = null,
+    int SeasonNumber = 1,
+    IReadOnlyList<PastSeasonSnapshot>? History = null,
+    bool CareerOver = false);

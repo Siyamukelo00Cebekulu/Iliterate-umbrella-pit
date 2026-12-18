@@ -438,11 +438,14 @@
         "  STANDINGS   Driver and constructor tables",
         "  STAFF       Engineering, strategy and development. M: market",
         "  CALENDAR    Every round, with the circuit map beside it",
+        "  HISTORY     Every season of the career. help career",
         "",
         "The phases: team creation, management, race weekend, between",
         "races. Start season begins round 1. Run practice before a race",
-        "for a small rating bonus. Save team saves to your slot; the game",
-        "also saves after every race.",
+        "for a small rating bonus. After the last race, Season review",
+        "shows the board's verdict and Next season starts the winter.",
+        "Save team saves to your slot; the game also saves after every",
+        "race.",
         "",
         "Car & parts shows part wear and the upgrade trees. help parts"
       ]
@@ -559,9 +562,47 @@
         "Every car also earns prize money: 450k for a win, falling",
         "21k a place to 51k for 20th.",
         "",
-        "At the end of the season you win if your best driver reaches",
-        "the driver objective AND the team reaches its constructors",
-        "target. Going bankrupt ends the season as a loss."
+        "After the last race the board judges the season on the",
+        "constructors target alone; the driver objective is shown",
+        "beside it. help career"
+      ]
+    },
+    {
+      "id": "career",
+      "title": "Seasons and the board",
+      "aliases": [
+        "seasons",
+        "board",
+        "contracts",
+        "history"
+      ],
+      "body": [
+        "A career runs season after season until the board sacks you or",
+        "the money runs out. Each season has a constructors target: P6 in",
+        "the first, then one place better than you finished (a top-three",
+        "team is asked to hold its place).",
+        "",
+        "After the last race the board reviews the season:",
+        "  Target met     Sponsors pay a bonus: 1M, plus 250k for each",
+        "                 place better than the target",
+        "  Target missed  No bonus, and a warning. Miss two seasons in a",
+        "                 row and you are sacked",
+        "  No money left  Bankrupt: the career ends at once",
+        "",
+        "Next season, in Team HQ, starts the winter. Deals count down a",
+        "season. The car keeps half of what its parts added and goes back",
+        "to new v1 parts; unfinished projects are refunded. Funding",
+        "arrives: 5M for the champions, 250k less for each place lower.",
+        "Rival cars rise and fall a little.",
+        "",
+        "Driver deals run 1 to 3 seasons, counting the current one. Extend",
+        "a deal from the DRIVERS tab (Enter): the driver asks at least the",
+        "market rate for their pace. Releasing a driver costs half the",
+        "wages left on the deal. No one can be signed between the last",
+        "race and Next season.",
+        "",
+        "The HISTORY tab lists every season, and the calendar goes back",
+        "through them."
       ]
     }
   ],

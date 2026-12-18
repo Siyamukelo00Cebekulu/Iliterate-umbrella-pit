@@ -14,7 +14,8 @@ public enum TeamTab
     Sponsors,
     Standings,
     Staff,
-    Calendar
+    Calendar,
+    History
 }
 
 /// <summary>
@@ -29,12 +30,14 @@ public sealed class TeamViewRenderer
     private readonly Theme _theme;
     private readonly CarViewRenderer _car;
     private readonly CalendarView _calendar;
+    private readonly CareerHistoryView _history;
 
     public TeamViewRenderer(Theme theme)
     {
         _theme = theme;
         _car = new CarViewRenderer(theme);
         _calendar = new CalendarView(theme);
+        _history = new CareerHistoryView(theme);
     }
 
     public static IReadOnlyList<TeamTab> Tabs { get; } = Enum.GetValues<TeamTab>();
@@ -101,6 +104,7 @@ public sealed class TeamViewRenderer
             TeamTab.Sponsors => Sponsors(snapshot, width),
             TeamTab.Standings => Standings(snapshot, width, height - 2),
             TeamTab.Staff => Staff(team, width),
+            TeamTab.History => _history.Body(snapshot, width, height > 0 ? height - lines.Count : 0),
             _ => _calendar.Body(CalendarView.Seasons(snapshot), selected, width, height > 0 ? height - lines.Count : 0)
         });
         return lines;
@@ -131,8 +135,10 @@ public sealed class TeamViewRenderer
                     return "You need two drivers to race. Press M to sign one.";
                 }
 
-                return contract is { RacesRemaining: <= 3 }
-                    ? $"{driver.Name}'s contract ends in {Races(contract.RacesRemaining)}. ENTER for options."
+                return contract is { RacesLeft: <= 3 }
+                    ? contract.RacesLeft == 0
+                        ? $"{driver.Name}'s contract ends with this season. ENTER to extend it."
+                        : $"{driver.Name}'s contract ends in {Races(contract.RacesLeft)}. ENTER to extend it."
                     : $"{driver.Name}: pace {driver.Pace}, could reach {driver.Potential.Maximum}. ENTER for contract options.";
             }
             case TeamTab.Car:
@@ -176,6 +182,8 @@ public sealed class TeamViewRenderer
             }
             case TeamTab.Standings:
                 return StandingsAdvice(snapshot);
+            case TeamTab.History:
+                return CareerHistoryView.Advice(snapshot);
             default:
                 return null;
         }
@@ -185,13 +193,20 @@ public sealed class TeamViewRenderer
     {
         string left = _theme.Ascii ? "<" : "◀";
         string right = _theme.Ascii ? ">" : "▶";
-        int full = 1 + 2 + Tabs.Sum(tab => tab.ToString().Length) + (Tabs.Count - 1) + 2 + 2;
-        if (full <= width)
+        // Every tab with the arrows; then every tab without them (all nine
+        // fit 80 columns that way); then just the neighbours.
+        int names = Tabs.Sum(tab => tab.ToString().Length) + (Tabs.Count - 1) + 2;
+        string tabs = string.Join(" ", Tabs.Select(tab => tab == current
+            ? _theme.Selected($" {tab.ToString().ToUpperInvariant()} ")
+            : _theme.Muted(tab.ToString().ToUpperInvariant())));
+        if (1 + 2 + names + 2 <= width)
         {
-            string tabs = string.Join(" ", Tabs.Select(tab => tab == current
-                ? _theme.Selected($" {tab.ToString().ToUpperInvariant()} ")
-                : _theme.Muted(tab.ToString().ToUpperInvariant())));
             return $" {_theme.Muted(left)} {tabs} {_theme.Muted(right)}";
+        }
+
+        if (1 + names <= width)
+        {
+            return $" {tabs}";
         }
 
         string previous = Step(current, -1).ToString().ToUpperInvariant();
@@ -244,12 +259,14 @@ public sealed class TeamViewRenderer
               $"pace {best.Pace}, {CarPartsRenderer.Money(best.SuggestedSalaryPerRace)}/race";
         lines.Add($" {_theme.Muted(Pad("MARKET", 14))}{Markup.Escape(Fit(marketText, width - 15))}");
         DriverContractSnapshot? ending = team.DriverContracts?
-            .Where(contract => contract.RacesRemaining <= 3)
-            .OrderBy(contract => contract.RacesRemaining)
+            .Where(contract => contract.RacesLeft <= 3)
+            .OrderBy(contract => contract.RacesLeft)
             .FirstOrDefault();
         if (ending is not null)
         {
-            string text = $"{ending.DriverName} has {Races(ending.RacesRemaining)} left: renew or replace.";
+            string text = ending.RacesLeft == 0
+                ? $"{ending.DriverName}'s deal ends with this season: extend or replace."
+                : $"{ending.DriverName} has {Races(ending.RacesLeft)} left: extend or replace.";
             lines.Add($" {_theme.Muted(Pad("CONTRACTS", 14))}{_theme.Warning(Fit(text, width - 15))}");
         }
 
@@ -274,7 +291,7 @@ public sealed class TeamViewRenderer
         int place = Array.FindIndex(standings, standing => standing.Name == driver.Name);
         DriverContractSnapshot? contract = Contract(team, driver);
         string range = $"{driver.Potential.Minimum}-{driver.Potential.Maximum}";
-        string races = contract is null ? "no contract" : Races(contract.RacesRemaining);
+        string races = contract is null ? "no contract" : Deal(contract);
         var info = new List<string>
         {
             Label("PACE") + _theme.Header($"{driver.Pace,2}") + " " +
@@ -284,7 +301,7 @@ public sealed class TeamViewRenderer
             Label("FORM") + FormFinishes(snapshot, driver.Name, infoWidth - 6),
             Label("TREND") + FormTrend(snapshot, driver.Name),
             Label("PTS") + Value(place < 0 ? "no season" : $"{standings[place].Points} · P{place + 1}"),
-            Label("DEAL") + (contract is not null && contract.RacesRemaining <= 3 ? _theme.Bad(Fit(races, infoWidth - 6)) : Value(races)),
+            Label("DEAL") + (contract is not null && contract.RacesLeft <= 3 ? _theme.Bad(Fit(races, infoWidth - 6)) : Value(races)),
             Label("PAY") + Value(contract is null ? "-" : $"{CarPartsRenderer.Money(contract.SalaryPerRace)}/race"),
             Label("FEE") + Value(contract is null ? "-" : CarPartsRenderer.Money(contract.ReleaseFee))
         };
@@ -832,6 +849,10 @@ public sealed class TeamViewRenderer
             (driver.Id != Guid.Empty && contract.DriverId == driver.Id) || contract.DriverName == driver.Name);
 
     private static string Races(int count) => count == 1 ? "1 race" : $"{count} races";
+
+    /// <summary>How long a deal runs, counting this season: "1 season" ends with it.</summary>
+    public static string Deal(DriverContractSnapshot contract) =>
+        contract.SeasonsRemaining <= 1 ? "1 season" : $"{contract.SeasonsRemaining} seasons";
 
     private static string Surname(string name) => name.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? name;
 

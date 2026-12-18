@@ -7,9 +7,20 @@ public static class DriverContractRules
         return Math.Max(1, 50_000 + (driverPace * 500));
     }
 
-    public static int GetReleaseFee(DriverContract contract)
+    /// <summary>
+    /// Races still to be paid on a deal: what is left of this season, then a
+    /// full season for each further season.
+    /// </summary>
+    public static int RacesLeft(DriverContract contract, int racesLeftThisSeason)
     {
-        long remainingWages = (long)contract.SalaryPerRace * contract.RacesRemaining;
+        return Math.Max(0, racesLeftThisSeason) +
+            Math.Max(0, contract.SeasonsRemaining - 1) * SeasonEngine.EventCount;
+    }
+
+    /// <summary>Releasing a driver costs half the wages left on the deal.</summary>
+    public static int GetReleaseFee(DriverContract contract, int racesLeftThisSeason)
+    {
+        long remainingWages = (long)contract.SalaryPerRace * RacesLeft(contract, racesLeftThisSeason);
         return checked((int)((remainingWages + 1) / 2));
     }
 
@@ -20,7 +31,7 @@ public static class DriverContractRules
                 .Select(driver => new DriverContract(
                     driver.Id,
                     SuggestedSalaryPerRace(driver.Pace),
-                    SeasonEngine.EventCount))
+                    1))
                 .ToArray();
     }
 
@@ -35,7 +46,7 @@ public static class DriverContractRules
         Guid[] driverIds = team.Drivers.Select(driver => driver.Id).ToArray();
         return contracts.Count == 2 &&
             contracts.All(contract =>
-                contract.RacesRemaining > 0 &&
+                contract.SeasonsRemaining > 0 &&
                 driverIds.Contains(contract.DriverId)) &&
             contracts.Select(contract => contract.DriverId).Distinct().Count() == 2;
     }

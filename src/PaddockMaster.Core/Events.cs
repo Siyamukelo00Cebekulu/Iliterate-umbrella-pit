@@ -64,7 +64,15 @@ public sealed record DriverSignedEvent(
     Guid DriverId,
     string DriverName,
     int SalaryPerRace,
-    int ContractRaces) : GameEvent(OccurredAt);
+    int ContractSeasons) : GameEvent(OccurredAt);
+
+public sealed record DriverContractExtendedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid DriverId,
+    string DriverName,
+    int SalaryPerRace,
+    int SeasonsRemaining) : GameEvent(OccurredAt);
 
 public sealed record DriverReleasedEvent(
     DateTimeOffset OccurredAt,
@@ -84,6 +92,19 @@ public sealed record SeasonEvaluatedEvent(
     Guid SeasonId,
     SeasonOutcome Outcome,
     string Reason) : GameEvent(OccurredAt);
+
+/// <summary>The board has reviewed the season that just ended.</summary>
+public sealed record SeasonReviewedEvent(
+    DateTimeOffset OccurredAt,
+    Guid SeasonId,
+    SeasonReview Review) : GameEvent(OccurredAt);
+
+/// <summary>A new season is ready to start: the old one is in the career history.</summary>
+public sealed record NextSeasonPreparedEvent(
+    DateTimeOffset OccurredAt,
+    int SeasonNumber,
+    int ConstructorsTarget,
+    int Funding) : GameEvent(OccurredAt);
 
 public sealed record FinancialTransactionEvent(
     DateTimeOffset OccurredAt,

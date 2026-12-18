@@ -452,10 +452,32 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                     "Unable to process sponsors.");
                 break;
             case "Start season":
+            {
+                CommandResult started = session.Execute(new StartSeasonCommand());
+                SeasonSnapshot? begun = session.GetSnapshot().Season;
                 Report(
-                    session.Execute(new StartSeasonCommand(8, 6)),
-                    "Season started. Targets: a driver in the top 8 and P6 in the constructors.",
+                    started,
+                    begun is null
+                        ? "Season started."
+                        : $"Season {begun.Number} started. Targets: P{begun.ConstructorsTargetPosition} in the constructors " +
+                          $"and a driver in the top {begun.Objective.MaximumFinalPosition}.",
                     "Unable to start the season.");
+                break;
+            }
+            case "Season review":
+            {
+                GameSnapshot reviewed = session.GetSnapshot();
+                if (reviewed.Season?.Review is SeasonReview review)
+                {
+                    screen.ShowPage(
+                        $"Season {review.Season} review",
+                        new Markup(string.Join("\n", new SeasonReviewRenderer(theme).Lines(reviewed, review))));
+                }
+
+                break;
+            }
+            case "Next season":
+                SetUpNextSeason();
                 break;
             case "Next round":
             case "Advance to next season event":
@@ -830,21 +852,90 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             return;
         }
 
-        if (team.Drivers.Count < 2)
+        bool canExtend = contract.ExtensionSalary > 0 && !session.GetSnapshot().CareerOver;
+        bool canRelease = team.Drivers.Count >= 2;
+        if (!canExtend && !canRelease)
         {
             screen.SetStatus("Sign a second driver before releasing one.", StatusKind.Warning);
             return;
         }
 
+        var options = new List<string>();
+        string extend = $"Extend {driver.Name} by a season at {CarPartsRenderer.Money(contract.ExtensionSalary)} a race";
+        string release = $"Release {driver.Name} for {contract.ReleaseFee:C0}";
+        if (canExtend)
+        {
+            options.Add(extend);
+        }
+
+        if (canRelease)
+        {
+            options.Add(release);
+        }
+
+        options.Add("Keep");
         int? answer = screen.Choose(
             $"{driver.Name}",
-            new[] { $"Release {driver.Name} for {contract.ReleaseFee:C0}", "Keep" },
-            detail: $"{contract.RacesRemaining} races left at {contract.SalaryPerRace:C0} a race. " +
+            options,
+            detail: $"Deal: {TeamViewRenderer.Deal(contract)}, {contract.RacesLeft} races left at {contract.SalaryPerRace:C0} a race. " +
+                $"Deals run at most {CareerRules.MaxContractSeasons} seasons, counting this one. " +
                 "After a release, sign a replacement from the market (M) before the next race.");
-        if (answer == 0)
+        if (answer is not int chosen)
+        {
+            return;
+        }
+
+        if (options[chosen] == extend)
+        {
+            Report(
+                session.Execute(new ExtendDriverContractCommand(contract.DriverId, 1)),
+                $"{driver.Name} extends by a season at {CarPartsRenderer.Money(contract.ExtensionSalary)} a race.",
+                "Unable to extend the contract.");
+        }
+        else if (options[chosen] == release)
         {
             ReleaseDriver(contract);
         }
+    }
+
+    // After the last race: roll the career over into the next season.
+    void SetUpNextSeason()
+    {
+        GameSnapshot snapshot = session.GetSnapshot();
+        if (snapshot.Season?.Review is not SeasonReview review || review.CareerOver)
+        {
+            return;
+        }
+
+        string[] ending = snapshot.Team?.DriverContracts?
+            .Where(contract => contract.EndsThisSeason)
+            .Select(contract => contract.DriverName)
+            .ToArray() ?? Array.Empty<string>();
+        int? answer = screen.Choose(
+            $"Set up season {review.Season + 1}?",
+            new[] { $"Set up season {review.Season + 1}", "Not yet" },
+            detail: "Deals that end this season run out" +
+                (ending.Length > 0 ? $" ({string.Join(", ", ending)})" : string.Empty) +
+                ". The car keeps half of its upgrades and starts on new v1 parts; unfinished projects are refunded. " +
+                $"{CarPartsRenderer.Money(review.NextSeasonFunding)} of season funding arrives and the board's target becomes P{review.NextConstructorsTarget}.");
+        if (answer != 0)
+        {
+            return;
+        }
+
+        CommandResult result = session.Execute(new StartNextSeasonCommand());
+        if (result.Succeeded)
+        {
+            SaveCareer();
+        }
+
+        int drivers = session.State.PlayerTeam?.Drivers.Count ?? 0;
+        Report(
+            result,
+            drivers < 2
+                ? $"Season {review.Season + 1} is set up and saved. Sign {(drivers == 1 ? "a driver" : "two drivers")} in Driver market, then start the season."
+                : $"Season {review.Season + 1} is set up and saved. Start the season when you are ready.",
+            "Unable to set up the next season.");
     }
 
     // The driver market: UP/DOWN through free agents, a face card for each.
@@ -880,9 +971,9 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 continue;
             }
 
-            if (snapshot.MaximumContractRaces <= 0)
+            if (snapshot.MaximumContractSeasons <= 0)
             {
-                screen.SetStatus("There are no races left this season to sign a driver for.", StatusKind.Warning);
+                screen.SetStatus("The season is over: set up the next season before signing drivers.", StatusKind.Warning);
                 continue;
             }
 
@@ -966,7 +1057,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
     void CarAndParts(int selected = 0)
     {
         var renderer = new CarPartsRenderer(theme);
-        string carName = CarProfile.CarName(session.GetSnapshot().Team!.Name);
+        string carName = CarProfile.CarName(session.GetSnapshot().Team!.Name, session.State.SeasonNumber);
         tutorial.Visit(TutorialStop.Parts);
         while (true)
         {
@@ -1121,22 +1212,22 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             return false;
         }
 
-        int? races = screen.AskNumber(
+        int? seasons = screen.AskNumber(
             "Sign driver",
-            "Contract length, in races:",
+            "Contract length, in seasons (1 runs to the end of this one):",
             1,
-            market.MaximumContractRaces,
-            market.MaximumContractRaces,
+            market.MaximumContractSeasons,
+            Math.Min(2, market.MaximumContractSeasons),
             detail);
-        if (races is null)
+        if (seasons is null)
         {
             return false;
         }
 
-        CommandResult result = session.Execute(new SignDriverCommand(candidate.Id, salary.Value, races.Value));
+        CommandResult result = session.Execute(new SignDriverCommand(candidate.Id, salary.Value, seasons.Value));
         Report(
             result,
-            $"Signed {candidate.Name}: {salary:C0} per race for {races} races.",
+            $"Signed {candidate.Name}: {salary:C0} per race for {CareerRules.Seasons(seasons.Value)}.",
             "Unable to sign driver.");
         return result.Succeeded;
     }

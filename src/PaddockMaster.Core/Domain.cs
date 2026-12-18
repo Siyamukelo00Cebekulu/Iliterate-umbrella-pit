@@ -8,10 +8,15 @@ public sealed record Driver(
     int Pace,
     PotentialRange Potential);
 
+/// <summary>
+/// A driver's deal. <paramref name="SeasonsRemaining"/> counts the current
+/// season: 1 means the deal ends when this season does. It goes down by one
+/// when the next season starts.
+/// </summary>
 public sealed record DriverContract(
     Guid DriverId,
     int SalaryPerRace,
-    int RacesRemaining);
+    int SeasonsRemaining);
 
 /// <summary>
 /// A member of staff. <paramref name="Seat"/> is 1 or 2 for a race engineer
@@ -156,4 +161,6 @@ public sealed record GameState(
     int SaveVersion = 0,
     IReadOnlyList<NewsItem>? News = null,
     IReadOnlyList<Staff>? StaffMarket = null,
-    StaffOffer? StaffOffer = null);
+    StaffOffer? StaffOffer = null,
+    int SeasonNumber = 1,
+    IReadOnlyList<Season>? CareerHistory = null);

@@ -11,9 +11,21 @@ public sealed record AllocateRdCommand(
     int Aero,
     int Reliability) : GameCommand;
 
+/// <summary>
+/// Starts the season's first race weekend. Targets left out are the board's:
+/// P6 and a top-8 driver in a first season, then whatever the last season's
+/// review set.
+/// </summary>
 public sealed record StartSeasonCommand(
-    int ConstructorsTargetPosition = 6,
-    int MaximumFinalDriverPosition = 8) : GameCommand;
+    int? ConstructorsTargetPosition = null,
+    int? MaximumFinalDriverPosition = null) : GameCommand;
+
+/// <summary>
+/// Closes a reviewed season and gets the team ready for the next: contracts
+/// count down, the car carries over half its development, and the new
+/// season's funding arrives. Then sign drivers and start the season.
+/// </summary>
+public sealed record StartNextSeasonCommand : GameCommand;
 
 public sealed record CompleteCurrentSeasonRaceCommand(
     IReadOnlyList<RaceCommand>? Commands = null,
@@ -23,10 +35,19 @@ public sealed record AdvanceToNextSeasonEventCommand : GameCommand;
 
 public sealed record RunPracticeCommand(PracticeFocus Focus) : GameCommand;
 
+/// <summary>
+/// Signs a free agent. <paramref name="ContractSeasons"/> counts the current
+/// season: 1 runs to the end of it.
+/// </summary>
 public sealed record SignDriverCommand(
     Guid DriverId,
     int SalaryPerRace,
-    int ContractRaces) : GameCommand;
+    int ContractSeasons) : GameCommand;
+
+/// <summary>Adds seasons to a driver's deal. The driver asks for at least the market rate for their pace.</summary>
+public sealed record ExtendDriverContractCommand(
+    Guid DriverId,
+    int Seasons) : GameCommand;
 
 public sealed record ReleaseDriverCommand(Guid DriverId) : GameCommand;
 

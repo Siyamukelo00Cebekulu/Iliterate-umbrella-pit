@@ -7,28 +7,30 @@ public static class AiDecisionEngine
     /// <summary>Money kept back for new parts before any development is started.</summary>
     private const int PartsReserve = 1_500_000;
 
+    /// <summary>
+    /// A rival's turn. <paramref name="maximumContractSeasons"/> is the
+    /// longest deal it may sign (0: no signing now); <paramref name="racesLeft"/>
+    /// is how many races of this season are still to be paid.
+    /// </summary>
     public static IReadOnlyList<GameCommand> Decide(
         Team team,
         IReadOnlyList<Driver> availableDrivers,
-        int maximumContractRaces)
+        int maximumContractSeasons,
+        int racesLeft)
     {
         var commands = new List<GameCommand>();
         FinancialState finances = team.Finances ??
             new FinancialState(team.Budget, Array.Empty<FinancialTransaction>());
-        var projectedContracts = (team.DriverContracts ??
-                team.Drivers.Select(driver => new DriverContract(
-                    driver.Id,
-                    DriverContractRules.SuggestedSalaryPerRace(driver.Pace),
-                    SeasonEngine.EventCount)).ToArray())
-            .ToList();
+        var projectedContracts = DriverContractRules.GetContracts(team).ToList();
         long projectedBalance = finances.Balance;
 
-        if (maximumContractRaces > 0)
+        if (maximumContractSeasons > 0 && racesLeft > 0)
         {
             PlanDriverChanges(
                 team,
                 availableDrivers,
-                maximumContractRaces,
+                maximumContractSeasons,
+                racesLeft,
                 commands,
                 projectedContracts,
                 ref projectedBalance);
@@ -36,7 +38,7 @@ public static class AiDecisionEngine
 
         long uncommittedBalance = projectedBalance -
             projectedContracts.Sum(contract =>
-                (long)contract.SalaryPerRace * contract.RacesRemaining);
+                (long)contract.SalaryPerRace * racesLeft);
         // Worn parts first: a failure costs more than a new part.
         foreach (FittedPart part in CarDevelopment.PartsOf(team)
                      .Where(part => part.Condition < CarDevelopment.WornThreshold)
@@ -58,7 +60,7 @@ public static class AiDecisionEngine
             car,
             uncommittedBalance - MinimumReserve - PartsReserve);
         // A part that arrives after the last race is wasted money.
-        if (project is not null && project.BuildRaces < maximumContractRaces)
+        if (project is not null && project.BuildRaces < racesLeft)
         {
             commands.Add(new StartPartProjectCommand(project.Part, project.Id));
         }
@@ -69,7 +71,8 @@ public static class AiDecisionEngine
     private static void PlanDriverChanges(
         Team team,
         IReadOnlyList<Driver> availableDrivers,
-        int maximumContractRaces,
+        int maximumContractSeasons,
+        int racesLeft,
         List<GameCommand> commands,
         List<DriverContract> projectedContracts,
         ref long projectedBalance)
@@ -95,16 +98,18 @@ public static class AiDecisionEngine
                 weakestContract is not null &&
                 replacement is not null)
             {
-                int releaseFee = DriverContractRules.GetReleaseFee(weakestContract);
+                int releaseFee = DriverContractRules.GetReleaseFee(weakestContract, racesLeft);
                 commands.Add(new ReleaseDriverCommand(weakestDriver.Id));
                 projectedBalance -= releaseFee;
                 projectedContracts.Remove(weakestContract);
                 if (!TrySignDriver(
                     replacement,
-                    maximumContractRaces,
+                    maximumContractSeasons,
+                    racesLeft,
                     commands,
                     projectedContracts,
-                    projectedBalance))
+                    projectedBalance,
+                    MinimumReserve))
                 {
                     commands.RemoveAt(commands.Count - 1);
                     projectedBalance += releaseFee;
@@ -125,45 +130,53 @@ public static class AiDecisionEngine
                 break;
             }
 
+            // An empty seat is filled even if it eats into the reserve.
             if (!TrySignDriver(
                     candidate,
-                    maximumContractRaces,
+                    maximumContractSeasons,
+                    racesLeft,
                     commands,
                     projectedContracts,
-                    projectedBalance))
+                    projectedBalance,
+                    0))
             {
                 continue;
             }
         }
     }
 
+    /// <summary>
+    /// Signs a driver if this season's wages leave <paramref name="reserve"/>
+    /// in the bank: two seasons for a quick driver (pace 70 or more),
+    /// otherwise one.
+    /// </summary>
     private static bool TrySignDriver(
         Driver driver,
-        int maximumContractRaces,
+        int maximumContractSeasons,
+        int racesLeft,
         List<GameCommand> commands,
         List<DriverContract> projectedContracts,
-        long projectedBalance)
+        long projectedBalance,
+        long reserve)
     {
         int salary = DriverContractRules.SuggestedSalaryPerRace(driver.Pace);
         long committedWages = projectedContracts.Sum(contract =>
-            (long)contract.SalaryPerRace * contract.RacesRemaining);
-        long affordableWages = projectedBalance - committedWages - MinimumReserve;
-        int affordableRaces = (int)Math.Min(
-            maximumContractRaces,
-            Math.Max(0, affordableWages / salary));
-        if (affordableRaces < 1)
+            (long)contract.SalaryPerRace * racesLeft);
+        long affordableWages = projectedBalance - committedWages - reserve;
+        if ((long)salary * racesLeft > affordableWages)
         {
             return false;
         }
 
+        int seasons = Math.Min(maximumContractSeasons, driver.Pace >= 70 ? 2 : 1);
         commands.Add(new SignDriverCommand(
             driver.Id,
             salary,
-            affordableRaces));
+            seasons));
         projectedContracts.Add(new DriverContract(
             driver.Id,
             salary,
-            affordableRaces));
+            seasons));
         return true;
     }
 }

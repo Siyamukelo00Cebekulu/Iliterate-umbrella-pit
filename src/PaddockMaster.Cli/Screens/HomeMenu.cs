@@ -47,7 +47,71 @@ public static class HomeMenu
         // While the tutorial runs, the season's own sessions wait for it.
         string? locked = tutorial?.WeekendLock;
 
-        // The first open Race item is the main action on the green bar.
+        // After the last race the board's review and the next season lead;
+        // otherwise the first open Race item is the main action on the green bar.
+        if (season?.Review is SeasonReview review)
+        {
+            items.Add(new("Season review", MenuKind.Race, SeasonGroup, review.CareerOver
+                ? "the board's verdict · career over"
+                : $"P{review.ConstructorsPosition} against a target of P{review.ConstructorsTarget}"));
+            if (!review.CareerOver)
+            {
+                items.Add(new("Next season", MenuKind.Race, SeasonGroup,
+                    $"season {review.Season + 1} · deals, car and money roll over"));
+            }
+        }
+        else
+        {
+            AddPhaseItems(items, state, season, current, raceOpen, nextName, locked);
+        }
+
+        items.Add(new("Drivers", MenuKind.Info, Team));
+        if (state.Phase != GamePhase.TeamCreation)
+        {
+            items.Add(new("Driver market", MenuKind.Action, Team));
+        }
+
+        items.Add(new("Staff", MenuKind.Info, Team));
+        if (state.Phase != GamePhase.TeamCreation)
+        {
+            items.Add(new("Staff market", MenuKind.Action, Team));
+        }
+
+        items.Add(new("Standings", MenuKind.Info, Team));
+        if (state.Phase != GamePhase.TeamCreation)
+        {
+            items.Add(new("Car & parts", MenuKind.Action, Car));
+            items.Add(new("Facilities", MenuKind.Action, Car));
+            if (current is not null)
+            {
+                items.Add(new("Circuit guide", MenuKind.Info, Car));
+            }
+        }
+
+        items.Add(new("Finances", MenuKind.Info, Office));
+        items.Add(new("Calendar", MenuKind.Info, Office));
+        items.Add(new("Help", MenuKind.Info, Office));
+        if (tutorial is { Active: false })
+        {
+            items.Add(new("Tutorial", MenuKind.Info, Office));
+        }
+
+        items.Add(new("Save game", MenuKind.System, Office));
+        items.Add(new("Exit", MenuKind.System, Office));
+        return items;
+    }
+
+    /// <summary>The main actions for the phase of a season still in progress.</summary>
+    private static void AddPhaseItems(
+        List<MenuItem> items,
+        GameState state,
+        Season? season,
+        SeasonEvent? current,
+        bool raceOpen,
+        string nextName,
+        string? locked)
+    {
+        const string SeasonGroup = "SEASON";
         switch (state.Phase)
         {
             case GamePhase.TeamCreation:
@@ -56,8 +120,11 @@ public static class HomeMenu
             case GamePhase.Management:
                 if (season is null)
                 {
+                    SeasonReview? last = state.CareerHistory?.LastOrDefault()?.Review;
                     items.Add(new("Start season", MenuKind.Race,
-                        Detail: $"{SeasonCalendar.Circuits.Count} rounds from {SeasonCalendar.Circuits[0].Name}"));
+                        Detail: last is null
+                            ? $"{SeasonCalendar.Circuits.Count} rounds from {SeasonCalendar.Circuits[0].Name}"
+                            : $"season {state.SeasonNumber} · board target P{last.NextConstructorsTarget} · {SeasonCalendar.Circuits.Count} rounds"));
                 }
                 else if (raceOpen)
                 {
@@ -121,40 +188,5 @@ public static class HomeMenu
                 items.Add(new("Back to factory", MenuKind.System, SeasonGroup));
                 break;
         }
-
-        items.Add(new("Drivers", MenuKind.Info, Team));
-        if (state.Phase != GamePhase.TeamCreation)
-        {
-            items.Add(new("Driver market", MenuKind.Action, Team));
-        }
-
-        items.Add(new("Staff", MenuKind.Info, Team));
-        if (state.Phase != GamePhase.TeamCreation)
-        {
-            items.Add(new("Staff market", MenuKind.Action, Team));
-        }
-
-        items.Add(new("Standings", MenuKind.Info, Team));
-        if (state.Phase != GamePhase.TeamCreation)
-        {
-            items.Add(new("Car & parts", MenuKind.Action, Car));
-            items.Add(new("Facilities", MenuKind.Action, Car));
-            if (current is not null)
-            {
-                items.Add(new("Circuit guide", MenuKind.Info, Car));
-            }
-        }
-
-        items.Add(new("Finances", MenuKind.Info, Office));
-        items.Add(new("Calendar", MenuKind.Info, Office));
-        items.Add(new("Help", MenuKind.Info, Office));
-        if (tutorial is { Active: false })
-        {
-            items.Add(new("Tutorial", MenuKind.Info, Office));
-        }
-
-        items.Add(new("Save game", MenuKind.System, Office));
-        items.Add(new("Exit", MenuKind.System, Office));
-        return items;
     }
 }
