@@ -4,10 +4,19 @@ public sealed partial class GameSession
 {
     /// <summary>
     /// Gives every team a full thirteen-seat staff and the game a staff
-    /// market. Old saves (two staff in the old roles) are converted here.
+    /// market: a new team's first roster, and old saves (two staff in the old
+    /// roles) converted when they load. A game that already has a market came
+    /// with the thirteen seats, so it is left as it is: a seat that is empty
+    /// was left empty by a firing or a departure, and stays empty until
+    /// someone is hired.
     /// </summary>
     internal static GameState WithFullStaff(GameState state)
     {
+        if (state.StaffMarket is not null)
+        {
+            return state;
+        }
+
         static int Level(Team team, int fallback) => team.Staff.Count == 0
             ? fallback
             : (int)Math.Round(team.Staff.Average(member => member.Rating));
@@ -16,11 +25,9 @@ public sealed partial class GameSession
         Team[]? rivals = state.AiTeams?
             .Select(team => StaffRules.EnsureRoster(team, Level(team, 60)))
             .ToArray();
-        IReadOnlyList<Staff>? market = state.StaffMarket;
-        if (player is not null && (market is null || market.Count == 0))
-        {
-            market = StaffRules.RefreshMarket(null, state.Seed, 0, StaffRules.RatingOf(player, StaffRules.HrRecruitment));
-        }
+        IReadOnlyList<Staff>? market = player is null
+            ? null
+            : StaffRules.RefreshMarket(null, state.Seed, 0, StaffRules.RatingOf(player, StaffRules.HrRecruitment));
 
         return state with { PlayerTeam = player, AiTeams = rivals, StaffMarket = market };
     }

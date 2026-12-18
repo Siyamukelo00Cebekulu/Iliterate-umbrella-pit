@@ -219,6 +219,39 @@ public sealed class StaffTests
     }
 
     [Fact]
+    public void ASeatLeftEmptyIsStillEmptyAfterLoading()
+    {
+        GameSession session = CreateManagementSession();
+        Staff member = StaffRules.Holder(session.State.PlayerTeam!, StaffRules.TyrePerformance)!;
+        Assert.True(session.Execute(new FireStaffCommand(member.Id)).Succeeded);
+        Team before = session.State.PlayerTeam!;
+
+        GameSession restored = Restore(session.State);
+        Team team = restored.State.PlayerTeam!;
+
+        Assert.Null(StaffRules.Holder(team, StaffRules.TyrePerformance));
+        Assert.Equal(before.Staff.Select(item => item.Id), team.Staff.Select(item => item.Id));
+        Assert.Equal(before.Budget, team.Budget);
+        Assert.Equal(session.State.StaffMarket!.Select(item => item.Id), restored.State.StaffMarket!.Select(item => item.Id));
+        Assert.Null(StaffRules.Holder(restored.CreateRehearsal().State.PlayerTeam!, StaffRules.TyrePerformance));
+    }
+
+    [Fact]
+    public void ARivalsEmptySeatIsStillEmptyAfterLoading()
+    {
+        GameSession session = CreateManagementSession();
+        Team rival = session.State.AiTeams![0];
+        Team shortHanded = rival with { Staff = rival.Staff.Where(item => item.Role != StaffRules.PitCrewChief).ToArray() };
+        Team[] rivals = session.State.AiTeams!.Select(item => item.Id == rival.Id ? shortHanded : item).ToArray();
+
+        GameSession restored = Restore(session.State with { AiTeams = rivals });
+
+        Team team = restored.State.AiTeams!.Single(item => item.Id == rival.Id);
+        Assert.Null(StaffRules.Holder(team, StaffRules.PitCrewChief));
+        Assert.Equal(StaffRules.Seats.Count - 1, team.Staff.Count);
+    }
+
+    [Fact]
     public void MatchingAnOfferKeepsThemOnTheNewSalary()
     {
         (GameSession session, Staff target, StaffOffer offer) = SessionWithOffer();
