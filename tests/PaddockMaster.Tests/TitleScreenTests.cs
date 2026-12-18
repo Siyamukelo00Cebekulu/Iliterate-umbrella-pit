@@ -80,6 +80,68 @@ public sealed class TitleScreenTests
     }
 
     [Fact]
+    public void LoadDeletesASaveOnlyAfterTheyConfirm()
+    {
+        var deleted = new List<SaveSlotInfo>();
+        TitleScreen screen = Create(
+            out TestConsole console,
+            // Load, move to the damaged save, refuse once, then delete it and load what is left.
+            Keys("DownArrow", "DownArrow", "Enter", "DownArrow", "d", "n", "Delete", "y", "Enter"));
+
+        TitleSelection selection = screen.Run(new[] { Career, Damaged }, _ => false, deleted.Add);
+
+        Assert.Equal(new[] { Damaged }, deleted);
+        Assert.Equal(new LoadSelection(Career), selection);
+        Assert.Contains("D DELETE", console.Output);
+        Assert.Contains("THIS CANNOT BE UNDONE.", console.Output);
+        Assert.Contains("DELETED \"BROKEN\"", console.Output);
+    }
+
+    [Fact]
+    public void DeletingTheLastSaveReturnsToAMenuWithoutContinue()
+    {
+        var deleted = new List<SaveSlotInfo>();
+        TitleScreen screen = Create(
+            out TestConsole console,
+            // After the delete the cursor stays on LOAD, so one step down is EXIT.
+            Keys("DownArrow", "DownArrow", "Enter", "d", "y", "DownArrow", "Enter"));
+
+        TitleSelection selection = screen.Run(new[] { Career }, _ => false, deleted.Add);
+
+        Assert.IsType<ExitSelection>(selection);
+        Assert.Equal(new[] { Career }, deleted);
+        string lastFrame = console.Output[console.Output.LastIndexOf('╔')..];
+        Assert.DoesNotContain("CONTINUE", lastFrame);
+    }
+
+    [Fact]
+    public void SaveThatCannotBeDeletedStaysListed()
+    {
+        TitleScreen screen = Create(
+            out TestConsole console,
+            Keys("DownArrow", "DownArrow", "Enter", "d", "y", "Enter"));
+
+        TitleSelection selection = screen.Run(
+            new[] { Career },
+            _ => false,
+            _ => throw new IOException("in use"));
+
+        Assert.Equal(new LoadSelection(Career), selection);
+        Assert.Contains("COULD NOT DELETE THAT SAVE", console.Output);
+    }
+
+    [Fact]
+    public void LoadOffersNoDeleteWithoutADeleteAction()
+    {
+        TitleScreen screen = Create(out TestConsole console, Keys("DownArrow", "DownArrow", "Enter", "d", "Enter"));
+
+        TitleSelection selection = screen.Run(new[] { Career }, _ => false);
+
+        Assert.Equal(new LoadSelection(Career), selection);
+        Assert.DoesNotContain("DELETE", console.Output);
+    }
+
+    [Fact]
     public void LoadWithoutSavesSaysSo()
     {
         TitleScreen screen = Create(out TestConsole console, Keys("DownArrow", "Enter", "DownArrow", "Enter"));

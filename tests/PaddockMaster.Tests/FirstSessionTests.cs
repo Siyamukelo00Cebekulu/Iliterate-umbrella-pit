@@ -122,6 +122,20 @@ public sealed class FirstSessionTests : IDisposable
     }
 
     [Fact]
+    public void DeletingACareerForgetsItsTutorialProgress()
+    {
+        string saves = Path.Combine(_folder, "saves");
+        TutorialProgressStore store = TutorialProgressStore.ForSlot(saves, "Slot 1");
+        store.Save(new TutorialProgress(Started: true, Done: new[] { 1 }));
+
+        store.Delete();
+        store.Delete();
+
+        Assert.False(File.Exists(store.Path));
+        Assert.Null(store.Load());
+    }
+
+    [Fact]
     public void TeamHqAsksForAKeyThatWorksInEachPhase()
     {
         var tutorial = new FirstSessionTutorial(new TutorialProgress(Started: true));

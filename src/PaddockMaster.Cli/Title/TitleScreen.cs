@@ -75,12 +75,16 @@ public sealed class TitleScreen
     /// <summary>
     /// Shows the title screen until the player picks something.
     /// <paramref name="slotExists"/> is used to warn before overwriting a save.
+    /// When <paramref name="deleteSlot"/> is given, the load screen offers to
+    /// delete saves through it; it may throw an IO error, which is shown.
     /// </summary>
-    public TitleSelection Run(IReadOnlyList<SaveSlotInfo> slots, Func<string, bool> slotExists)
+    public TitleSelection Run(
+        IReadOnlyList<SaveSlotInfo> slots,
+        Func<string, bool> slotExists,
+        Action<SaveSlotInfo>? deleteSlot = null)
     {
-        MenuItem[] items = slots.Any(slot => slot.IsReadable)
-            ? new[] { MenuItem.Continue, MenuItem.Start, MenuItem.Load, MenuItem.Exit }
-            : new[] { MenuItem.Start, MenuItem.Load, MenuItem.Exit };
+        // Deleting a save on the load screen removes it from this list too.
+        var saves = slots.ToList();
         var state = new State();
         TitleSelection? selection = null;
 
@@ -90,7 +94,7 @@ public sealed class TitleScreen
 
             if (_animate)
             {
-                PlayIntro(state, () => Show(MenuBody(state, items, -1)));
+                PlayIntro(state, () => Show(MenuBody(state, MenuItems(saves), -1)));
                 _animate = false;
             }
             else
@@ -99,22 +103,26 @@ public sealed class TitleScreen
                 state.LightsOut = true;
             }
 
-            int index = 0;
+            MenuItem selected = MenuItems(saves)[0];
             while (selection is null)
             {
+                // Continue goes once the last save is deleted; the cursor stays on its item.
+                MenuItem[] items = MenuItems(saves);
+                int index = Math.Max(0, Array.IndexOf(items, selected));
                 Show(MenuBody(state, items, index));
                 ConsoleKeyInfo key = _keys.ReadKey();
                 state.Message = null;
                 switch (key.Key)
                 {
                     case ConsoleKey.UpArrow:
-                        index = (index + items.Length - 1) % items.Length;
+                        selected = items[(index + items.Length - 1) % items.Length];
                         break;
                     case ConsoleKey.DownArrow:
-                        index = (index + 1) % items.Length;
+                        selected = items[(index + 1) % items.Length];
                         break;
                     case ConsoleKey.Enter:
-                        selection = Choose(items[index], slots, slotExists, state, Show);
+                        selected = items[index];
+                        selection = Choose(selected, saves, slotExists, deleteSlot, state, Show);
                         break;
                 }
             }
@@ -123,10 +131,16 @@ public sealed class TitleScreen
         return selection!;
     }
 
+    private static MenuItem[] MenuItems(IReadOnlyList<SaveSlotInfo> slots) =>
+        slots.Any(slot => slot.IsReadable)
+            ? new[] { MenuItem.Continue, MenuItem.Start, MenuItem.Load, MenuItem.Exit }
+            : new[] { MenuItem.Start, MenuItem.Load, MenuItem.Exit };
+
     private TitleSelection? Choose(
         MenuItem item,
-        IReadOnlyList<SaveSlotInfo> slots,
+        List<SaveSlotInfo> slots,
         Func<string, bool> slotExists,
+        Action<SaveSlotInfo>? deleteSlot,
         State state,
         Action<IRenderable> show)
     {
@@ -143,7 +157,7 @@ public sealed class TitleScreen
                     return null;
                 }
 
-                SaveSlotInfo? slot = PickSlot(slots, show);
+                SaveSlotInfo? slot = PickSlot(slots, deleteSlot, state, show);
                 return slot is null ? null : new LoadSelection(slot);
             case MenuItem.Exit:
                 return new ExitSelection();
@@ -337,11 +351,49 @@ public sealed class TitleScreen
         }
     }
 
-    private SaveSlotInfo? PickSlot(IReadOnlyList<SaveSlotInfo> slots, Action<IRenderable> show)
+    private bool ConfirmDelete(SaveSlotInfo slot, Action<IRenderable> show)
+    {
+        while (true)
+        {
+            show(Screen(
+                "DELETE CAREER",
+                RetroPalette.Normal($"DELETE THE SAVED CAREER \"{Fit(slot.Name, 40).ToUpperInvariant()}\"?"),
+                RetroPalette.Normal("THIS CANNOT BE UNDONE."),
+                string.Empty,
+                RetroPalette.Bright("DELETE IT?  Y / N")));
+            ConsoleKeyInfo key = _keys.ReadKey();
+            switch (char.ToUpperInvariant(key.KeyChar))
+            {
+                case 'Y':
+                    return true;
+                case 'N':
+                    return false;
+            }
+
+            if (key.Key == ConsoleKey.Escape)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The load screen. Returns the slot to load, or null to go back to the
+    /// menu, which also happens once the last save is deleted.
+    /// </summary>
+    private SaveSlotInfo? PickSlot(
+        List<SaveSlotInfo> slots,
+        Action<SaveSlotInfo>? deleteSlot,
+        State state,
+        Action<IRenderable> show)
     {
         const int Visible = 12;
         const int RowWidth = 66;
+        string keys = deleteSlot is null
+            ? "ENTER LOAD    ESC BACK"
+            : "ENTER LOAD    D DELETE    ESC BACK";
         int index = 0;
+        string? message = null;
         while (true)
         {
             int first = Math.Clamp(index - Visible / 2, 0, Math.Max(0, slots.Count - Visible));
@@ -358,13 +410,41 @@ public sealed class TitleScreen
                     : slots[row].IsReadable ? RetroPalette.Normal(text) : RetroPalette.Dim(text));
             }
 
-            lines.Add(string.Empty);
-            lines.Add(RetroPalette.Dim("ENTER LOAD    ESC BACK"));
+            lines.Add(message is null ? string.Empty : RetroPalette.Bright(message));
+            lines.Add(RetroPalette.Dim(keys));
             show(Screen("LOAD CAREER", lines.ToArray()));
 
             ConsoleKeyInfo key = _keys.ReadKey();
+            message = null;
             switch (key.Key)
             {
+                case ConsoleKey.D or ConsoleKey.Delete when deleteSlot is not null:
+                    SaveSlotInfo doomed = slots[index];
+                    if (!ConfirmDelete(doomed, show))
+                    {
+                        break;
+                    }
+
+                    try
+                    {
+                        deleteSlot(doomed);
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        message = "COULD NOT DELETE THAT SAVE";
+                        break;
+                    }
+
+                    slots.RemoveAt(index);
+                    message = $"DELETED \"{Fit(doomed.Name, 40).ToUpperInvariant()}\"";
+                    if (slots.Count == 0)
+                    {
+                        state.Message = message;
+                        return null;
+                    }
+
+                    index = Math.Min(index, slots.Count - 1);
+                    break;
                 case ConsoleKey.UpArrow:
                     index = (index + slots.Count - 1) % slots.Count;
                     break;

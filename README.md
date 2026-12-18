@@ -92,6 +92,11 @@ Linux and macOS). The game saves when you choose **Save game** and autosaves
 after every race. Choosing **Exit** asks whether to save if anything has
 changed since the last save, then returns to the title screen.
 
+To delete a career, choose **Load**, highlight it and press **D** (or
+**Delete**), then **Y** to confirm. This removes the save, its backup and its
+tutorial progress, and can't be undone. Damaged saves can be deleted the same
+way.
+
 A save is written in full before it replaces the old one, so a crash or power
 cut while saving never damages a career. The save before the latest one is
 kept beside it as `<team>.json.bak`.

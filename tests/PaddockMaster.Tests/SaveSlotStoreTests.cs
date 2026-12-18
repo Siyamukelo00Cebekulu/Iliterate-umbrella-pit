@@ -149,6 +149,48 @@ public sealed class SaveSlotStoreTests : IDisposable
         Assert.Equal(new[] { "Older", "Newer" }, store.List().Select(slot => slot.Name));
     }
 
+    [Fact]
+    public void DeleteRemovesTheSaveWithItsBackupAndLeavesOtherSlots()
+    {
+        var store = new SaveSlotStore(_directory);
+        GameSession session = CreateCareer("Northstar Racing");
+        store.Save("Northstar Racing", session.State);
+        store.Save("Northstar Racing", session.State);
+        string path = store.PathFor("Northstar Racing");
+        File.WriteAllText(path + GameStore.TemporarySuffix, "{ half a save");
+        store.Save("Other", CreateCareer("Other").State);
+
+        store.Delete("Northstar Racing");
+
+        Assert.False(store.Exists("Northstar Racing"));
+        Assert.False(File.Exists(path + GameStore.BackupSuffix));
+        Assert.False(File.Exists(path + GameStore.TemporarySuffix));
+        Assert.Equal("Other", Assert.Single(store.List()).Name);
+    }
+
+    [Fact]
+    public void DamagedSaveCanBeDeleted()
+    {
+        var store = new SaveSlotStore(_directory);
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(Path.Combine(_directory, "Broken.json"), "{ not json");
+
+        store.Delete(Assert.Single(store.List()).Name);
+
+        Assert.Empty(store.List());
+    }
+
+    [Fact]
+    public void DeletingASlotThatIsNotThereDoesNothing()
+    {
+        var store = new SaveSlotStore(_directory);
+        store.Save("Kept", CreateCareer("Kept").State);
+
+        store.Delete("Never Saved");
+
+        Assert.Equal("Kept", Assert.Single(store.List()).Name);
+    }
+
     [Theory]
     [InlineData("Northstar Racing", "Northstar Racing")]
     [InlineData("A/B:C*?", "A_B_C__")]

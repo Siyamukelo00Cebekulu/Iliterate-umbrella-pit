@@ -44,7 +44,7 @@ try
             Console.Clear();
         }
 
-        TitleSelection selection = titleScreen.Run(saveSlots.List(), saveSlots.Exists);
+        TitleSelection selection = titleScreen.Run(saveSlots.List(), saveSlots.Exists, DeleteCareer);
         GameSession session;
         string slotName;
         switch (selection)
@@ -89,6 +89,13 @@ try
 catch (Exception exception)
 {
     return ReportCrash(exception);
+}
+
+// Deletes a saved career and its tutorial progress, from the load screen.
+void DeleteCareer(SaveSlotInfo slot)
+{
+    saveSlots.Delete(slot.Name);
+    TutorialProgressStore.ForSlot(saveSlots.Directory, slot.Name).Delete();
 }
 
 // Keeps the career's unsaved progress, writes a log, explains, and returns the exit code.

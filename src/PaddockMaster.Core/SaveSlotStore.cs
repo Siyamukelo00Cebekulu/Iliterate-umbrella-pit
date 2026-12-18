@@ -68,6 +68,18 @@ public sealed class SaveSlotStore
         return GameStore.Restore(PathFor(slotName), namePools);
     }
 
+    /// <summary>
+    /// Deletes a slot with its backup and any file a broken-off save left
+    /// behind. A slot that does not exist is not an error.
+    /// </summary>
+    public void Delete(string slotName)
+    {
+        string path = PathFor(slotName);
+        File.Delete(path);
+        File.Delete(path + GameStore.BackupSuffix);
+        File.Delete(path + GameStore.TemporarySuffix);
+    }
+
     public string PathFor(string slotName)
     {
         return Path.Combine(Directory, ToFileName(slotName) + Extension);

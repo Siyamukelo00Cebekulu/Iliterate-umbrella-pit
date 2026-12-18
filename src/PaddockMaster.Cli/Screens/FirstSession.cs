@@ -416,4 +416,17 @@ public sealed class TutorialProgressStore
         {
         }
     }
+
+    /// <summary>Forgets the career's progress, for a deleted save.</summary>
+    public void Delete()
+    {
+        try
+        {
+            File.Delete(_path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A leftover file is harmless: a new career in the slot starts afresh.
+        }
+    }
 }
