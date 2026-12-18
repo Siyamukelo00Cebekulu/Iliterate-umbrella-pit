@@ -262,16 +262,16 @@ public sealed class FirstSessionTutorial
             "SEND A CAR OUT",
             new[]
             {
-                "Orders are typed, then `ENTER`. `run 1 soft 3` sends car 1 out on",
-                "softs for three laps. Laps build the setup and teach the tyres."
+                "Orders are typed, then `ENTER`, and go to the picked car: car 1 now.",
+                "`run soft 3` is three laps on softs. Laps build setup and teach tyres."
             },
-            "Type `run 1 soft 3` and press `ENTER`.",
+            "Type `run soft 3` and press `ENTER`.",
             (start, now) => now.PitCalls > start.PitCalls),
         new TutorialStep(
             "THE SECOND CAR",
             new[]
             {
-                "`2` picks car 2; an order without a car number goes to the picked car.",
+                "`2` picks car 2 and `1` car 1; every order goes to the picked car.",
                 "`abort` calls the picked car back to the garage."
             },
             "Press `2`, type `run medium 3` and press `ENTER`.",
@@ -316,16 +316,16 @@ public sealed class FirstSessionTutorial
                 "{TIMING} marks the drop zone: end a round below that line and you",
                 "are out. Soft tyres are the quickest over one lap."
             },
-            "Type `run 1 soft` and press `ENTER`.",
+            "Type `run soft` and press `ENTER`.",
             (start, now) => now.PitCalls > start.PitCalls),
         new TutorialStep(
             "BOTH CARS",
             new[]
             {
-                "Car 2 needs a lap too. The number after `run` picks the car, so you",
-                "do not have to select it first."
+                "Car 2 needs a lap too. Orders go to the picked car, so pick car 2",
+                "first: `2` on an empty line."
             },
-            "Type `run 2 soft` and press `ENTER`.",
+            "Press `2`, type `run soft` and press `ENTER`.",
             (start, now) => now.PitCalls > start.PitCalls),
         new TutorialStep(
             "EVERY ROUND",

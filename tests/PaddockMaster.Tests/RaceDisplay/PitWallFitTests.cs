@@ -248,6 +248,6 @@ public sealed class PitWallFitTests
             race.Step();
         }
 
-        return race.GetView(team.Id, 1) with { CommandInput = "pit 1 now soft" };
+        return race.GetView(team.Id, 1) with { CommandInput = "pit now soft" };
     }
 }

@@ -31,14 +31,14 @@ public sealed class SessionScreenTests
             var renderer = new SessionScreenRenderer(theme);
             IReadOnlyList<string> lines = renderer.Lines(
                 track.GetSnapshot(),
-                new SessionScreenState("Silverstone", Input: "run 2 soft", Messages: new[] { "Q1 is green.", "D. Driver 1:21.004 PB" }));
+                new SessionScreenState("Silverstone", Input: "run soft 2", Messages: new[] { "Q1 is green.", "D. Driver 1:21.004 PB" }));
             Assert.Equal(23, lines.Count);
             Assert.All(lines, line => Assert.Equal(80, Markup.Remove(line).Length));
             string text = string.Join('\n', lines.Select(Markup.Remove));
             Assert.Contains(kind == SessionKind.Practice ? "PRACTICE" : "QUALIFYING", text);
             Assert.Contains("TIMING", text);
             Assert.Contains("YOUR CARS", text);
-            Assert.Contains("> run 2 soft", text);
+            Assert.Contains("> run soft 2", text);
             foreach (PlayerSessionCarSnapshot own in track.GetSnapshot().PlayerCars)
             {
                 // Your cars always stay on the timing table.
@@ -65,14 +65,15 @@ public sealed class SessionScreenTests
 
     [Theory]
     [InlineData("run", 1, null, 1)]
-    [InlineData("run 2 out soft", 2, TyreCompound.Soft, 1)]
+    [InlineData("run out soft", 2, TyreCompound.Soft, 1)]
     [InlineData("run soft 3", 1, TyreCompound.Soft, 3)]
-    [InlineData("r 2 m x5", 2, TyreCompound.Medium, 5)]
-    [InlineData("run 1 inter 2 laps", 1, TyreCompound.Intermediate, 2)]
-    public void RunCommandsParse(string input, int car, TyreCompound? tyre, int laps)
+    [InlineData("r m x5", 2, TyreCompound.Medium, 5)]
+    [InlineData("run inter 2 laps", 1, TyreCompound.Intermediate, 2)]
+    [InlineData("run 2 soft", 1, TyreCompound.Soft, 2)]
+    public void RunCommandsGoToTheSelectedCar(string input, int car, TyreCompound? tyre, int laps)
     {
         string[] drivers = { "Ana One", "Ben Two" };
-        SessionInput parsed = SessionScreenHost.Parse(input, 1, drivers);
+        SessionInput parsed = SessionScreenHost.Parse(input, car, drivers);
         SessionRunCommand run = Assert.IsType<SessionRunCommand>(parsed.Command);
         Assert.Equal(drivers[car - 1], run.DriverName);
         Assert.Equal(tyre, run.Tyre);
@@ -83,8 +84,11 @@ public sealed class SessionScreenTests
     public void OtherInputsParse()
     {
         string[] drivers = { "Ana One", "Ben Two" };
-        Assert.IsType<SessionAbortCommand>(SessionScreenHost.Parse("abort 2", 1, drivers).Command);
+        Assert.IsType<SessionAbortCommand>(SessionScreenHost.Parse("abort", 1, drivers).Command);
         Assert.Equal("Ben Two", SessionScreenHost.Parse("abort", 2, drivers).Command!.DriverName);
+        // A car number is the old syntax: the car is picked with 1 or 2.
+        Assert.Contains("no longer take a car number", SessionScreenHost.Parse("abort 2", 1, drivers).Error);
+        Assert.Contains("no longer take a car number", SessionScreenHost.Parse("run 1 soft 3", 1, drivers).Error);
         Assert.IsType<SessionAutoCommand>(SessionScreenHost.Parse("auto", 1, drivers).Command);
         Assert.Equal(4, SessionScreenHost.Parse("speed 4", 1, drivers).Speed);
         Assert.NotNull(SessionScreenHost.Parse("speed 3", 1, drivers).Error);
@@ -101,10 +105,11 @@ public sealed class SessionScreenTests
     {
         (GameSession game, TrackSession track) = Create(SessionKind.Qualifying);
         var host = new SessionScreenHost(new TestConsole(), track, game.State.PlayerTeam!.Name, "Monza", new Theme());
-        host.Submit("run 2 soft");
+        host.Submit("2");
+        host.Submit("run soft");
         Assert.Contains("out you go", host.Feedback);
         track.Step();
-        host.Submit("run 2 soft");
+        host.Submit("run soft");
         Assert.Contains("already on track", host.Feedback);
         host.SkipToEnd();
         Assert.True(track.IsFinished);
@@ -121,7 +126,7 @@ public sealed class SessionScreenTests
     public async Task LiveLoopTakesTypedCommandsAndSkipEndsTheSession()
     {
         (GameSession game, TrackSession track) = Create(SessionKind.Practice);
-        string keys = "run 1 medium 3\rskip\r";
+        string keys = "run medium 3\rskip\r";
         var host = new SessionScreenHost(
             new TestConsole().Width(80).Height(24),
             track,

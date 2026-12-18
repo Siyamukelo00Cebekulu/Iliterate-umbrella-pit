@@ -2,8 +2,15 @@ using System.Globalization;
 
 namespace PaddockMaster.Cli.RaceDisplay.Commands;
 
+/// <summary>
+/// Reads a typed pit-wall line. Car commands never name a car: they act on
+/// the car picked with 1 or 2, which the controller fills in.
+/// </summary>
 public static class CommandParser
 {
+    private const string CarNumberError = "Commands no longer take a car number.";
+    private const string CarNumberHint = "Press 1 or 2 on an empty line to pick the car, then type the command.";
+
     private static readonly string[] CommandNames =
     {
         "pit", "pace", "batt", "fuel", "attack", "defend",
@@ -90,32 +97,28 @@ public static class CommandParser
 
     private static CommandParseResult ParsePit(IReadOnlyList<string> tokens)
     {
+        if (tokens.Count >= 2 && IsCarNumber(tokens[1]))
+        {
+            return CarNumberFailure();
+        }
+
         if (tokens.Count >= 2 &&
             "cancel".StartsWith(tokens[1], StringComparison.OrdinalIgnoreCase))
         {
-            if (tokens.Count > 3 ||
-                (tokens.Count == 3 && !TryParseCar(tokens[2], out _)))
+            if (tokens.Count == 3 && IsCarNumber(tokens[2]))
             {
-                return Failure("Invalid pit-cancel command.", "Use `pit cancel [1|2]`.");
+                return CarNumberFailure();
             }
 
-            int? cancelCar = tokens.Count == 3
-                ? int.Parse(tokens[2], CultureInfo.InvariantCulture)
-                : null;
-            return Success(new CancelPitCallCommand(cancelCar));
+            return tokens.Count == 2
+                ? Success(new CancelPitCallCommand(null))
+                : Failure("Pit cancel does not take arguments.", "Use `pit cancel`.");
         }
 
         int index = 1;
-        int? carNumber = null;
-        if (index < tokens.Count && TryParseCar(tokens[index], out int parsedCar))
-        {
-            carNumber = parsedCar;
-            index++;
-        }
-
         if (index >= tokens.Count)
         {
-            return Failure("Pit timing is missing.", "Use `pit [1|2] now [compound]` or `pit [1|2] in <laps> [compound]`.");
+            return Failure("Pit timing is missing.", "Use `pit now [compound]` or `pit in <laps> [compound]`.");
         }
 
         int lapsFromNow;
@@ -130,7 +133,7 @@ public static class CommandParser
                 !int.TryParse(tokens[index++], NumberStyles.None, CultureInfo.InvariantCulture, out lapsFromNow) ||
                 lapsFromNow < 1)
             {
-                return Failure("Pit lap count must be a positive whole number.", "Example: `pit 1 in 3 hard`.");
+                return Failure("Pit lap count must be a positive whole number.", "Example: `pit in 3 hard`.");
             }
         }
         else
@@ -160,10 +163,10 @@ public static class CommandParser
 
         if (index != tokens.Count)
         {
-            return Failure("Too many pit-command arguments.", "Example: `pit 1 now soft`.");
+            return Failure("Too many pit-command arguments.", "Example: `pit now soft`.");
         }
 
-        return Success(new PitCallCommand(carNumber, lapsFromNow, tyre));
+        return Success(new PitCallCommand(null, lapsFromNow, tyre));
     }
 
     private static CommandParseResult ParseModeCommand<TMode>(
@@ -172,13 +175,22 @@ public static class CommandParser
         IReadOnlyList<(string Name, TMode Mode)> modes)
         where TMode : struct, Enum
     {
-        if (!TryReadCarAndMode(tokens, command, out int? car, out string? modeToken, out string? error))
+        if (tokens.Count >= 2 && IsCarNumber(tokens[1]))
         {
-            return Failure(error!, $"Use `{command} [1|2] <mode>`.");
+            return CarNumberFailure();
         }
 
+        if (tokens.Count != 2)
+        {
+            return Failure(
+                tokens.Count < 2 ? $"{command} mode is missing." : $"Expected one {command} mode.",
+                $"Use `{command} <mode>`.");
+        }
+
+        string modeToken = tokens[1];
+
         string[] names = modes.Select(mode => mode.Name).ToArray();
-        if (!TryResolve(modeToken!, names, out string? modeName, out error))
+        if (!TryResolve(modeToken, names, out string? modeName, out string? error))
         {
             return Failure(error!, $"Valid {command} modes: {string.Join(", ", names)}.");
         }
@@ -186,69 +198,27 @@ public static class CommandParser
         TMode mode = modes.Single(candidate => candidate.Name == modeName).Mode;
         PitWallCommand parsed = mode switch
         {
-            PitWallPaceMode pace => new SetPaceCommand(car, pace),
-            BatteryDeploymentMode battery => new SetBatteryCommand(car, battery),
-            FuelMixMode fuel => new SetFuelMixCommand(car, fuel),
+            PitWallPaceMode pace => new SetPaceCommand(null, pace),
+            BatteryDeploymentMode battery => new SetBatteryCommand(null, battery),
+            FuelMixMode fuel => new SetFuelMixCommand(null, fuel),
             _ => throw new InvalidOperationException("Unsupported mode command.")
         };
         return Success(parsed);
-    }
-
-    private static bool TryReadCarAndMode(
-        IReadOnlyList<string> tokens,
-        string command,
-        out int? car,
-        out string? mode,
-        out string? error)
-    {
-        car = null;
-        mode = null;
-        error = null;
-        if (tokens.Count < 2)
-        {
-            error = $"{command} mode is missing.";
-            return false;
-        }
-
-        int index = 1;
-        if (int.TryParse(tokens[index], NumberStyles.None, CultureInfo.InvariantCulture, out int parsedCar))
-        {
-            if (parsedCar is not (1 or 2))
-            {
-                error = "Car number must be 1 or 2.";
-                return false;
-            }
-
-            car = parsedCar;
-            index++;
-        }
-
-        if (index >= tokens.Count || index + 1 != tokens.Count)
-        {
-            error = $"Expected one {command} mode.";
-            return false;
-        }
-
-        mode = tokens[index];
-        return true;
     }
 
     private static CommandParseResult ParseBattleCommand(
         IReadOnlyList<string> tokens,
         bool attack)
     {
-        if (tokens.Count > 2 ||
-            (tokens.Count == 2 && !TryParseCar(tokens[1], out _)))
+        if (tokens.Count == 2 && IsCarNumber(tokens[1]))
         {
-            return Failure(
-                "Battle command accepts an optional car number.",
-                $"Use `{(attack ? "attack" : "defend")} [1|2]`.");
+            return CarNumberFailure();
         }
 
-        int? car = tokens.Count == 2
-            ? int.Parse(tokens[1], CultureInfo.InvariantCulture)
-            : null;
-        return Success(new BattleCommand(car, attack));
+        string name = attack ? "attack" : "defend";
+        return tokens.Count == 1
+            ? Success(new BattleCommand(null, attack))
+            : Failure($"{(attack ? "Attack" : "Defend")} does not take arguments.", $"Use `{name}`.");
     }
 
     private static CommandParseResult ParseTeamOrders(IReadOnlyList<string> tokens)
@@ -276,15 +246,19 @@ public static class CommandParser
 
     private static CommandParseResult ParseRadio(IReadOnlyList<string> tokens)
     {
-        if (tokens.Count != 3 ||
-            !TryParseCar(tokens[1], out int car) ||
-            !int.TryParse(tokens[2], NumberStyles.None, CultureInfo.InvariantCulture, out int option) ||
-            option < 1)
+        if (tokens.Count == 3 && IsCarNumber(tokens[1]))
         {
-            return Failure("Radio reply needs a car and positive option number.", "Use `radio <1|2> <option number>`.");
+            return CarNumberFailure();
         }
 
-        return Success(new ReplyToRadioCommand(car, option));
+        if (tokens.Count != 2 ||
+            !int.TryParse(tokens[1], NumberStyles.None, CultureInfo.InvariantCulture, out int option) ||
+            option < 1)
+        {
+            return Failure("Radio reply needs a positive option number.", "Use `radio <option number>`.");
+        }
+
+        return Success(new ReplyToRadioCommand(null, option));
     }
 
     private static CommandParseResult ParseSpeed(IReadOnlyList<string> tokens)
@@ -306,11 +280,10 @@ public static class CommandParser
             : Failure("Skip does not take arguments.", "Use `skip`.");
     }
 
-    private static bool TryParseCar(string value, out int car)
-    {
-        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out car) &&
-            car is 1 or 2;
-    }
+    /// <summary>A bare 1 or 2 where the old syntax put the car.</summary>
+    private static bool IsCarNumber(string value) => value is "1" or "2";
+
+    private static CommandParseResult CarNumberFailure() => Failure(CarNumberError, CarNumberHint);
 
     private static bool TryResolve(
         string input,

@@ -8,7 +8,7 @@ public static class TalksText
     /// <summary>The market column for someone who will not talk.</summary>
     public const string NoTalks = "NO TALKS";
 
-    /// <summary>"Let go: no talks for 5 races", or null when they will talk.</summary>
+    /// <summary>"Let go: back in 5 races", short enough for the market card, or null when they will talk.</summary>
     public static string? Closed(TalksClosedReason? reason, int closedRaces)
     {
         if (closedRaces <= 0)
@@ -16,13 +16,13 @@ public static class TalksText
             return null;
         }
 
-        string why = reason switch
+        string races = NegotiationRules.Races(closedRaces);
+        return reason switch
         {
-            TalksClosedReason.Released => "Let go",
-            TalksClosedReason.LeftForRival => "Left you",
-            _ => "Walked out"
+            TalksClosedReason.Released => $"Let go: back in {races}",
+            TalksClosedReason.LeftForRival => $"Left you: back in {races}",
+            _ => $"Walked out: wait {races}"
         };
-        return $"{why}: no talks for {NegotiationRules.Races(closedRaces)}";
     }
 
     /// <summary>What an offer screen says about the person's demand and patience.</summary>

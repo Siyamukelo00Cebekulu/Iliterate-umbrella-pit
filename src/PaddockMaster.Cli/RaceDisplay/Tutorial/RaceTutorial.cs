@@ -170,7 +170,7 @@ public sealed class RaceTutorial
             new[]
             {
                 "The {marker} in {TIMING} shows your cars. Keys and commands act on",
-                "the selected car, named at the start of the {command line}."
+                "the car you pick with `1` or `2`, named on the {command line}."
             },
             "Press `2` to select your second car.",
             (_, now) => now.SelectedCar == 2),
@@ -214,10 +214,10 @@ public sealed class RaceTutorial
             "PIT STOPS",
             new[]
             {
-                "Type in the {command line} and press `ENTER`. A pit call waits until",
-                "the car reaches the pit entry; `pit cancel` takes it back."
+                "Type in the {command line} and press `ENTER`: it goes to car 2, the",
+                "selected car. A pit call waits for the pit entry; `pit cancel` undoes it."
             },
-            "Type `pit 2 now hard` and press `ENTER`.",
+            "Type `pit now hard` and press `ENTER`.",
             (start, now) => now.PitCalls > start.PitCalls),
         new TutorialStep(
             "RACE SPEED",

@@ -10,23 +10,24 @@ public sealed class PitWallLeverTests
     private static readonly Guid TeamId = Guid.NewGuid();
 
     [Theory]
-    [InlineData("batt 1 attack")]
-    [InlineData("fuel 2 lean")]
-    [InlineData("attack 1")]
-    [InlineData("defend 2")]
-    [InlineData("orders hold")]
-    [InlineData("pace 1 tyresave")]
-    [InlineData("pace 2 fuelsave")]
-    public void PitWallCallsAreQueuedForTheNextSector(string input)
+    [InlineData(1, "batt attack")]
+    [InlineData(2, "fuel lean")]
+    [InlineData(1, "attack")]
+    [InlineData(2, "defend")]
+    [InlineData(1, "orders hold")]
+    [InlineData(1, "pace tyresave")]
+    [InlineData(2, "pace fuelsave")]
+    public void PitWallCallsAreQueuedForTheNextSector(int car, string input)
     {
         RaceSimulationSession session = CreateSession();
-        CommandParseResult parsed = CommandParser.Parse(input);
-        Assert.True(parsed.Succeeded, parsed.Error);
+        var controller = new PitWallCommandController(session);
+        Assert.True(controller.SelectCar(car, availableCars: 2));
 
-        RaceCommandSubmission result = session.Submit(parsed.Command!);
+        CommandProcessingResult result = controller.Process(input);
 
-        Assert.Equal(RaceCommandSubmissionStatus.Queued, result.Status);
-        Assert.Equal(1, result.AppliesOnLap);
+        Assert.True(result.ParseResult.Succeeded, result.ParseResult.Error);
+        Assert.Equal(RaceCommandSubmissionStatus.Queued, result.Submission!.Status);
+        Assert.Equal(1, result.Submission.AppliesOnLap);
     }
 
     [Fact]

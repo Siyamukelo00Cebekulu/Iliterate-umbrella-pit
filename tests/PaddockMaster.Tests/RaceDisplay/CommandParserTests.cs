@@ -8,17 +8,17 @@ namespace PaddockMaster.Tests.RaceDisplay;
 public sealed class CommandParserTests
 {
     [Theory]
-    [InlineData("pit 1 now soft")]
-    [InlineData("pi 2 in 3 h")]
-    [InlineData("pit cancel 1")]
-    [InlineData("pace 2 push")]
-    [InlineData("pa 1 tyresave")]
-    [InlineData("batt 2 balanced")]
+    [InlineData("pit now soft")]
+    [InlineData("pi in 3 h")]
+    [InlineData("pit cancel")]
+    [InlineData("pace push")]
+    [InlineData("pa tyresave")]
+    [InlineData("batt balanced")]
     [InlineData("fuel rich")]
-    [InlineData("attack 1")]
+    [InlineData("attack")]
     [InlineData("defend")]
     [InlineData("orders letthrough")]
-    [InlineData("radio 2 3")]
+    [InlineData("radio 3")]
     [InlineData("speed 8")]
     [InlineData("skip")]
     public void ParsedCommandCanBeSubmittedToSession(string input)
@@ -38,16 +38,17 @@ public sealed class CommandParserTests
     [Fact]
     public void ParserAcceptsCaseInsensitiveUnambiguousPrefixes()
     {
-        CommandParseResult parsed = CommandParser.Parse("PaCe 2 PuS");
+        CommandParseResult parsed = CommandParser.Parse("PaCe PuS");
 
-        Assert.Equal(new SetPaceCommand(2, PitWallPaceMode.Push), parsed.Command);
+        Assert.Equal(new SetPaceCommand(null, PitWallPaceMode.Push), parsed.Command);
     }
 
     [Theory]
     [InlineData("p", "Ambiguous")]
     [InlineData("s", "Ambiguous")]
-    [InlineData("pace 3 push", "car number")]
-    [InlineData("radio 1 0", "positive option")]
+    [InlineData("pace 3 push", "one pace mode")]
+    [InlineData("radio 0", "positive option")]
+    [InlineData("attack now", "does not take arguments")]
     [InlineData("pit in zero hard", "positive whole number")]
     [InlineData("speed 3", "Unsupported race speed")]
     [InlineData("pace", "mode is missing")]
@@ -60,6 +61,25 @@ public sealed class CommandParserTests
         Assert.Contains(expectedError, parsed.Error, StringComparison.OrdinalIgnoreCase);
         Assert.NotNull(parsed.Hint);
         Assert.Contains("INVALID:", CommandFeedback.Format(parsed));
+    }
+
+    [Theory]
+    [InlineData("pit 1 now soft")]
+    [InlineData("pit 2 in 3 hard")]
+    [InlineData("pit cancel 1")]
+    [InlineData("pace 2 push")]
+    [InlineData("batt 1 attack")]
+    [InlineData("fuel 2 lean")]
+    [InlineData("attack 1")]
+    [InlineData("defend 2")]
+    [InlineData("radio 1 2")]
+    public void TheOldCarNumberSyntaxSaysHowToPickTheCar(string input)
+    {
+        CommandParseResult parsed = CommandParser.Parse(input);
+
+        Assert.False(parsed.Succeeded);
+        Assert.Equal("Commands no longer take a car number.", parsed.Error);
+        Assert.Contains("Press 1 or 2", parsed.Hint);
     }
 
     [Theory]
@@ -122,7 +142,7 @@ public sealed class CommandParserTests
         var session = new FakeRaceSession();
         var controller = new PitWallCommandController(session);
 
-        CommandProcessingResult pit = controller.Process("pit 1 in 3 hard");
+        CommandProcessingResult pit = controller.Process("pit in 3 hard");
 
         Assert.True(pit.Succeeded);
         Assert.Equal("QUEUED · applies on lap 4", controller.Feedback);
@@ -137,7 +157,7 @@ public sealed class CommandParserTests
             new PitCallCommand(1, 3, PitWallTyre.Hard),
             session.SubmittedCommand);
 
-        CommandProcessingResult cancel = controller.Process("pit cancel 1");
+        CommandProcessingResult cancel = controller.Process("pit cancel");
 
         Assert.True(cancel.Succeeded);
         Assert.Null(controller.PendingPitIndicator);
@@ -153,7 +173,7 @@ public sealed class CommandParserTests
         CommandParseResult result = CommandParser.Parse(input);
 
         Assert.Equal(new SetPausedCommand(paused), result.Command);
-        Assert.IsType<SetPaceCommand>(CommandParser.Parse("pa 1 push").Command);
+        Assert.IsType<SetPaceCommand>(CommandParser.Parse("pa push").Command);
         Assert.False(CommandParser.Parse("pause now").Succeeded);
     }
 
@@ -182,8 +202,9 @@ public sealed class CommandParserTests
     [InlineData("batt attack", "SetBatteryCommand { CarNumber = 2")]
     [InlineData("fuel lean", "SetFuelMixCommand { CarNumber = 2")]
     [InlineData("attack", "BattleCommand { CarNumber = 2")]
-    [InlineData("pace 1 push", "SetPaceCommand { CarNumber = 1")]
-    public void CommandsWithoutACarNumberGoToTheSelectedCar(string input, string expected)
+    [InlineData("defend", "BattleCommand { CarNumber = 2")]
+    [InlineData("radio 1", "ReplyToRadioCommand { CarNumber = 2")]
+    public void CommandsGoToTheSelectedCar(string input, string expected)
     {
         var session = new FakeRaceSession();
         var controller = new PitWallCommandController(session);
@@ -246,11 +267,12 @@ public sealed class CommandParserTests
                 AppliesOnLap: 5)
         };
         var controller = new PitWallCommandController(session);
-        controller.Process("pit 1 in 3 hard");
+        controller.Process("pit in 3 hard");
         session.NextSubmission = new RaceCommandSubmission(
             RaceCommandSubmissionStatus.Queued,
             AppliesOnLap: 2);
-        controller.Process("pit 2 now soft");
+        controller.SelectCar(2, availableCars: 2);
+        controller.Process("pit now soft");
 
         Assert.Equal(
             "CAR 1 BOX IN 3 · HARD  CAR 2 BOX THIS LAP · SOFT",
@@ -259,7 +281,8 @@ public sealed class CommandParserTests
         controller.UpdateCurrentLap(2);
         Assert.Equal("CAR 1 BOX IN 3 · HARD", controller.PendingPitIndicator);
 
-        controller.Process("pit cancel 1");
+        controller.SelectCar(1, availableCars: 2);
+        controller.Process("pit cancel");
         Assert.Null(controller.PendingPitIndicator);
     }
 
@@ -268,7 +291,7 @@ public sealed class CommandParserTests
     {
         var session = new FakeRaceSession();
         var controller = new PitWallCommandController(session);
-        controller.Process("pit 1 in 3 hard");
+        controller.Process("pit in 3 hard");
 
         controller.UpdateCurrentLap(3);
         Assert.Equal("CAR 1 BOX IN 3 · HARD", controller.PendingPitIndicator);
@@ -287,12 +310,13 @@ public sealed class CommandParserTests
                 AppliesAtTick: 4)
         };
         var controller = new PitWallCommandController(session);
-        controller.Process("pit 1 in 3 hard");
+        controller.Process("pit in 3 hard");
 
         session.NextSubmission = new RaceCommandSubmission(
             RaceCommandSubmissionStatus.Rejected,
             Reason: "pit entry already passed");
-        CommandProcessingResult rejected = controller.Process("pit 2 now soft");
+        controller.SelectCar(2, availableCars: 2);
+        CommandProcessingResult rejected = controller.Process("pit now soft");
 
         Assert.False(rejected.Succeeded);
         Assert.Equal("REJECTED: pit entry already passed", controller.Feedback);

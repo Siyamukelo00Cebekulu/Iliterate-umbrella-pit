@@ -5,8 +5,8 @@ namespace PaddockMaster.Cli.RaceDisplay.Commands;
 /// <summary>
 /// Turns typed pit-wall input into session submissions. Holds the client-side
 /// state of the pit wall: race speed, pause, the selected car, and pending pit
-/// calls per car. Car-specific commands typed without a car number are sent for
-/// the selected car.
+/// calls per car. Typed car commands never name a car; they are sent for the
+/// car selected with 1 or 2.
 /// </summary>
 public sealed class PitWallCommandController
 {
@@ -312,6 +312,7 @@ public sealed class PitWallCommandController
             SetBatteryCommand { CarNumber: null } battery => battery with { CarNumber = car },
             SetFuelMixCommand { CarNumber: null } fuel => fuel with { CarNumber = car },
             BattleCommand { CarNumber: null } battle => battle with { CarNumber = car },
+            ReplyToRadioCommand { CarNumber: null } reply => reply with { CarNumber = car },
             _ => command
         };
     }

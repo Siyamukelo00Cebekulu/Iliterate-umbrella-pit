@@ -171,7 +171,7 @@ public sealed class RaceTutorialTests
         Press("TIMING SCREEN", Key(ConsoleKey.F2));
         Press("RACE DATA", Key(ConsoleKey.F3));
         Press("BACK TO THE MAP", Key(ConsoleKey.F1));
-        Press("PIT STOPS", Type("pit 2 now hard"));
+        Press("PIT STOPS", Type("pit now hard"));
         Press("RACE SPEED", Type("speed 4"));
         Press("HELP", Char('?'));
         script.Add((() => host?.IsHelpOpen == true, Key(ConsoleKey.Escape)));

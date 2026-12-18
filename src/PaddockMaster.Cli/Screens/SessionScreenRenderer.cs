@@ -24,7 +24,7 @@ public sealed record SessionScreenState(
 public sealed class SessionScreenRenderer
 {
     public const int TimingWidth = 44;
-    public const string Hints = "run [1|2] [tyre] [laps] · abort · skip · ? help";
+    public const string Hints = "1/2 car · run [tyre] [laps] · abort · skip · ? help";
     private readonly Theme _theme;
 
     public SessionScreenRenderer(Theme theme)

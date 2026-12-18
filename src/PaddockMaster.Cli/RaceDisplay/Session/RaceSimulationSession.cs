@@ -972,17 +972,23 @@ public sealed class RaceSimulationSession : IRaceSession
 
     private RaceCommandSubmission ReplyToRadio(ReplyToRadioCommand command)
     {
-        if (command.CarNumber is < 1 or > 2 ||
-            command.CarNumber > _playerDriverNames.Length)
+        int car = command.CarNumber ?? 1;
+        if (car is < 1 or > 2 ||
+            car > _playerDriverNames.Length)
         {
-            return Reject($"Car {command.CarNumber} is not available for the player team.");
+            return Reject($"Car {car} is not available for the player team.");
         }
 
         int historyIndex = _radioHistory.FindLastIndex(entry =>
-            entry.CarNumber == command.CarNumber && entry.Message.NeedsReply);
+            entry.CarNumber == car && entry.Message.NeedsReply);
         if (historyIndex < 0)
         {
-            return Reject("There is no active radio recommendation for that car.");
+            // The question is the other car's: say which car to pick.
+            RadioHistoryEntry? waiting = _radioHistory.LastOrDefault(entry =>
+                entry.CarNumber != car && entry.Message.NeedsReply);
+            return Reject(waiting is { CarNumber: int other }
+                ? $"Car {car} has no question waiting. Car {other} does: press {other}, then `radio {command.OptionNumber}`."
+                : "There is no active radio recommendation for that car.");
         }
 
         RadioHistoryEntry entry = _radioHistory[historyIndex];
@@ -1022,16 +1028,16 @@ public sealed class RaceSimulationSession : IRaceSession
             _ => "Copy."
         };
         AppendRadioMessage(
-            command.CarNumber,
+            car,
             _simulation.GetSnapshot().CurrentLap,
             RadioMessageType.Driver,
-            _playerDriverNames[command.CarNumber - 1],
+            _playerDriverNames[car - 1],
             "Chief Engineer",
             replyText,
             needsReply: false,
             quickOptions: null,
             actions: null,
-            strategyKey: $"radio-reply-{command.CarNumber}-{_radioHistory.Count}");
+            strategyKey: $"radio-reply-{car}-{_radioHistory.Count}");
         return result;
     }
 

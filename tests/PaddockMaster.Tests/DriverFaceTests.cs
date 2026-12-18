@@ -93,9 +93,9 @@ public sealed class DriverFaceTests
         string countered = string.Join('\n', Render(session, drivers.FindIndex(driver => driver.Id == other.Id)));
 
         Assert.Contains(TalksText.NoTalks, released);
-        Assert.Contains("Let go: no talks for 5 races", released);
+        Assert.Contains("Let go: back in 5 races", released);
         Assert.Contains(CarPartsRenderer.Money(asking), countered);
-        Assert.Contains("ENTER: make an offer (2 left)", countered);
+        Assert.Contains("ENTER: offer (2 left)", countered);
     }
 
     private static GameSession CreateSession()

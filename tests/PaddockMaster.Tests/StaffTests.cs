@@ -366,7 +366,7 @@ public sealed class StaffTests
         AssertFits(frame);
         string text = string.Join('\n', frame);
         Assert.Contains(TalksText.NoTalks, text);
-        Assert.Contains("Let go: no talks for 5 races", text);
+        Assert.Contains("Let go: back in 5 races", text);
     }
 
     [Fact]

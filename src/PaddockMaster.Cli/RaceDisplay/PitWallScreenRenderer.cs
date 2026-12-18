@@ -502,7 +502,7 @@ public sealed partial class PitWallScreenRenderer
     private Panel BuildCommandLine(RaceView view)
     {
         string status = string.IsNullOrWhiteSpace(view.CommandStatus)
-            ? "1/2 select car | +/- pace | Space pause | pit now hard | pace push | radio 1 1 | speed 8"
+            ? "1/2 select car | +/- pace | Space pause | pit now hard | pace push | radio 1 | speed 8"
             : view.CommandStatus;
         if (_theme.Ascii)
         {

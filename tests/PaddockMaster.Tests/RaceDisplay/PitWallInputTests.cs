@@ -15,28 +15,29 @@ public sealed class PitWallInputTests
         var session = new TwoCarSession();
         PitWallScreenHost host = CreateHost(
             session,
-            Keys("2+pit now\rpace 1 std\r"),
+            // The 1 in `pit in 1` is typed: it neither selects car 1 nor names a car.
+            Keys("2+pit in 1\r1pace std\r"),
             out TestConsole console);
 
         await RunBrieflyAsync(host);
 
-        Assert.Equal(2, host.SelectedCar);
+        Assert.Equal(1, host.SelectedCar);
         Assert.Equal(
             new PitWallCommand[]
             {
                 new SetPaceCommand(2, PitWallPaceMode.Push),
-                new PitCallCommand(2, 0, null),
+                new PitCallCommand(2, 1, null),
                 new SetPaceCommand(1, PitWallPaceMode.Standard)
             },
             session.Submitted);
-        Assert.Contains("CAR 2 >", console.Output);
+        Assert.Contains("CAR 1 >", console.Output);
     }
 
     [Fact]
     public async Task UpArrowRecallsThePreviousCommand()
     {
         var session = new TwoCarSession();
-        IEnumerable<ConsoleKeyInfo> keys = Keys("pace 1 push\r")
+        IEnumerable<ConsoleKeyInfo> keys = Keys("pace push\r")
             .Append(new ConsoleKeyInfo('\0', ConsoleKey.UpArrow, false, false, false))
             .Concat(Keys("\r"));
         PitWallScreenHost host = CreateHost(session, keys, out _);
@@ -56,7 +57,7 @@ public sealed class PitWallInputTests
     public async Task SpaceInsideACommandIsTypedNotAPause()
     {
         var session = new TwoCarSession();
-        PitWallScreenHost host = CreateHost(session, Keys("pit 2 now\r"), out _);
+        PitWallScreenHost host = CreateHost(session, Keys("2pit now\r"), out _);
 
         await RunBrieflyAsync(host);
 

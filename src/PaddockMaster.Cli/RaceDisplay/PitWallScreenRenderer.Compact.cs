@@ -322,7 +322,10 @@ public sealed partial class PitWallScreenRenderer
             : radio.UnreadCount > 0 ? $"RADIO {radio.UnreadCount} NEW" : "RADIO";
         if (pending is not null)
         {
-            title += $" {(_theme.Ascii ? "-" : "·")} radio {pendingCar?.ToString(CultureInfo.InvariantCulture) ?? "<car>"} <n>";
+            // Replies go to the selected car: point at the other car's key when the call is theirs.
+            title += $" {(_theme.Ascii ? "-" : "·")} " + (pendingCar is int car && car != view.SelectedCar
+                ? $"pick car {car.ToString(CultureInfo.InvariantCulture)}"
+                : "radio <n>");
         }
 
         return BuildMarkupPanel(title, string.Join(Environment.NewLine, lines.Take(innerHeight)));

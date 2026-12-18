@@ -1,7 +1,9 @@
 using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Cli.RaceDisplay.Commands;
+using PaddockMaster.Cli.RaceDisplay.Layouts;
 using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Core;
+using Spectre.Console.Testing;
 
 namespace PaddockMaster.Tests.RaceDisplay;
 
@@ -85,10 +87,44 @@ public sealed class RaceConditionsViewTests
         RadioMessageView call = view.Radio!.Messages.Last(message => message.NeedsReply);
         Assert.Contains("Box this lap (Wet)", call.QuickOptions!);
 
-        CommandProcessingResult reply = new PitWallCommandController(session).Process("radio 1 1");
+        CommandProcessingResult reply = new PitWallCommandController(session).Process("radio 1");
         Assert.True(reply.Succeeded, reply.Feedback);
         Assert.Contains(session.CommandHistory, command =>
             command.Command is PitCommand { Tyre: TyreCompound.Wet });
+    }
+
+    [Fact]
+    public void ARadioReplyGoesToTheSelectedCarAndPointsAtTheCarThatAsked()
+    {
+        double[] rain = new double[] { 0 }.Concat(Enumerable.Repeat(0.9, 9)).ToArray();
+        RaceSimulationSession session = CreateSession(
+            new RaceSettings(true, false, true, new[] { Player }, rain));
+        for (int tick = 0; tick < 9; tick++)
+        {
+            session.Step();
+        }
+
+        var controller = new PitWallCommandController(session);
+        bool Asks(string driver) => session.GetView(TeamId, 1).Radio!.Messages
+            .Any(message => message.NeedsReply && message.Recipient == driver);
+        if (Asks("Driver A") && Asks("Driver B"))
+        {
+            // Both drivers asked: answer car 1, so only car 2 is still waiting.
+            Assert.True(controller.Process("radio 1").Succeeded, controller.Feedback);
+        }
+
+        int asking = Asks("Driver A") ? 1 : 2;
+        int quiet = 3 - asking;
+        Assert.True(controller.SelectCar(quiet, availableCars: 2));
+
+        var console = new TestConsole().Width(80).Height(24);
+        console.Write(new PitWallScreenRenderer(new Theme()).Build(
+            session.GetView(TeamId, quiet), 80, 24, 1, PitWallScreenFocus.PitWall));
+        CommandProcessingResult wrong = controller.Process("radio 1");
+
+        Assert.Contains($"pick car {asking}", console.Output);
+        Assert.False(wrong.Succeeded);
+        Assert.Contains($"Car {quiet} has no question waiting. Car {asking} does: press {asking}, then `radio 1`.", wrong.Feedback);
     }
 
     [Fact]

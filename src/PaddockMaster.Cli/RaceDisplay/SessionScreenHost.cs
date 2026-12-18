@@ -93,7 +93,11 @@ public sealed class SessionScreenHost
 
     public string? Feedback => _feedback;
 
-    /// <summary>Reads one typed line. Commands without a car number go to <paramref name="selectedCar"/>.</summary>
+    /// <summary>
+    /// Reads one typed line. Commands never name a car: they go to
+    /// <paramref name="selectedCar"/>, picked with 1 or 2, and a number in
+    /// `run` is the lap count.
+    /// </summary>
     public static SessionInput Parse(string input, int selectedCar, IReadOnlyList<string> drivers)
     {
         string[] words = input.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -143,7 +147,7 @@ public sealed class SessionScreenHost
         int car = selectedCar;
         int? laps = null;
         TyreCompound? tyre = null;
-        bool carGiven = false;
+        bool run = !"abort".StartsWith(verb) && !"box".StartsWith(verb) && !"auto".StartsWith(verb);
         foreach (string word in rest)
         {
             if (word is "out" or "on" or "for" or "laps" or "lap" or "now")
@@ -161,15 +165,13 @@ public sealed class SessionScreenHost
             }
             else if (int.TryParse(word, out int number))
             {
-                if (!carGiven && laps is null && tyre is null && number is 1 or 2)
+                // Only `run` takes a number, once: anything else is the old car number.
+                if (!run || laps is not null)
                 {
-                    car = number;
-                    carGiven = true;
+                    return new SessionInput(Error: "Commands no longer take a car number: press 1 or 2 to pick the car.");
                 }
-                else
-                {
-                    laps = number;
-                }
+
+                laps = number;
             }
             else
             {

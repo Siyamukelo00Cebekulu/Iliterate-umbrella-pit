@@ -131,7 +131,7 @@ public sealed class FullRaceTests
             script ?? new Dictionary<int, string>
             {
                 [0] = "2pace push\r",
-                [7] = "pit 1 now soft\r",
+                [7] = "1pit now soft\r",
                 [12] = "?\u001b",
                 [20] = "  "
             });

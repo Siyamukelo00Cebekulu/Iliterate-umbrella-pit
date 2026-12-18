@@ -1,5 +1,9 @@
 namespace PaddockMaster.Cli.RaceDisplay.Commands;
 
+/// <summary>
+/// A pit-wall command. A car command's CarNumber is null as typed and is
+/// filled with the selected car before it reaches the race.
+/// </summary>
 public abstract record PitWallCommand;
 
 public sealed record PitCallCommand(
@@ -21,7 +25,7 @@ public sealed record BattleCommand(int? CarNumber, bool Attack) : PitWallCommand
 
 public sealed record SetTeamOrdersCommand(TeamOrder Order) : PitWallCommand;
 
-public sealed record ReplyToRadioCommand(int CarNumber, int OptionNumber) : PitWallCommand;
+public sealed record ReplyToRadioCommand(int? CarNumber, int OptionNumber) : PitWallCommand;
 
 public sealed record SetRaceSpeedCommand(int Multiplier) : PitWallCommand;
 

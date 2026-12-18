@@ -163,7 +163,7 @@ public sealed class PitWallHardeningTests
             .Height(50);
         var session = new FakeRaceSession();
         var input = new BufferedRaceKeyInput(
-            "pace 2 push\r".Select(character => new ConsoleKeyInfo(
+            "pace push\r".Select(character => new ConsoleKeyInfo(
                 character,
                 character == '\r' ? ConsoleKey.Enter : (ConsoleKey)char.ToUpperInvariant(character),
                 false,
@@ -181,7 +181,7 @@ public sealed class PitWallHardeningTests
 
         await host.RunAsync(speedMultiplier: 8);
 
-        Assert.Equal(new SetPaceCommand(2, PitWallPaceMode.Push), session.LastCommand);
+        Assert.Equal(new SetPaceCommand(1, PitWallPaceMode.Push), session.LastCommand);
         Assert.True(session.IsFinished);
     }
 

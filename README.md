@@ -355,7 +355,7 @@ watch the laps come in; the red drop zone shows who is out of Q1 and Q2.
  │ 20 ►K. Nakamura -:--.---          pit    │ │                                │
  └──────────────────────────────────────────┘ └────────────────────────────────┘
 ┌─ CAR 1 ──────────────────────────────────────────────────────────────────────┐
-│ > run 2 soft_                run [1|2] [tyre] [laps] · abort · skip · ? help │
+│ > run soft 2_            1/2 car · run [tyre] [laps] · abort · skip · ? help │
 └──────────────────────────────────────────────────────────────────────────────┘
  1 / 2 select a car · Space pause · speed 1|2|4|8 · skip hands the cars to the …
 ```
@@ -386,7 +386,7 @@ LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN
 │                          S CURVES  ⢹⡀   ⠈••  ││ WINDOW No stop  NEXT -       │
 │                                     ⠉⠙⠒•  •• ││ PIT NOW +2.6s  REJOIN P20    │
 │                                        ⠈2⡀ 1 │╰──────────────────────────────╯
-│                                          ⠙•⠁ │╭─RADIO · radio 1 <n>──────────╮
+│                                          ⠙•⠁ │╭─RADIO · radio <n>────────────╮
 │ 1 2 you  • field  SC safety car              ││ L0 ENG > Idris ... [reply]   │
 ╰──────────────────────────────────────────────╯│ Stay out; the best one-stop  │
 ╭─YOUR CARS────────────────────────────────────╮│ plan is 0.8s slower. Best…   │
@@ -394,7 +394,7 @@ LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN
 │ 2 K. NAKAMURA P10 ▲1 M 13L ██░░░ 62kg STD    ││ 2 Stay out                   │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────╯
 ╭──────────────────────────────────────────────────────────────────────────────╮
-│ > pit 1 in 3 hard  ? help  1/2 car  +/- pace  Space pause  pit now hard      │
+│ > pit in 3 hard    ? help  1/2 car  +/- pace  Space pause  pit now hard      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -431,7 +431,7 @@ PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● G
 │                                                                                •⡄      • ││ PIT NOW +2.6s  REJOIN P20                    │
 │                                                                                 ⠙2     1 ││ TRAFFIC Clear                                │
 │                                                                                  ⠈⠧⣀ •⡼⠁ │╰──────────────────────────────────────────────╯
-│                                                                                    ⠈⠉⠁   │╭─RADIO · radio 1 <n>──────────────────────────╮
+│                                                                                    ⠈⠉⠁   │╭─RADIO · radio <n>────────────────────────────╮
 │                                                                                          ││ L0 ENG > Idris Hassan [reply]                │
 │                                                                                          ││ Stay out; the best one-stop plan is 0.8s     │
 │                                                                                          ││ slower. Best modeled pace: Push.             │
@@ -442,7 +442,7 @@ PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● G
 │ 2 K. NAKAMURA  P10 ▲1  M 13L ███░░░░░  FUEL 62.2kg  Neutral                              ││                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────╯
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ > pit 1 in 3 hard  ? help  1/2 car  +/- pace  Space pause  pit now hard                                                                  │
+│ > pit in 3 hard    ? help  1/2 car  +/- pace  Space pause  pit now hard                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -507,7 +507,7 @@ PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● G
 │  11 Oscar Berg              +21.4 M13      +2.1 1:34.397   │╭─STRATEGY─────────────────────────────────────╮
 │ ►12 Idris Hassan            +22.7 M13      +1.3 1:34.851   ││ WINDOW No stop  NEXT --  STOPS 0             │
 │  13 Ruben Okafor            +23.6 M13      +0.8 1:34.105   │╰──────────────────────────────────────────────╯
-│  14 Lina Tanaka             +24.4 M13      +0.9 1:35.206   │╭─RADIO · 0 UNREAD · radio 1 <n>───────────────╮
+│  14 Lina Tanaka             +24.4 M13      +0.9 1:35.206   │╭─RADIO · 0 UNREAD · radio <n>─────────────────╮
 │  15 Zara Moreau             +24.9 M13      +0.5 1:34.572   ││ L0 ENG > Idris Hassan [reply]                │
 │  16 Rafael Torres           +26.1 M13      +1.2 1:35.706   ││ Stay out; the best one-stop plan is 0.8s…    │
 │  17 Daniel Costa            +29.6 M13      +3.5 1:34.905   ││ 1 Set Push pace                              │
@@ -522,7 +522,7 @@ PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● G
 │ No race control events.                             ││ L13 Bluebird Racing passes Comet Grand Prix on lap  │
 ╰─────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯
 ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ > pit 1 in 3 hard  ? help  1/2 car  +/- pace  Space pause  pit now hard                                    │
+│ > pit in 3 hard    ? help  1/2 car  +/- pace  Space pause  pit now hard                                    │
 ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -664,16 +664,75 @@ their pace. Releasing a driver costs half the wages left on the deal. The
 **History** tab lists every season of the career, and the calendar goes back
 through past seasons.
 
+### Contract talks
+
+Signing a driver or hiring a member of staff is a negotiation, and the same
+rules apply to both:
+
+- The market's **WANTS** column is what they ask now. Offer that and they sign.
+- Everyone also has a lowest salary they will take, between 80% and 100% of
+  their ask, which you never see. An offer at or above it is signed at the
+  salary you offered.
+- An offer below it gets a counter-offer: they come part of the way down, and
+  the market shows their new ask and how many offers you have left.
+- A third offer under their price, or any offer under 70% of their ask, ends
+  talks until after the next race.
+- Counter-offers last for the season. A new season starts talks afresh.
+
+#### Signing a driver
+
+In the **Driver market**, pick a free agent and press Enter. Choose the
+contract length, then the salary: the offer screen starts at their current
+ask. After a counter-offer it comes back with their new ask, until they sign,
+walk out, or you press Esc.
+
+#### Hiring staff
+
+In the **Staff market**, Left/Right picks the role and Up/Down a candidate.
+Press Enter for three choices:
+
+- **Sign for … a race**: their current ask, which they always accept.
+- **Offer less**: type a salary. They sign, counter, or walk out, as above.
+  After a counter you are back at the three choices, with their new ask.
+- **Not now**.
+
+Only the salary is negotiated:
+
+- Staff at a rival team (marked **POACH**) ask a fifth more than a free agent,
+  and their team is paid a release fee.
+- The person you replace is paid severance: up to three races of their salary.
+- Both are fixed amounts, paid only once the new person signs. You need them,
+  plus the first race's salary, in the bank before anyone will hear an offer.
+- A better HR & Recruitment manager lowers everyone's wage demands and makes
+  the scouted ratings (marked `~`) exact.
+
+Staff contracts run 10 races and renew by themselves, at the higher of their
+current salary and the going rate for their rating; renewals are not
+negotiated. When a rival bids for one of your staff, match the offer or let
+them go for a release fee before the next race. If you do nothing, they leave.
+
+#### Burnt bridges
+
+Some people will not sign for you again for five races:
+
+- a driver you release,
+- staff you let go, or replace by hiring someone else,
+- staff who leave you for a rival, so you cannot poach them straight back.
+
+The market marks them **NO TALKS** and says when they will talk again. Rival
+teams can still sign them.
+
 ### Practice and qualifying
 
 Both sessions run a sector every 10 seconds at 1x. Either one can also be
-simulated from the menu, and the team runs the cars.
+simulated from the menu, and the team runs the cars. As in the race, orders go
+to the car picked with `1` or `2`; a number after `run` is the lap count.
 
 | Command | Purpose |
 |---|---|
-| `run [1\|2] [tyre] [laps]` | Out lap, timed laps, then back in |
-| `abort [1\|2]` | Abandon the lap and come in |
-| `auto [1\|2]` | The team runs this car from now on |
+| `run [tyre] [laps]` | Out lap, timed laps, then back in |
+| `abort` | Abandon the lap and come in |
+| `auto` | The team runs this car from now on |
 | `speed 1\|2\|4\|8` | Session speed |
 | `skip` | The team runs both cars to the end |
 | `1` / `2`, `Space`, `?` | Select car, pause, help |
@@ -687,35 +746,39 @@ simulated from the menu, and the team runs the cars.
 
 ### Racing: pit-wall commands
 
-Press Enter to send a command. When the car number (`[1|2]`) is left out, the
-command applies to the selected car, shown in the prompt as `CAR 1 >`.
+Press Enter to send a command. Commands never take a car number: they act on
+the selected car, shown in the prompt as `CAR 1 >`. Press `1` or `2` on an
+empty command line to pick the car first.
 
 | Command | Purpose |
 |---|---|
-| `pit [1\|2] now [tyre]` | Call a car for an immediate pit stop |
-| `pit [1\|2] in <laps> [tyre]` | Schedule a pit stop |
-| `pit cancel [1\|2]` | Cancel a pending pit call |
-| `pace [1\|2] <mode>` | Set push, standard, conserve, tyre-save, or fuel-save pace |
-| `batt [1\|2] <mode>` | Set harvest, balanced, attack, or defend battery deployment |
-| `fuel [1\|2] <mode>` | Set lean, standard, or rich fuel mixture |
-| `attack [1\|2]` | Set battle mode to attack |
-| `defend [1\|2]` | Set battle mode to defend |
-| `orders <swap\|hold\|letthrough>` | Configure team orders |
-| `radio <1\|2> <option>` | Reply to a driver radio prompt |
+| `pit now [tyre]` | Call the car in at the end of this lap |
+| `pit in <laps> [tyre]` | Schedule a pit stop |
+| `pit cancel` | Cancel the car's pending pit call |
+| `pace <mode>` | Set push, standard, conserve, tyre-save, or fuel-save pace |
+| `batt <mode>` | Set harvest, balanced, attack, or defend battery deployment |
+| `fuel <mode>` | Set lean, standard, or rich fuel mixture |
+| `attack` | Set battle mode to attack |
+| `defend` | Set battle mode to defend |
+| `orders <swap\|hold\|letthrough>` | Configure team orders (both cars) |
+| `radio <option>` | Reply to the selected driver's radio question |
 | `speed <1\|2\|4\|8>` | Change race simulation speed |
 | `pause` / `resume` | Freeze or restart the race clock (type in full) |
 | `skip` | Skip to the race finish |
 | `help [topic]` or `? [topic]` | Open the help overlay (pauses the race) |
 
-Examples:
+Examples, where `1` and `2` are keys pressed on an empty command line:
 
 ```text
-pit 1 now hard
-pace 1 push
-fuel 2 lean
-orders hold
-speed 4
+1 then  pit now hard
+        pace push
+2 then  fuel lean
+        orders hold
+        speed 4
 ```
+
+When the question on the radio is from the other car, the radio panel says
+`pick car 2` (or 1).
 
 ### Racing: keys
 
@@ -806,6 +869,8 @@ it fits an 80-column screen.
   teams that rise and fall, and a history of every season
 - Driver contracts of one to three seasons, extensions, a driver market,
   wages, and release fees
+- Contract talks with drivers and staff: counter-offers, walk-outs, and no
+  re-signing someone you let go (or who left for a rival) for five races
 - Budgets, prize money, sponsors, and bankruptcy
 - AI teams that run their own finances, development and recruitment
 - A news ticker, in-game help for every screen, and a 1,000-race harness for

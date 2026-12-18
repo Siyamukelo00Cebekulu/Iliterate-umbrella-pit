@@ -132,7 +132,7 @@ public sealed class PitWallSkeletonTests
             Guid.NewGuid(),
             new Theme(noColor: true));
 
-        CommandProcessingResult submitted = host.SubmitCommand("pit 1 in 3 hard");
+        CommandProcessingResult submitted = host.SubmitCommand("pit in 3 hard");
         host.RenderOnce();
 
         Assert.True(submitted.Succeeded);

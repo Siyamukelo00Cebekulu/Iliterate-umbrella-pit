@@ -129,14 +129,15 @@ public sealed class DriverMarketRenderer
             body.Add(Markup.Escape($"vs {Fit(_theme, slower.Name, inner - 13)}: ") + change + Markup.Escape(" pace"));
         }
 
-        string offers = driver.OffersLeft < NegotiationRules.Patience
-            ? $" ({driver.OffersLeft} left)"
-            : string.Empty;
+        // The card is narrow: once talks have started, the offers left replace "make an".
+        string offer = driver.OffersLeft < NegotiationRules.Patience
+            ? $"ENTER: offer ({driver.OffersLeft} left)"
+            : "ENTER: make an offer";
         body.Add(TalksText.Closed(driver.ClosedReason, driver.ClosedRaces) is string closed
             ? _theme.Warning(Fit(_theme, closed, inner))
             : SeatsFull(snapshot)
                 ? _theme.Warning(Fit(_theme, "Seats full: release first", inner))
-                : _theme.Good(Fit(_theme, "ENTER: make an offer" + offers, inner)));
+                : _theme.Good(Fit(_theme, offer, inner)));
         return Box(_theme, _theme.Header("FREE AGENT"), body, width);
     }
 }
