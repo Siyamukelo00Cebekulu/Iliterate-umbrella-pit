@@ -684,7 +684,7 @@ public sealed partial class GameSession
 
         if (State.Phase != GamePhase.Management)
         {
-            return new CommandResult(false, "R&D can only be allocated during management.", Array.Empty<GameEvent>());
+            return new CommandResult(false, FactoryOnly("R&D is allocated"), Array.Empty<GameEvent>());
         }
 
         if (command.Power < 0 || command.Aero < 0 || command.Reliability < 0 ||
@@ -971,7 +971,7 @@ public sealed partial class GameSession
 
         if (State.Phase != GamePhase.Management)
         {
-            return new CommandResult(false, "Drivers can only be signed during management.", Array.Empty<GameEvent>());
+            return new CommandResult(false, FactoryOnly("Drivers are signed"), Array.Empty<GameEvent>());
         }
 
         if (State.Season is not null && State.Season.Outcome != SeasonOutcome.InProgress)
@@ -1082,7 +1082,7 @@ public sealed partial class GameSession
 
         if (State.Phase != GamePhase.Management)
         {
-            return new CommandResult(false, "Drivers can only be released during management.", Array.Empty<GameEvent>());
+            return new CommandResult(false, FactoryOnly("Drivers are released"), Array.Empty<GameEvent>());
         }
 
         Driver? driver = State.PlayerTeam.Drivers
@@ -1140,7 +1140,8 @@ public sealed partial class GameSession
         {
             RandomState = _random.State,
             PlayerTeam = updatedTeam,
-            AvailableDrivers = updatedMarket
+            AvailableDrivers = updatedMarket,
+            Season = RemoveDriverFromSeasonStandings(State.Season, driver, updatedTeam.Name)
         };
         CloseTalks(driver.Id, TalksClosedReason.Released);
 
@@ -1176,7 +1177,7 @@ public sealed partial class GameSession
 
         if (State.Phase != GamePhase.Management)
         {
-            return new CommandResult(false, "Facilities can only be upgraded during management.", Array.Empty<GameEvent>());
+            return new CommandResult(false, FactoryOnly("Facilities are upgraded"), Array.Empty<GameEvent>());
         }
 
         Facility? facility = State.PlayerTeam.Facilities.FirstOrDefault(
@@ -1250,7 +1251,7 @@ public sealed partial class GameSession
 
         if (State.Phase != GamePhase.Management)
         {
-            return new CommandResult(false, "Development can only start during management.", Array.Empty<GameEvent>());
+            return new CommandResult(false, FactoryOnly("Parts are developed"), Array.Empty<GameEvent>());
         }
 
         if (State.PlayerTeam.DevelopmentProject is not null)
@@ -1309,7 +1310,7 @@ public sealed partial class GameSession
 
         if (State.Phase != GamePhase.Management)
         {
-            return new CommandResult(false, "Development can only progress during management.", Array.Empty<GameEvent>());
+            return new CommandResult(false, FactoryOnly("Development moves on"), Array.Empty<GameEvent>());
         }
 
         DevelopmentProject? project = State.PlayerTeam.DevelopmentProject;
@@ -1525,25 +1526,73 @@ public sealed partial class GameSession
         return DriverContractRules.HasValidLineup(team);
     }
 
+    /// <summary>
+    /// Puts a newly signed driver in the drivers' table under their new team.
+    /// A driver who already scored this season keeps those points and moves
+    /// with them; the constructors' points stay with the team that earned them.
+    /// </summary>
+    /// <summary>
+    /// The refusal for work done only in the management phase, which the
+    /// game calls the factory: it names the menu item that goes back there.
+    /// </summary>
+    private static string FactoryOnly(string what) =>
+        $"{what} at the factory: choose Back to factory first.";
+
     private static Season? AddDriverToSeasonStandings(
         Season? season,
         Driver driver,
         string teamName)
     {
-        if (season is null ||
-            season.DriverStandings.Any(standing => standing.Name == driver.Name))
+        if (season is null)
         {
             return season;
         }
 
-        ChampionshipStanding[] standings = season.DriverStandings
-            .Append(new ChampionshipStanding(driver.Name, teamName, 0, 0))
+        ChampionshipStanding? existing = season.DriverStandings
+            .FirstOrDefault(standing => standing.Name == driver.Name);
+        IEnumerable<ChampionshipStanding> standings = existing is null
+            ? season.DriverStandings.Append(new ChampionshipStanding(driver.Name, teamName, 0, 0))
+            : season.DriverStandings.Select(standing => standing.Name == driver.Name
+                ? standing with { TeamName = teamName }
+                : standing);
+        return season with { DriverStandings = OrderDriverStandings(standings) };
+    }
+
+    /// <summary>
+    /// Takes a released driver out of their old team's lines in the drivers'
+    /// table: a driver with no points or wins leaves the table, and one who
+    /// scored keeps the points as a free agent.
+    /// </summary>
+    private static Season? RemoveDriverFromSeasonStandings(
+        Season? season,
+        Driver driver,
+        string teamName)
+    {
+        if (season is null)
+        {
+            return season;
+        }
+
+        IEnumerable<ChampionshipStanding> standings = season.DriverStandings
+            .Where(standing => standing.Name != driver.Name ||
+                standing.TeamName != teamName ||
+                standing.Points > 0 ||
+                standing.Wins > 0)
+            .Select(standing => standing.Name == driver.Name && standing.TeamName == teamName
+                ? standing with { TeamName = ChampionshipStanding.FreeAgent }
+                : standing);
+        return season with { DriverStandings = OrderDriverStandings(standings) };
+    }
+
+    private static ChampionshipStanding[] OrderDriverStandings(
+        IEnumerable<ChampionshipStanding> standings)
+    {
+        return standings
             .OrderByDescending(standing => standing.Points)
             .ThenByDescending(standing => standing.Wins)
             .ThenBy(standing => standing.TeamName, StringComparer.Ordinal)
             .ThenBy(standing => standing.Name, StringComparer.Ordinal)
             .ToArray();
-        return season with { DriverStandings = standings };
     }
 
     private CommandResult ExecuteStartSeason(StartSeasonCommand command)
@@ -1560,7 +1609,7 @@ public sealed partial class GameSession
 
         if (State.Phase != GamePhase.Management)
         {
-            return new CommandResult(false, "A season can only start during management.", Array.Empty<GameEvent>());
+            return new CommandResult(false, FactoryOnly("A season starts"), Array.Empty<GameEvent>());
         }
 
         if (!HasValidDriverLineup(State.PlayerTeam))

@@ -33,11 +33,20 @@ public sealed record RaceCommandRecord(
     int? ApplyAtTick = null,
     string? Mode = null);
 
+/// <summary>
+/// One line of a championship table. In the drivers' table
+/// <paramref name="TeamName"/> is the team the driver races for now, or
+/// <see cref="FreeAgent"/> for a driver who scored points and then lost the seat.
+/// </summary>
 public sealed record ChampionshipStanding(
     string Name,
     string TeamName,
     int Points,
-    int Wins);
+    int Wins)
+{
+    /// <summary>The team name shown for a driver who has points but no seat.</summary>
+    public const string FreeAgent = "Free agent";
+}
 
 public sealed record Objective(
     string Name,

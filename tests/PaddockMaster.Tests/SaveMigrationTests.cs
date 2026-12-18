@@ -56,6 +56,38 @@ public sealed class SaveMigrationTests : IDisposable
         }
     }
 
+    [Fact]
+    public void AVersionFourSaveDropsReleasedDriversFromTheirOldTeamInTheDriversTable()
+    {
+        var store = new SaveSlotStore(_directory);
+        GameSession session = GameSession.Create(7, Pools());
+        Assert.True(session.Execute(new CreateTeamCommand("Northstar")).Succeeded);
+        Assert.True(session.Execute(new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
+        Assert.True(session.Execute(new StartSeasonCommand()).Succeeded);
+        store.Save("Northstar", session.State);
+        string path = store.PathFor("Northstar");
+        // What the old release left behind: two drivers who no longer race for
+        // Northstar, one without points and one with.
+        JsonObject json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        JsonArray table = json["Season"]!["DriverStandings"]!.AsArray();
+        table.Add(new JsonObject { ["Name"] = "Gone Pointless", ["TeamName"] = "Northstar", ["Points"] = 0, ["Wins"] = 0 });
+        table.Add(new JsonObject { ["Name"] = "Gone Scorer", ["TeamName"] = "Northstar", ["Points"] = 25, ["Wins"] = 1 });
+        json["SaveVersion"] = 4;
+        File.WriteAllText(path, json.ToJsonString());
+
+        GameSession loaded = store.Load("Northstar", Pools());
+
+        IReadOnlyList<ChampionshipStanding> standings = loaded.State.Season!.DriverStandings;
+        Assert.Equal(SaveMigrations.CurrentVersion, loaded.State.SaveVersion);
+        Assert.DoesNotContain(standings, standing => standing.Name == "Gone Pointless");
+        ChampionshipStanding scorer = Assert.Single(standings, standing => standing.Name == "Gone Scorer");
+        Assert.Equal(ChampionshipStanding.FreeAgent, scorer.TeamName);
+        Assert.Equal(25, scorer.Points);
+        Assert.Equal(
+            loaded.State.PlayerTeam!.Drivers.Select(driver => driver.Name).Order(),
+            standings.Where(standing => standing.TeamName == "Northstar").Select(standing => standing.Name).Order());
+    }
+
     private static void RewriteVersion(string path, int? version)
     {
         JsonObject json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();

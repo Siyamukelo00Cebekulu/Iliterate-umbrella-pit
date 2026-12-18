@@ -25,10 +25,10 @@ give the same races and the same season.
 ║   ▶ PRACTICE · Suzuka · laps build setup, learn the tyres           ENTER    ║
 ║   SEASON             TEAM               CAR                OFFICE            ║
 ║    Sim practice       Drivers            Car & parts        Finances         ║
-║    Qualifying         Driver market      Facilities         Calendar         ║
-║    Sim qualifying     Staff              Circuit guide      Help             ║
-║    Start the race     Staff market                          Save game        ║
-║    Tutorial race      Standings                             Exit             ║
+║    Tutorial race      Driver market      Facilities         Calendar         ║
+║    Back to factory    Staff              Circuit guide      Help             ║
+║                       Staff market                          Save game        ║
+║                       Standings                             Exit             ║
 ║                                                                              ║
 ║ ARROWS move  ENTER select  ? help                                            ║
 ║ NEWS ▸ R3 TEAM Amelie Silva leaves for Granite Racing; they pay 30k   ◆   R3 ║
@@ -609,7 +609,7 @@ qualifying, the race, then the next round). The rest of the menu is grouped:
 
 | Group | Items |
 |---|---|
-| SEASON | This weekend's practice, qualifying and race, each of which the team can also run for you ("Sim practice"); the tutorial race; after the last round, Season review and Next season |
+| SEASON | The weekend one session at a time: practice, then qualifying, then the race sit on the green bar in turn, and beside it the team can run the same session for you (Sim practice, Sim qualifying). You cannot skip ahead. Also the tutorial race, Back to factory, and after the last round, Season review and Next season |
 | TEAM | Drivers, Driver market, Staff, Staff market, Standings |
 | CAR | Car & parts, Facilities, Circuit guide |
 | OFFICE | Finances, Calendar, Help, Tutorial, Save game, Exit |
@@ -622,9 +622,9 @@ qualifying, the race, then the next round). The rest of the menu is grouped:
 | `C` / `S` / `V` / `G` | Car & parts, Staff, Team view, Circuit guide |
 | Esc | Back, or jump to Exit on the home screen |
 
-Menu colours tell options apart: bright amber for screens to look at, green
-for moves that push the season on, plain amber for team decisions, and dim
-for save and exit. Choices and numbers (salary, contract length) are picked
+Only the column headings (SEASON, TEAM, CAR, OFFICE) are highlighted, in
+bold light amber; every item under them is plain amber, and the one under
+the cursor is lit black on amber. Choices and numbers (salary, contract length) are picked
 inside the frame; Esc cancels. Results of each action appear on the status
 line near the bottom, typed out like an old terminal.
 
@@ -722,10 +722,22 @@ Some people will not sign for you again for five races:
 The market marks them **NO TALKS** and says when they will talk again. Rival
 teams can still sign them.
 
+A released driver also leaves your team's lines in the drivers' table. If they
+never scored they drop out of it; points they did score stay with them, listed
+as a free agent until another team signs them. Your constructors' points stay
+with you.
+
+Driver signings and releases, part development and facility upgrades happen
+at the factory. During a race weekend the driver market is still open to look
+at, but an offer there is refused with a reminder to choose **Back to
+factory** first. Staff can be hired at any time.
+
 ### Practice and qualifying
 
-Both sessions run a sector every 10 seconds at 1x. Either one can also be
-simulated from the menu, and the team runs the cars. As in the race, orders go
+Both sessions run a sector every 10 seconds at 1x. Each can also be
+simulated from the menu, and the team runs the cars. The weekend goes in
+order: until practice is done, the menu offers only Practice and Sim practice;
+then only Qualifying and Sim qualifying; then Start the race. As in the race, orders go
 to the car picked with `1` or `2`; a number after `run` is the lap count.
 
 | Command | Purpose |

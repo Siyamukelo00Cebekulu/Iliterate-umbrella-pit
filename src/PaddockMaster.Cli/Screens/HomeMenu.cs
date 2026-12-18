@@ -142,29 +142,32 @@ public static class HomeMenu
             case GamePhase.RaceWeekend:
                 if (raceOpen)
                 {
+                    // The weekend runs in order: only the session that is due
+                    // is offered, live on the green bar or simulated beside it.
                     WeekendState? weekend = current!.Weekend;
-                    if (weekend?.Grid is null)
+                    if (weekend?.Grid is not null)
                     {
-                        if (weekend?.PracticeDone != true)
-                        {
-                            items.Add(new("Practice", MenuKind.Race, SeasonGroup,
-                                $"{nextName} · laps build setup, learn the tyres", locked));
-                            if (locked is null)
-                            {
-                                items.Add(new("Sim practice", MenuKind.Race, SeasonGroup, "the team runs both cars"));
-                            }
-                        }
-
-                        items.Add(new("Qualifying", MenuKind.Race, SeasonGroup, "Q1, Q2, Q3 · sets the grid", locked));
+                        items.Add(new("Start the race", MenuKind.Race, SeasonGroup,
+                            $"{nextName} · {current.LapCount} laps", locked));
+                    }
+                    else if (weekend?.PracticeDone == true)
+                    {
+                        items.Add(new("Qualifying", MenuKind.Race, SeasonGroup,
+                            $"{nextName} · Q1, Q2, Q3 · sets the grid", locked));
                         if (locked is null)
                         {
                             items.Add(new("Sim qualifying", MenuKind.Race, SeasonGroup, "the team runs both cars"));
                         }
                     }
-
-                    items.Add(new("Start the race", MenuKind.Race, SeasonGroup, weekend?.Grid is null
-                        ? $"{current.LapCount} laps · qualifying simulated first"
-                        : $"{nextName} · {current.LapCount} laps", locked));
+                    else
+                    {
+                        items.Add(new("Practice", MenuKind.Race, SeasonGroup,
+                            $"{nextName} · laps build setup, learn the tyres", locked));
+                        if (locked is null)
+                        {
+                            items.Add(new("Sim practice", MenuKind.Race, SeasonGroup, "the team runs both cars"));
+                        }
+                    }
                 }
 
                 if (locked is null)

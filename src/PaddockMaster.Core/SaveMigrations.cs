@@ -19,8 +19,10 @@ public static class SaveMigrations
     ///     races, and the game keeps a season number and past seasons.
     /// 4 - contract talks: offers turned down this season, and people who
     ///     refuse to talk to the player for a number of races.
+    /// 5 - same shape; the drivers' table drops released drivers who never
+    ///     scored and lists those who did as free agents.
     /// </summary>
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     public static JsonObject Upgrade(JsonObject save)
     {
@@ -48,6 +50,9 @@ public static class SaveMigrations
                     // Nobody had talked to the player yet: open talks with everyone.
                     save.Remove("ContractTalks");
                     break;
+                case 4:
+                    RepairDriverStandings(save);
+                    break;
                 default:
                     throw new InvalidDataException(
                         $"No upgrade exists from save version {version}.");
@@ -58,6 +63,76 @@ public static class SaveMigrations
         }
 
         return save;
+    }
+
+    /// <summary>
+    /// Version 4 to 5: releasing a driver used to leave them in the drivers'
+    /// table under their old team, so a team could show three drivers. Each
+    /// line now names the team the driver races for; a driver with no seat
+    /// leaves the table if they never scored and is a free agent if they did.
+    /// </summary>
+    private static void RepairDriverStandings(JsonObject save)
+    {
+        if (save["Season"] is not JsonObject season ||
+            season["DriverStandings"] is not JsonArray standings)
+        {
+            return;
+        }
+
+        var seats = new Dictionary<string, string>(StringComparer.Ordinal);
+        void AddTeam(JsonNode? team)
+        {
+            if (team?["Name"]?.GetValue<string>() is not string teamName ||
+                team["Drivers"] is not JsonArray drivers)
+            {
+                return;
+            }
+
+            foreach (JsonNode? driver in drivers)
+            {
+                if (driver?["Name"]?.GetValue<string>() is string driverName)
+                {
+                    seats[driverName] = teamName;
+                }
+            }
+        }
+
+        AddTeam(save["PlayerTeam"]);
+        if (save["AiTeams"] is JsonArray aiTeams)
+        {
+            foreach (JsonNode? team in aiTeams)
+            {
+                AddTeam(team);
+            }
+        }
+
+        if (seats.Count == 0)
+        {
+            return;
+        }
+
+        for (int index = standings.Count - 1; index >= 0; index--)
+        {
+            if (standings[index] is not JsonObject standing ||
+                standing["Name"]?.GetValue<string>() is not string name)
+            {
+                continue;
+            }
+
+            if (seats.TryGetValue(name, out string? team))
+            {
+                standing["TeamName"] = team;
+            }
+            else if ((standing["Points"]?.GetValue<int>() ?? 0) == 0 &&
+                (standing["Wins"]?.GetValue<int>() ?? 0) == 0)
+            {
+                standings.RemoveAt(index);
+            }
+            else
+            {
+                standing["TeamName"] = ChampionshipStanding.FreeAgent;
+            }
+        }
     }
 
     private static int ReadVersion(JsonObject save)

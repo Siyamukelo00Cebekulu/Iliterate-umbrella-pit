@@ -130,7 +130,7 @@ public sealed partial class GameSession
 
         if (State.Phase is not (GamePhase.BetweenRaces or GamePhase.Management))
         {
-            return Fail("The next season is set up from the factory.");
+            return Fail(FactoryOnly("The next season is set up"));
         }
 
         var events = new List<GameEvent>(ReviewFinishedSeason() ?? Array.Empty<GameEvent>());

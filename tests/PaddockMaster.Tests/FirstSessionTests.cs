@@ -311,12 +311,10 @@ public sealed class FirstSessionTests : IDisposable
         Assert.Equal(FirstSessionTutorial.TryPractice, items[HomeLayout.From(items).Primary!.Value].Label);
         Assert.NotNull(Item(items, FirstSessionTutorial.TryQualifying).Locked);
         Assert.NotNull(Item(items, FirstSessionTutorial.TryRace).Locked);
-        foreach (string real in new[] { "Practice", "Qualifying", "Start the race" })
-        {
-            Assert.Equal(tutorial.WeekendLock, Item(items, real).Locked);
-        }
-
-        Assert.DoesNotContain(items, item => item.Label is "Sim practice" or "Sim qualifying" or "Tutorial race");
+        // Only the session that is due shows, locked, with no sim beside it.
+        Assert.Equal(tutorial.WeekendLock, Item(items, "Practice").Locked);
+        Assert.DoesNotContain(items, item => item.Label is "Qualifying" or "Start the race" or
+            "Sim practice" or "Sim qualifying" or "Tutorial race");
 
         tutorial.Complete(TutorialStop.Practice);
         items = HomeMenu.Build(session, tutorial);
@@ -359,7 +357,7 @@ public sealed class FirstSessionTests : IDisposable
         string text = string.Join('\n', frame);
         Assert.Contains("Try practice comes first.", text);
         Assert.Contains("× Try the race", text);
-        Assert.Contains("× Start the race", text);
+        Assert.Contains("× Practice", text);
         Assert.Contains("Back to factory", text);
         Assert.Contains("TUTORIAL 6 OF 8 · NEXT: PRACTICE", text);
     }

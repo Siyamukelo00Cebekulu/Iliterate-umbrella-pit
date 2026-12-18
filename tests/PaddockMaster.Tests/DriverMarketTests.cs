@@ -197,6 +197,101 @@ public sealed class DriverMarketTests
             new CompleteCurrentSeasonRaceCommand()).Succeeded);
     }
 
+    [Fact]
+    public void FactoryWorkDuringAWeekendSaysToGoBackToTheFactory()
+    {
+        GameSession session = CreateManagementSession();
+        Assert.True(session.Execute(new StartSeasonCommand(12, 20)).Succeeded);
+        Assert.Equal(GamePhase.RaceWeekend, session.State.Phase);
+        DriverMarketSnapshot candidate = session.GetSnapshot().DriverMarket!.First();
+        Guid seated = session.State.PlayerTeam!.Drivers[0].Id;
+
+        CommandResult sign = session.Execute(new SignDriverCommand(candidate.Id, candidate.SuggestedSalaryPerRace, 1));
+        CommandResult release = session.Execute(new ReleaseDriverCommand(seated));
+
+        Assert.False(sign.Succeeded);
+        Assert.Equal("Drivers are signed at the factory: choose Back to factory first.", sign.Error);
+        Assert.False(release.Succeeded);
+        Assert.Equal("Drivers are released at the factory: choose Back to factory first.", release.Error);
+    }
+
+    [Fact]
+    public void AReleasedDriverWhoNeverScoredLeavesTheDriversTable()
+    {
+        GameSession session = CreateManagementSession();
+        Assert.True(session.Execute(new StartSeasonCommand(12, 20)).Succeeded);
+        Assert.True(session.Execute(new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
+        DriverContractSnapshot outgoing = session.GetSnapshot().Team!.DriverContracts!.First();
+        string outgoingName = session.State.PlayerTeam!.Drivers.Single(driver => driver.Id == outgoing.DriverId).Name;
+
+        Assert.True(session.Execute(new ReleaseDriverCommand(outgoing.DriverId)).Succeeded);
+
+        IReadOnlyList<ChampionshipStandingSnapshot> table = session.GetSnapshot().Season!.DriverStandings;
+        Assert.DoesNotContain(table, standing => standing.Name == outgoingName);
+        Assert.Single(table, standing => standing.TeamName == "Northstar");
+
+        DriverMarketSnapshot signing = session.GetSnapshot().DriverMarket!.First(driver => driver.CanTalk);
+        Assert.True(session.Execute(new SignDriverCommand(signing.Id, signing.SuggestedSalaryPerRace, 1)).Succeeded);
+
+        table = session.GetSnapshot().Season!.DriverStandings;
+        Assert.Equal(2, table.Count(standing => standing.TeamName == "Northstar"));
+        Assert.Contains(table, standing => standing.Name == signing.Name && standing.TeamName == "Northstar");
+    }
+
+    [Fact]
+    public void AReleasedDriverWhoScoredKeepsThePointsAsAFreeAgentUntilSignedAgain()
+    {
+        GameSession started = CreateManagementSession();
+        Assert.True(started.Execute(new StartSeasonCommand(12, 20)).Succeeded);
+        Assert.True(started.Execute(new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
+        Driver outgoing = started.State.PlayerTeam!.Drivers[0];
+        Driver free = started.State.AvailableDrivers![0];
+        Season season = started.State.Season!;
+        // Give the outgoing driver points, and a market driver points from an earlier seat.
+        GameSession session = Restore(started.State with
+        {
+            Season = season with
+            {
+                DriverStandings = season.DriverStandings
+                    .Select(standing => standing.Name == outgoing.Name
+                        ? standing with { Points = 18, Wins = 0 }
+                        : standing)
+                    .Append(new ChampionshipStanding(free.Name, ChampionshipStanding.FreeAgent, 12, 0))
+                    .ToArray()
+            }
+        });
+
+        Assert.True(session.Execute(new ReleaseDriverCommand(outgoing.Id)).Succeeded);
+
+        IReadOnlyList<ChampionshipStandingSnapshot> table = session.GetSnapshot().Season!.DriverStandings;
+        ChampionshipStandingSnapshot released = table.Single(standing => standing.Name == outgoing.Name);
+        Assert.Equal(ChampionshipStanding.FreeAgent, released.TeamName);
+        Assert.Equal(18, released.Points);
+        Assert.Single(table, standing => standing.TeamName == "Northstar");
+
+        DriverMarketSnapshot signing = session.GetSnapshot().DriverMarket!.Single(driver => driver.Id == free.Id);
+        Assert.True(session.Execute(new SignDriverCommand(signing.Id, signing.SuggestedSalaryPerRace, 1)).Succeeded);
+
+        ChampionshipStandingSnapshot signed = session.GetSnapshot().Season!.DriverStandings
+            .Single(standing => standing.Name == free.Name);
+        Assert.Equal("Northstar", signed.TeamName);
+        Assert.Equal(12, signed.Points);
+    }
+
+    private static GameSession Restore(GameState state)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"paddock-market-{Guid.NewGuid():N}.json");
+        try
+        {
+            GameStore.Save(path, state);
+            return GameStore.Restore(path, CreateNamePools());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static GameSession CreateManagementSession()
     {
         GameSession session = GameSession.Create(2026, CreateNamePools());

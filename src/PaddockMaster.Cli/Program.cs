@@ -431,8 +431,8 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             case "Return to Management":
                 Report(
                     session.Execute(new AdvancePhaseCommand(GamePhase.Management)),
-                    "Back at the factory: management phase.",
-                    "Unable to return to management.");
+                    "Back at the factory: sign drivers, develop the car, then Continue race weekend.",
+                    "Unable to go back to the factory.");
                 break;
             case "Continue race weekend":
                 Report(

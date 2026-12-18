@@ -779,9 +779,11 @@ public sealed class ManagementScreen
             yield break;
         }
 
+        // The column headings are the only highlighted text in the menu;
+        // every item is plain, and the selected one is the only other colour.
         int column = InnerWidth / layout.Columns.Count;
         yield return string.Concat(layout.Columns.Select(group =>
-            _theme.Muted(("  " + group.Name).PadRight(column))));
+            _theme.Header("  " + group.Name) + new string(' ', Math.Max(0, column - group.Name.Length - 2))));
         for (int row = 0; row < layout.Rows; row++)
         {
             yield return string.Concat(layout.Columns.Select(group => row < group.Items.Count
@@ -798,21 +800,8 @@ public sealed class ManagementScreen
             return _theme.Selected($" > {label}".PadRight(width - 1)) + " ";
         }
 
-        if (items[index].Locked is not null)
-        {
-            return _theme.Muted($" {(_theme.Ascii ? "x" : "×")} {label}".PadRight(width));
-        }
-
-        string text = $"   {label}".PadRight(width);
-        return _theme.NoColor
-            ? Markup.Escape(text)
-            : items[index].Kind switch
-            {
-                MenuKind.Info => _theme.Header(text),
-                MenuKind.Race => _theme.Good(text),
-                MenuKind.System => _theme.Muted(text),
-                _ => Markup.Escape(text)
-            };
+        string marker = items[index].Locked is null ? " " : _theme.Ascii ? "x" : "×";
+        return Markup.Escape($" {marker} {label}".PadRight(width));
     }
 
     private string StatusMarkup(string? status, StatusKind? kind = null)

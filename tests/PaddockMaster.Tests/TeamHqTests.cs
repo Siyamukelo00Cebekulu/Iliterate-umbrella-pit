@@ -2,6 +2,7 @@ using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Cli.Screens;
 using PaddockMaster.Cli.Title;
 using PaddockMaster.Core;
+using Spectre.Console;
 using Spectre.Console.Testing;
 
 namespace PaddockMaster.Tests;
@@ -40,13 +41,30 @@ public sealed class TeamHqTests
 
         Assert.True(session.Execute(new StartSeasonCommand(8, 8)).Succeeded);
         Assert.Equal("Practice", Primary(session));
-        Assert.Contains(HomeMenu.Build(session), item => item.Label == "Sim qualifying");
-        Assert.Contains(HomeMenu.Build(session), item => item.Label == "Start the race" && item.Group == "SEASON");
 
         Assert.True(session.Execute(new CompleteCurrentSeasonRaceCommand()).Succeeded);
         Assert.Equal("Next round", Primary(session));
         Assert.DoesNotContain(HomeMenu.Build(session), item =>
             item.Label is "Apply recurring costs" or "Process sponsor payments");
+    }
+
+    [Fact]
+    public void TheWeekendOffersOnlyTheSessionThatIsDueAndItsSim()
+    {
+        GameSession session = CreateSession();
+        Assert.True(session.Execute(new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
+        Assert.True(session.Execute(new StartSeasonCommand(8, 8)).Succeeded);
+
+        Assert.Equal("Practice", Primary(session));
+        Assert.Equal(new[] { "Sim practice", "Tutorial race", "Back to factory" }, SeasonColumn(session));
+
+        Assert.True(session.Execute(new RunTrackSessionCommand(SessionKind.Practice, Simulate: true)).Succeeded);
+        Assert.Equal("Qualifying", Primary(session));
+        Assert.Equal(new[] { "Sim qualifying", "Tutorial race", "Back to factory" }, SeasonColumn(session));
+
+        Assert.True(session.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true)).Succeeded);
+        Assert.Equal("Start the race", Primary(session));
+        Assert.Equal(new[] { "Tutorial race", "Back to factory" }, SeasonColumn(session));
     }
 
     [Fact]
@@ -59,9 +77,56 @@ public sealed class TeamHqTests
         Assert.Equal(23, frame.Length);
         Assert.All(frame, line => Assert.Equal(80, line.Length));
         string text = string.Join('\n', frame);
-        Assert.Contains("Sim qualifying", text);
-        Assert.Contains("Start the race", text);
+        Assert.Contains("Sim practice", text);
+        Assert.DoesNotContain("Sim qualifying", text);
+        Assert.DoesNotContain("Start the race", text);
         Assert.Contains("Back to factory", text);
+    }
+
+    [Fact]
+    public void OnlyTheColumnHeadingsAreHighlightedInTheMenu()
+    {
+        GameSession session = CreateSession();
+        Assert.True(session.Execute(new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
+        Assert.True(session.Execute(new StartSeasonCommand(8, 8)).Succeeded);
+        var console = new TestConsole().Width(80).Height(24).Colors(ColorSystem.TrueColor).EmitAnsiSequences();
+        var screen = new ManagementScreen(console, new NoKeys(), new Theme(), session.GetSnapshot, animate: false);
+
+        screen.RenderStatic(HomeMenu.Build(session));
+
+        string output = console.Output;
+        foreach (string heading in new[] { "TEAM", "CAR", "SEASON", "OFFICE" })
+        {
+            // Bold light amber, the style of every heading on the screen.
+            Assert.Contains("1;38;2;255;214;128", StyleBefore(output, "  " + heading + "\u001b[0m"));
+        }
+
+        // Info, action and system items alike are regular text: the frame's
+        // amber, or the terminal default after a styled stretch ends.
+        string[] regular = { "\u001b[38;2;255;176;0m", "\u001b[0m" };
+        foreach (string item in new[] { "Drivers", "Driver market", "Sim practice", "Back to factory", "Finances", "Exit" })
+        {
+            Assert.Contains(StyleBefore(output, "   " + item), regular);
+        }
+    }
+
+    /// <summary>The last escape sequence before <paramref name="text"/> in the menu.</summary>
+    private static string StyleBefore(string output, string text)
+    {
+        int at = output.LastIndexOf(text, StringComparison.Ordinal);
+        Assert.True(at >= 0, $"'{text}' is not on screen");
+        int escape = output.LastIndexOf('\u001b', at);
+        return output[escape..(output.IndexOf('m', escape) + 1)];
+    }
+
+    private static string[] SeasonColumn(GameSession session)
+    {
+        List<MenuItem> items = HomeMenu.Build(session);
+        int? primary = HomeLayout.From(items).Primary;
+        return items
+            .Where((item, index) => index != primary && item.Group == "SEASON")
+            .Select(item => item.Label)
+            .ToArray();
     }
 
     [Fact]
