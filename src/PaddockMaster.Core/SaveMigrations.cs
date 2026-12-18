@@ -17,8 +17,10 @@ public static class SaveMigrations
     /// 2 - cars have twelve attributes.
     /// 3 - careers run over several seasons: driver deals count seasons, not
     ///     races, and the game keeps a season number and past seasons.
+    /// 4 - contract talks: offers turned down this season, and people who
+    ///     refuse to talk to the player for a number of races.
     /// </summary>
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     public static JsonObject Upgrade(JsonObject save)
     {
@@ -41,6 +43,10 @@ public static class SaveMigrations
                 case 2:
                     ConvertDriverContracts(save);
                     save["SeasonNumber"] = 1;
+                    break;
+                case 3:
+                    // Nobody had talked to the player yet: open talks with everyone.
+                    save.Remove("ContractTalks");
                     break;
                 default:
                     throw new InvalidDataException(

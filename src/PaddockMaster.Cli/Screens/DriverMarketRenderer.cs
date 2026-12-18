@@ -8,11 +8,12 @@ namespace PaddockMaster.Cli.Screens;
 /// <summary>
 /// The driver market: free agents in a list on the left, the chosen driver's
 /// face and numbers in a card on the right, compared with your slower driver.
+/// WANTS is what each driver asks now; ENTER opens talks.
 /// </summary>
 public sealed class DriverMarketRenderer
 {
     public const int ListWidth = 43;
-    public const string Hints = "UP/DOWN driver  ENTER sign  ESC back";
+    public const string Hints = "UP/DOWN driver  ENTER make an offer  ESC back";
     private readonly Theme _theme;
 
     public DriverMarketRenderer(Theme theme)
@@ -24,6 +25,10 @@ public sealed class DriverMarketRenderer
         snapshot.DriverMarket ?? Array.Empty<DriverMarketSnapshot>();
 
     public static bool SeatsFull(GameSnapshot snapshot) => (snapshot.Team?.Drivers.Count ?? 0) >= 2;
+
+    /// <summary>What the driver asks now: the market rate until a counter lowers it.</summary>
+    public static int Asking(DriverMarketSnapshot driver) =>
+        driver.AskingSalaryPerRace > 0 ? driver.AskingSalaryPerRace : driver.SuggestedSalaryPerRace;
 
     public static string? Advice(GameSnapshot snapshot)
     {
@@ -79,13 +84,14 @@ public sealed class DriverMarketRenderer
         string name = Pad(Fit(_theme, driver.Name, 19), 20);
         string pace = Pad(driver.Pace.ToString(), 6);
         string potential = Pad($"{driver.Potential.Minimum}-{driver.Potential.Maximum}", 8);
-        string wants = CarPartsRenderer.Money(driver.SuggestedSalaryPerRace);
+        string wants = driver.CanTalk ? CarPartsRenderer.Money(Asking(driver)) : TalksText.NoTalks;
         if (selected)
         {
             return _theme.Selected(Pad(name + pace + potential + wants, ListWidth));
         }
 
-        return Markup.Escape(name) + _theme.Header(pace) + Markup.Escape(potential + wants);
+        return Markup.Escape(name) + _theme.Header(pace) + Markup.Escape(potential) +
+            (driver.CanTalk ? Markup.Escape(wants) : _theme.Warning(wants));
     }
 
     private IReadOnlyList<string> Card(GameSnapshot snapshot, DriverMarketSnapshot driver, int width)
@@ -103,7 +109,7 @@ public sealed class DriverMarketRenderer
             string.Empty,
             _theme.Muted("PACE ") + _theme.Header(driver.Pace.ToString()),
             _theme.Muted("POT ") + _theme.Header($"{driver.Potential.Minimum}-{driver.Potential.Maximum}"),
-            Markup.Escape(Fit(_theme, CarPartsRenderer.Money(driver.SuggestedSalaryPerRace), infoWidth)),
+            Markup.Escape(Fit(_theme, CarPartsRenderer.Money(Asking(driver)), infoWidth)),
             _theme.Muted("/ race"),
             string.Empty
         };
@@ -123,9 +129,14 @@ public sealed class DriverMarketRenderer
             body.Add(Markup.Escape($"vs {Fit(_theme, slower.Name, inner - 13)}: ") + change + Markup.Escape(" pace"));
         }
 
-        body.Add(SeatsFull(snapshot)
-            ? _theme.Warning(Fit(_theme, "Seats full: release first", inner))
-            : _theme.Good(Fit(_theme, "ENTER to sign", inner)));
+        string offers = driver.OffersLeft < NegotiationRules.Patience
+            ? $" ({driver.OffersLeft} left)"
+            : string.Empty;
+        body.Add(TalksText.Closed(driver.ClosedReason, driver.ClosedRaces) is string closed
+            ? _theme.Warning(Fit(_theme, closed, inner))
+            : SeatsFull(snapshot)
+                ? _theme.Warning(Fit(_theme, "Seats full: release first", inner))
+                : _theme.Good(Fit(_theme, "ENTER: make an offer" + offers, inner)));
         return Box(_theme, _theme.Header("FREE AGENT"), body, width);
     }
 }

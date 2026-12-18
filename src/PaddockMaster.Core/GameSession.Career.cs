@@ -209,6 +209,7 @@ public sealed partial class GameSession
                 .OrderBy(driver => driver.Name, StringComparer.Ordinal)
                 .ToArray()
         };
+        ResetOpenTalks();
 
         AddNews(
             NewsKind.Team,

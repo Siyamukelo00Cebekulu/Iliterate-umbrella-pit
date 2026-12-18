@@ -800,8 +800,16 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         }
     }
 
+    // Contract talks with staff: sign at their ask, or offer less and risk a
+    // counter or a walk-out.
     bool SignStaff(GameSnapshot snapshot, StaffCandidateSnapshot candidate, int seat)
     {
+        if (candidate.ClosedMessage is string closed)
+        {
+            screen.SetStatus(closed, StatusKind.Warning);
+            return false;
+        }
+
         TeamSnapshot team = snapshot.Team!;
         if (candidate.Role == StaffRules.RaceEngineer && seat == 0 &&
             team.Staff.Count(member => member.Role == StaffRules.RaceEngineer) >= 2)
@@ -822,24 +830,58 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         }
 
         (int fee, int severance, StaffSnapshot? outgoing) = StaffRenderer.SigningCost(team, candidate, seat);
-        string costs = string.Join(", ", new[]
+        string? reply = null;
+        while (session.GetSnapshot().StaffMarket?.FirstOrDefault(item => item.Id == candidate.Id) is StaffCandidateSnapshot current)
         {
-            fee > 0 ? $"release fee {CarPartsRenderer.Money(fee)} to {candidate.TeamName}" : null,
-            severance > 0 ? $"severance {CarPartsRenderer.Money(severance)} to {outgoing!.Name}" : null,
-            $"{CarPartsRenderer.Money(candidate.AskingSalary)} a race for {StaffRules.ContractRaces} races"
-        }.Where(item => item is not null));
-        int? answer = screen.Choose(
-            $"Sign {candidate.Name}?",
-            new[] { $"Sign for {CarPartsRenderer.Money(candidate.AskingSalary)} a race", "Not now" },
-            detail: $"Costs: {costs}." + (outgoing is null ? string.Empty : $" {outgoing.Name} goes to the market."));
-        if (answer != 0)
-        {
-            return false;
+            string costs = string.Join(", ", new[]
+            {
+                fee > 0 ? $"release fee {CarPartsRenderer.Money(fee)} to {current.TeamName}" : null,
+                severance > 0 ? $"severance {CarPartsRenderer.Money(severance)} to {outgoing!.Name}" : null,
+                $"{CarPartsRenderer.Money(current.AskingSalary)} a race for {StaffRules.ContractRaces} races"
+            }.Where(item => item is not null));
+            int? answer = screen.Choose(
+                $"Sign {current.Name}?",
+                new[] { $"Sign for {CarPartsRenderer.Money(current.AskingSalary)} a race", "Offer less", "Not now" },
+                detail: (reply is null ? string.Empty : reply + " ") +
+                    $"Costs: {costs}." + (outgoing is null ? string.Empty : $" {outgoing.Name} goes to the market."));
+            int? salary = null;
+            if (answer == 1)
+            {
+                salary = screen.AskNumber(
+                    $"Offer {current.Name} a deal",
+                    "Salary per race:",
+                    1,
+                    1_000_000_000,
+                    current.AskingSalary,
+                    TalksText.OfferDetail(current.AskingSalary, current.OffersLeft));
+                if (salary is null)
+                {
+                    continue;
+                }
+            }
+            else if (answer != 0)
+            {
+                return false;
+            }
+
+            CommandResult result = session.Execute(new HireStaffCommand(current.Id, seat, salary));
+            if (result.Events.OfType<ContractOfferRefusedEvent>().FirstOrDefault() is ContractOfferRefusedEvent refused)
+            {
+                if (refused.WalkedOut)
+                {
+                    screen.SetStatus(TalksText.WalkedOut(current.Name), StatusKind.Warning);
+                    return false;
+                }
+
+                reply = TalksText.Countered(refused);
+                continue;
+            }
+
+            Report(result, $"{current.Name} joins the team.", "Unable to sign them.");
+            return result.Succeeded;
         }
 
-        CommandResult result = session.Execute(new HireStaffCommand(candidate.Id, seat));
-        Report(result, $"{candidate.Name} joins the team.", "Unable to sign them.");
-        return result.Succeeded;
+        return false;
     }
 
     void DriverOptions(int index)
@@ -1203,40 +1245,68 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             : $"Picking {spec.Id} closes {string.Join(" and ", closes)}. ENTER starts it for {CarPartsRenderer.Money(spec.Cost)}.";
     }
 
+    // Contract talks with a free agent: pick the length, then offer a salary
+    // until they sign, walk out, or the player backs off with ESC.
     bool SignDriver(GameSnapshot market, DriverMarketSnapshot candidate)
     {
-        string detail = $"{candidate.Name}: pace {candidate.Pace}, potential " +
-            $"{candidate.Potential.Minimum}-{candidate.Potential.Maximum}.";
-        int? salary = screen.AskNumber(
-            "Sign driver",
-            "Salary per race:",
-            1,
-            1_000_000_000,
-            candidate.SuggestedSalaryPerRace,
-            detail);
-        if (salary is null)
+        if (candidate.ClosedMessage is string closed)
         {
+            screen.SetStatus(closed, StatusKind.Warning);
             return false;
         }
 
+        string title = $"Offer {candidate.Name} a deal";
+        string about = $"{candidate.Name}: pace {candidate.Pace}, potential " +
+            $"{candidate.Potential.Minimum}-{candidate.Potential.Maximum}.";
         int? seasons = screen.AskNumber(
-            "Sign driver",
+            title,
             "Contract length, in seasons (1 runs to the end of this one):",
             1,
             market.MaximumContractSeasons,
             Math.Min(2, market.MaximumContractSeasons),
-            detail);
+            about);
         if (seasons is null)
         {
             return false;
         }
 
-        CommandResult result = session.Execute(new SignDriverCommand(candidate.Id, salary.Value, seasons.Value));
-        Report(
-            result,
-            $"Signed {candidate.Name}: {salary:C0} per race for {CareerRules.Seasons(seasons.Value)}.",
-            "Unable to sign driver.");
-        return result.Succeeded;
+        string answer = about;
+        while (session.GetSnapshot().DriverMarket?.FirstOrDefault(driver => driver.Id == candidate.Id) is DriverMarketSnapshot current)
+        {
+            int asking = DriverMarketRenderer.Asking(current);
+            int? salary = screen.AskNumber(
+                title,
+                "Salary per race:",
+                1,
+                1_000_000_000,
+                asking,
+                $"{answer} {TalksText.OfferDetail(asking, current.OffersLeft)}");
+            if (salary is null)
+            {
+                return false;
+            }
+
+            CommandResult result = session.Execute(new SignDriverCommand(candidate.Id, salary.Value, seasons.Value));
+            if (result.Events.OfType<ContractOfferRefusedEvent>().FirstOrDefault() is ContractOfferRefusedEvent refused)
+            {
+                if (refused.WalkedOut)
+                {
+                    screen.SetStatus(TalksText.WalkedOut(candidate.Name), StatusKind.Warning);
+                    return false;
+                }
+
+                answer = TalksText.Countered(refused);
+                continue;
+            }
+
+            Report(
+                result,
+                $"Signed {candidate.Name}: {salary:C0} per race for {CareerRules.Seasons(seasons.Value)}.",
+                "Unable to sign driver.");
+            return result.Succeeded;
+        }
+
+        return false;
     }
 
     // A practice or qualifying session. With a rehearsal it runs on the

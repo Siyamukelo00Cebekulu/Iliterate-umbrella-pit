@@ -24,7 +24,7 @@ public sealed class StaffRenderer
 
     public const string RosterHints = "UP/DOWN seat  ENTER options  M market  F release  ESC back";
 
-    public const string MarketHints = "LEFT/RIGHT role  UP/DOWN candidate  ENTER sign  ESC back";
+    public const string MarketHints = "LEFT/RIGHT role  UP/DOWN candidate  ENTER offer  ESC back";
 
     public static StaffSnapshot? Holder(TeamSnapshot team, int seatIndex)
     {
@@ -289,10 +289,13 @@ public sealed class StaffRenderer
                         severance > 0 ? $"severance {CarPartsRenderer.Money(severance)}" : null
                     }.Where(item => item is not null)) + ")"),
                 inner)),
-            Markup.Escape(Fit(
-                _theme,
-                $"Then {CarPartsRenderer.Money(chosen.AskingSalary)} / race for {StaffRules.ContractRaces} races",
-                inner))
+            TalksText.Closed(chosen.ClosedReason, chosen.ClosedRaces) is string closed
+                ? _theme.Warning(Fit(_theme, closed, inner))
+                : Markup.Escape(Fit(
+                    _theme,
+                    $"Then {CarPartsRenderer.Money(chosen.AskingSalary)} / race for {StaffRules.ContractRaces} races" +
+                        (chosen.OffersLeft < NegotiationRules.Patience ? $" ({chosen.OffersLeft} offers left)" : string.Empty),
+                    inner))
         };
         string title = _theme.Header(chosen.Name.ToUpperInvariant()) + (chosen.TeamName is null ? string.Empty : _theme.Warning(" POACH"));
         foreach (string line in Box(_theme, title, detail, width - 1))
@@ -302,6 +305,9 @@ public sealed class StaffRenderer
 
         return lines;
     }
+
+    private static string Wants(StaffCandidateSnapshot candidate) =>
+        candidate.CanTalk ? CarPartsRenderer.Money(candidate.AskingSalary) : TalksText.NoTalks;
 
     private string Delta(int delta) => delta > 0
         ? _theme.Good($"+{delta}")
@@ -314,7 +320,7 @@ public sealed class StaffRenderer
             Pad(candidate.Age > 0 ? candidate.Age.ToString() : "-", 5) +
             Pad(Fit(_theme, candidate.TeamName ?? "free agent", 15), 16) +
             Pad(rating, 8) +
-            Pad(CarPartsRenderer.Money(candidate.AskingSalary), 12) +
+            Pad(Wants(candidate), 12) +
             (candidate.TeamName is null ? "-" : CarPartsRenderer.Money(candidate.ReleaseFee));
         if (selected)
         {
@@ -326,7 +332,7 @@ public sealed class StaffRenderer
                 ? _theme.Muted(Pad("free agent", 16))
                 : Markup.Escape(Pad(Fit(_theme, candidate.TeamName, 15), 16))) +
             _theme.Header(Pad(rating, 8)) +
-            Markup.Escape(Pad(CarPartsRenderer.Money(candidate.AskingSalary), 12)) +
+            (candidate.CanTalk ? Markup.Escape(Pad(Wants(candidate), 12)) : _theme.Warning(Pad(Wants(candidate), 12))) +
             (candidate.TeamName is null ? _theme.Muted("-") : _theme.Warning(CarPartsRenderer.Money(candidate.ReleaseFee)));
     }
 }

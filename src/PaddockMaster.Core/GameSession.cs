@@ -234,12 +234,21 @@ public sealed partial class GameSession
                 State.Season.Review);
 
         IReadOnlyList<DriverMarketSnapshot>? driverMarket = State.AvailableDrivers?
-            .Select(driver => new DriverMarketSnapshot(
-                driver.Id,
-                driver.Name,
-                driver.Pace,
-                driver.Potential,
-                DriverContractRules.SuggestedSalaryPerRace(driver.Pace)))
+            .Select(driver =>
+            {
+                int rate = DriverContractRules.SuggestedSalaryPerRace(driver.Pace);
+                ContractTalks? talks = TalksWith(driver.Id);
+                return new DriverMarketSnapshot(
+                    driver.Id,
+                    driver.Name,
+                    driver.Pace,
+                    driver.Potential,
+                    rate,
+                    CurrentAsk(driver.Id, rate),
+                    OffersLeft(driver.Id),
+                    talks?.ClosedReason,
+                    talks?.ClosedRaces ?? 0);
+            })
             .ToArray();
         return new GameSnapshot(
             State.Seed,
@@ -1002,6 +1011,11 @@ public sealed partial class GameSession
             return new CommandResult(false, "The driver already has a team contract.", Array.Empty<GameEvent>());
         }
 
+        if (TalksClosed(driver.Id, driver.Name) is string closed)
+        {
+            return new CommandResult(false, closed, Array.Empty<GameEvent>());
+        }
+
         FinancialState finances = State.PlayerTeam.Finances ??
             new FinancialState(State.PlayerTeam.Budget, Array.Empty<FinancialTransaction>());
         // Only this season's wages have to be in the bank: later seasons are
@@ -1016,6 +1030,15 @@ public sealed partial class GameSession
                 false,
                 "The team cannot afford the committed salaries for this contract.",
                 Array.Empty<GameEvent>());
+        }
+
+        if (Negotiate(
+                driver.Id,
+                driver.Name,
+                DriverContractRules.SuggestedSalaryPerRace(driver.Pace),
+                command.SalaryPerRace) is ContractOfferRefusedEvent refused)
+        {
+            return new CommandResult(true, null, new GameEvent[] { refused });
         }
 
         DriverContract newContract = new(
@@ -1119,6 +1142,7 @@ public sealed partial class GameSession
             PlayerTeam = updatedTeam,
             AvailableDrivers = updatedMarket
         };
+        CloseTalks(driver.Id, TalksClosedReason.Released);
 
         var transactionEvent = new FinancialTransactionEvent(
             DateTimeOffset.UtcNow,
@@ -1902,6 +1926,9 @@ public sealed partial class GameSession
             PlayerTeam = partsTeam,
             AiTeams = State.AiTeams is null ? null : partsAiTeams
         };
+        // Counted before the staff's race, which can lose someone to a rival:
+        // their ban then starts with all of its races still to run.
+        TickTalks();
         payrollEvents.AddRange(ApplyStaffRace());
 
         var updatedEvent = seasonEvent with
@@ -2131,10 +2158,13 @@ public sealed partial class GameSession
                 Array.Empty<GameEvent>());
         }
 
+        // The player's talks are the player's: a rival may sign anyone the
+        // player let go, and its own dealings are not kept.
         GameState scopedState = State with
         {
             PlayerTeam = aiTeam,
-            Phase = GamePhase.Management
+            Phase = GamePhase.Management,
+            ContractTalks = null
         };
         var scopedSession = new GameSession(
             scopedState,

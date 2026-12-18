@@ -36,8 +36,10 @@ public sealed record AdvanceToNextSeasonEventCommand : GameCommand;
 public sealed record RunPracticeCommand(PracticeFocus Focus) : GameCommand;
 
 /// <summary>
-/// Signs a free agent. <paramref name="ContractSeasons"/> counts the current
-/// season: 1 runs to the end of it.
+/// Offers a free agent a deal. <paramref name="ContractSeasons"/> counts the
+/// current season: 1 runs to the end of it. The driver signs if the salary is
+/// at least the lowest they will take; otherwise they counter or walk out of
+/// talks (a <see cref="ContractOfferRefusedEvent"/>). See <see cref="NegotiationRules"/>.
 /// </summary>
 public sealed record SignDriverCommand(
     Guid DriverId,
@@ -75,11 +77,14 @@ public sealed record StartPartProjectCommand(CarPart Part, string Spec) : GameCo
 public sealed record ReplacePartCommand(CarPart Part) : GameCommand;
 
 /// <summary>
-/// Signs a free agent or a rival's staff member. A rival is paid the release
-/// fee. Whoever holds the seat now leaves with severance. For a race
-/// engineer, <paramref name="Seat"/> picks the car (1 or 2).
+/// Offers a free agent or a rival's staff member a deal. Without
+/// <paramref name="SalaryPerRace"/> the offer is what they ask, which they
+/// always take; a lower offer is negotiated like a driver's (see
+/// <see cref="NegotiationRules"/>). Once they sign, a rival is paid the
+/// release fee and whoever holds the seat now leaves with severance. For a
+/// race engineer, <paramref name="Seat"/> picks the car (1 or 2).
 /// </summary>
-public sealed record HireStaffCommand(Guid StaffId, int Seat = 0) : GameCommand;
+public sealed record HireStaffCommand(Guid StaffId, int Seat = 0, int? SalaryPerRace = null) : GameCommand;
 
 /// <summary>Lets a member of staff go, paying up to three races of salary.</summary>
 public sealed record FireStaffCommand(Guid StaffId) : GameCommand;

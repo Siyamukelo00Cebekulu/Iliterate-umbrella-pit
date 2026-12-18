@@ -66,6 +66,21 @@ public sealed record DriverSignedEvent(
     int SalaryPerRace,
     int ContractSeasons) : GameEvent(OccurredAt);
 
+/// <summary>
+/// A driver or member of staff turned down the player's offer. They now ask
+/// <paramref name="AskingSalary"/> and will hear <paramref name="OffersLeft"/>
+/// more offers, or they walked out of talks.
+/// </summary>
+public sealed record ContractOfferRefusedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid PersonId,
+    string Name,
+    int OfferedSalary,
+    int AskingSalary,
+    int OffersLeft,
+    bool WalkedOut) : GameEvent(OccurredAt);
+
 public sealed record DriverContractExtendedEvent(
     DateTimeOffset OccurredAt,
     Guid TeamId,

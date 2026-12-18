@@ -25,12 +25,27 @@ public sealed record DriverContractSnapshot(
     public bool EndsThisSeason => SeasonsRemaining <= 1;
 }
 
+/// <summary>
+/// A free agent. <paramref name="SuggestedSalaryPerRace"/> is the market rate
+/// for their pace, where talks open; <paramref name="AskingSalaryPerRace"/> is
+/// what they ask now, after any counters. <paramref name="ClosedReason"/> is
+/// set while they refuse to talk, for <paramref name="ClosedRaces"/> more races.
+/// </summary>
 public sealed record DriverMarketSnapshot(
     Guid Id,
     string Name,
     int Pace,
     PotentialRange Potential,
-    int SuggestedSalaryPerRace);
+    int SuggestedSalaryPerRace,
+    int AskingSalaryPerRace = 0,
+    int OffersLeft = NegotiationRules.Patience,
+    TalksClosedReason? ClosedReason = null,
+    int ClosedRaces = 0)
+{
+    public bool CanTalk => ClosedRaces <= 0;
+
+    public string? ClosedMessage => NegotiationRules.ClosedMessage(Name, ClosedReason, ClosedRaces);
+}
 
 public sealed record StaffSnapshot(
     string Name,
@@ -51,7 +66,9 @@ public sealed record StaffSnapshot(
 /// <summary>
 /// Someone you could sign: a free agent, or a rival's staff (TeamName set,
 /// with a release fee). ShownRating is what your scouts report; Estimated
-/// means it may be off.
+/// means it may be off. AskingSalary is what they ask now, after any counters
+/// to your offers. ClosedReason is set while they refuse to talk, for
+/// ClosedRaces more races.
 /// </summary>
 public sealed record StaffCandidateSnapshot(
     Guid Id,
@@ -63,7 +80,15 @@ public sealed record StaffCandidateSnapshot(
     bool Estimated,
     int AskingSalary,
     int ReleaseFee,
-    IReadOnlyList<string> Effects);
+    IReadOnlyList<string> Effects,
+    int OffersLeft = NegotiationRules.Patience,
+    TalksClosedReason? ClosedReason = null,
+    int ClosedRaces = 0)
+{
+    public bool CanTalk => ClosedRaces <= 0;
+
+    public string? ClosedMessage => NegotiationRules.ClosedMessage(Name, ClosedReason, ClosedRaces);
+}
 
 /// <summary>A rival's offer for one of your staff.</summary>
 public sealed record StaffOfferSnapshot(

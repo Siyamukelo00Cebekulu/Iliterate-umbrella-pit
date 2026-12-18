@@ -53,16 +53,32 @@ public sealed partial class GameSession
             return Fail("That person is not on the market.");
         }
 
+        if (TalksClosed(candidate.Id, candidate.Name) is string closed)
+        {
+            return Fail(closed);
+        }
+
         int seat = candidate.Role == StaffRules.RaceEngineer
             ? command.Seat is 1 or 2 ? command.Seat : StaffRules.Holder(team, StaffRules.RaceEngineer, 1) is null ? 1 : 2
             : 0;
-        int salary = StaffRules.AskingSalary(candidate, rival is not null, hr);
+        int asking = StaffRules.AskingSalary(candidate, rival is not null, hr);
+        int salary = command.SalaryPerRace ?? CurrentAsk(candidate.Id, asking);
+        if (salary <= 0)
+        {
+            return Fail("Salary per race must be positive.");
+        }
+
         int fee = rival is null ? 0 : StaffRules.ReleaseFee(candidate);
         Staff? outgoing = StaffRules.Holder(team, candidate.Role, seat);
         int severance = outgoing is null ? 0 : StaffRules.Severance(outgoing);
         if (team.Budget < fee + severance + salary)
         {
             return Fail($"Signing {candidate.Name} needs {fee + severance + salary:N0} now; the team has {team.Budget:N0}.");
+        }
+
+        if (Negotiate(candidate.Id, candidate.Name, asking, salary) is ContractOfferRefusedEvent refused)
+        {
+            return new CommandResult(true, null, new GameEvent[] { refused });
         }
 
         var events = new List<GameEvent>();
@@ -119,6 +135,11 @@ public sealed partial class GameSession
             StaffMarket = market,
             StaffOffer = State.StaffOffer?.StaffId == outgoing?.Id ? null : State.StaffOffer
         };
+        if (outgoing is not null)
+        {
+            CloseTalks(outgoing.Id, TalksClosedReason.Released);
+        }
+
         string role = StaffRules.Role(signed.Role).Short.ToLowerInvariant();
         AddNews(NewsKind.Team, rival is null
             ? $"{signed.Name} joins {team.Name} as {role}"
@@ -161,6 +182,7 @@ public sealed partial class GameSession
             StaffMarket = (State.StaffMarket ?? Array.Empty<Staff>()).Append(member with { Seat = 0, RacesRemaining = 0 }).ToArray(),
             StaffOffer = State.StaffOffer?.StaffId == member.Id ? null : State.StaffOffer
         };
+        CloseTalks(member.Id, TalksClosedReason.Released);
         AddNews(NewsKind.Team, $"{member.Name} leaves the team");
         var left = new StaffLeftEvent(DateTimeOffset.UtcNow, team.Id, member.Id, member.Name, member.Role, null, severance);
         events.Add(left);
@@ -243,6 +265,7 @@ public sealed partial class GameSession
         }).ToArray();
 
         State = State with { PlayerTeam = team, AiTeams = rivals, StaffMarket = market, StaffOffer = null };
+        CloseTalks(member.Id, TalksClosedReason.LeftForRival);
         AddNews(NewsKind.Team, $"{member.Name} leaves for {offer.TeamName}; they pay {StaffRules.Short(fee)}");
         events.Add(new StaffLeftEvent(DateTimeOffset.UtcNow, team.Id, member.Id, member.Name, member.Role, offer.TeamName, fee));
     }
@@ -353,6 +376,7 @@ public sealed partial class GameSession
         StaffCandidateSnapshot Candidate(Staff member, Team? rival)
         {
             int shown = StaffRules.ScoutedRating(member, hr);
+            ContractTalks? talks = TalksWith(member.Id);
             return new StaffCandidateSnapshot(
                 member.Id,
                 member.Name,
@@ -361,9 +385,12 @@ public sealed partial class GameSession
                 rival?.Name,
                 shown,
                 StaffRules.ScoutSpread(hr) > 0,
-                StaffRules.AskingSalary(member, rival is not null, hr),
+                CurrentAsk(member.Id, StaffRules.AskingSalary(member, rival is not null, hr)),
                 rival is null ? 0 : StaffRules.ReleaseFee(member),
-                StaffRules.Describe(member.Role, shown, member.Seat));
+                StaffRules.Describe(member.Role, shown, member.Seat),
+                OffersLeft(member.Id),
+                talks?.ClosedReason,
+                talks?.ClosedRaces ?? 0);
         }
 
         IEnumerable<StaffCandidateSnapshot> free = (State.StaffMarket ?? Array.Empty<Staff>())
