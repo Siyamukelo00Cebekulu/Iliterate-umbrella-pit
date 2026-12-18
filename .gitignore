@@ -13,3 +13,6 @@ CLAUDE.md
 
 # Local balance experiments (hard-coded paths; never commit)
 tests/PaddockMaster.Tests/BalanceProbe*.cs
+
+# Personal Claude Code settings
+.claude/settings.local.json
