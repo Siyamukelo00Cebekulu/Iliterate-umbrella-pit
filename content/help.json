@@ -530,6 +530,7 @@
         "",
         "Staff market: LEFT/RIGHT picks the role. Free agents cost only",
         "their wage; staff at a rival (POACH) also cost a release fee.",
+        "Sign at their ask, or offer less and haggle. help contracts",
         "The person you replace is paid severance. Ratings marked ~ are",
         "scouted guesses; a better HR manager makes them exact.",
         "",
@@ -613,10 +614,43 @@
         "a deal from the DRIVERS tab (Enter): the driver asks at least the",
         "market rate for their pace. Releasing a driver costs half the",
         "wages left on the deal. No one can be signed between the last",
-        "race and Next season.",
+        "race and Next season. Signing is a negotiation: help contracts",
         "",
         "The HISTORY tab lists every season, and the calendar goes back",
         "through them."
+      ]
+    },
+    {
+      "id": "contracts",
+      "title": "Contract talks",
+      "aliases": [
+        "negotiate",
+        "negotiation",
+        "offer",
+        "talks",
+        "sign"
+      ],
+      "body": [
+        "Signing a driver or a member of staff is a negotiation. Their",
+        "WANTS figure is what they ask now: offer that and they sign.",
+        "",
+        "Everyone also has a lowest salary they will take, 80-100% of",
+        "their ask. You never see it. An offer at or above it is signed",
+        "at the salary you offered. An offer below it gets a counter:",
+        "they come down part of the way, and the market shows their new",
+        "ask and how many offers you have left.",
+        "",
+        "Talks end, until after the next race, when:",
+        "  you make a third offer under their price, or",
+        "  an offer is under 70% of their ask.",
+        "",
+        "Counters last for the season; a new season starts talks afresh.",
+        "",
+        "Burnt bridges: a driver you release, or staff you let go or",
+        "replace, will not sign for you again for 5 races. Nor will",
+        "staff who left you for a rival, so you cannot poach them",
+        "straight back. The market marks them NO TALKS. Rival teams can",
+        "still sign them."
       ]
     }
   ],

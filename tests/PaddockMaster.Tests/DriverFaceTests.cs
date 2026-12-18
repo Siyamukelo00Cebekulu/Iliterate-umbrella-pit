@@ -67,11 +67,35 @@ public sealed class DriverFaceTests
         DriverContractSnapshot contract = session.GetSnapshot().Team!.DriverContracts![0];
         Assert.True(session.Execute(new ReleaseDriverCommand(contract.DriverId)).Succeeded);
 
-        string text = string.Join('\n', Render(session, 0));
+        IReadOnlyList<DriverMarketSnapshot> drivers = DriverMarketRenderer.Drivers(session.GetSnapshot());
+        int open = drivers.ToList().FindIndex(driver => driver.CanTalk);
+        string text = string.Join('\n', Render(session, open));
 
         Assert.Contains("SEATS 1/2", text);
-        Assert.Contains("ENTER to sign", text);
+        Assert.Contains("ENTER: make an offer", text);
+        Assert.Contains(CarPartsRenderer.Money(drivers[open].SuggestedSalaryPerRace), text);
         Assert.Null(DriverMarketRenderer.Advice(session.GetSnapshot()));
+    }
+
+    [Fact]
+    public void ADriverYouReleasedIsMarkedNoTalksAndACounterShowsTheNewAsk()
+    {
+        GameSession session = CreateSession();
+        DriverContractSnapshot contract = session.GetSnapshot().Team!.DriverContracts![0];
+        Assert.True(session.Execute(new ReleaseDriverCommand(contract.DriverId)).Succeeded);
+        List<DriverMarketSnapshot> drivers = DriverMarketRenderer.Drivers(session.GetSnapshot()).ToList();
+        DriverMarketSnapshot other = drivers.First(driver => driver.CanTalk);
+        CommandResult counter = session.Execute(new SignDriverCommand(
+            other.Id, (int)Math.Ceiling(other.SuggestedSalaryPerRace * 0.75), 1));
+        int asking = counter.Events.OfType<ContractOfferRefusedEvent>().Single().AskingSalary;
+
+        string released = string.Join('\n', Render(session, drivers.FindIndex(driver => driver.Id == contract.DriverId)));
+        string countered = string.Join('\n', Render(session, drivers.FindIndex(driver => driver.Id == other.Id)));
+
+        Assert.Contains(TalksText.NoTalks, released);
+        Assert.Contains("Let go: no talks for 5 races", released);
+        Assert.Contains(CarPartsRenderer.Money(asking), countered);
+        Assert.Contains("ENTER: make an offer (2 left)", countered);
     }
 
     private static GameSession CreateSession()

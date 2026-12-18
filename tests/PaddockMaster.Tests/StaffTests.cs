@@ -353,6 +353,23 @@ public sealed class StaffTests
     }
 
     [Fact]
+    public void TheMarketMarksStaffYouLetGoAsNoTalks()
+    {
+        GameSession session = CreateManagementSession();
+        Staff fired = StaffRules.Holder(session.State.PlayerTeam!, StaffRules.PitCrewChief)!;
+        Assert.True(session.Execute(new FireStaffCommand(fired.Id)).Succeeded);
+        int role = StaffRules.Roles.ToList().FindIndex(item => item.Name == StaffRules.PitCrewChief);
+        int index = StaffRenderer.Candidates(session.GetSnapshot(), role).ToList().FindIndex(item => item.Id == fired.Id);
+
+        string[] frame = Render(session, (renderer, width) => renderer.Market(session.GetSnapshot(), role, index, 0, width), "Staff market");
+
+        AssertFits(frame);
+        string text = string.Join('\n', frame);
+        Assert.Contains(TalksText.NoTalks, text);
+        Assert.Contains("Let go: no talks for 5 races", text);
+    }
+
+    [Fact]
     public void TheStaffMarketIsOnTheTeamMenu()
     {
         GameSession session = CreateManagementSession();
