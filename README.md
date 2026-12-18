@@ -1,49 +1,62 @@
 # Paddock Master
 
-Paddock Master is a deterministic, single-player motorsport management
-simulation inspired by modern management games and racing strategy.
+Paddock Master is a single-player motorsport team management game that runs
+in your terminal. You run a racing team through a ten-round season: sign
+drivers, hire staff, develop the car and keep the money flowing, then run
+practice, qualifying and the race yourself from a live pit wall.
 
-Build a racing team, recruit drivers, manage staff and facilities, develop car
-components, negotiate with sponsors, and compete across a championship season.
-The simulation is reproducible: the same seed and command history produce the
-same race and management outcomes.
+The simulation is deterministic: the same seed and the same commands always
+give the same races and the same season.
 
-Paddock Master is designed in layers:
+```text
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ PADDOCK MASTER · TEAM HQ                       NORTHSTAR RACING · R7 028 500 ║
+║ ──────────────────────────────────────────────────────────────────────────── ║
+║  ┏━ NEXT EVENT ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┌─ BUDGET ────────────────────┐ ║
+║  ┃ ROUND 4 OF 10 · SUZUKA · JAPAN  20 LAPS ┃ │ R7 028 500                  │ ║
+║  ┃ Esses and 130R; high-speed ha… Rain 30% ┃ │ Net/race   - R 990k         │ ║
+║  ┃ □ PRACTICE  □ QUALI  □ RACE             ┃ │ Runway     7 races          │ ║
+║  ┃ Car needs HIGH-SPEED  DOWNFORCE  GRIP   ┃ │ Sponsors   R 750k at risk   │ ║
+║  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ └─────────────────────────────┘ ║
+║  RACES SIL P17  MNZ P13  SPA P9  [SUZ]  AUS  INT  BCN  MTL  MEL  BHR         ║
+║  CHAMPIONSHIP  Nakamura P12 (2) · Hassan P25 (0)   constructors P7 (2)       ║
+║ ──────────────────────────────────────────────────────────────────────────── ║
+║   ▶ PRACTICE · Suzuka · laps build setup, learn the tyres           ENTER    ║
+║   SEASON             TEAM               CAR                OFFICE            ║
+║    Sim practice       Drivers            Car & parts        Finances         ║
+║    Qualifying         Driver market      Facilities         Calendar         ║
+║    Sim qualifying     Staff              Circuit guide      Help             ║
+║    Start the race     Staff market                          Save game        ║
+║    Tutorial race      Standings                             Exit             ║
+║                                                                              ║
+║ ARROWS move  ENTER select  ? help                                            ║
+║ NEWS ▸ R3 TEAM Amelie Silva leaves for Granite Racing; they pay 30k   ◆   R3 ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+```
 
-- **Core**: domain models, commands, events, seeded random generation, race
-  simulation, season state, finances, and persistence.
-- **CLI**: a Spectre.Console dashboard and interactive race pit wall.
-- **Harness**: repeatable race simulations and SQLite-backed statistical runs.
-- **Tests**: deterministic, save/load, race, season, finance, market, and
-  management regression coverage.
+*Team HQ three races into a season. The game draws everything in amber on
+black; the screens in this README are its own output with the colour taken
+out.*
 
 ## Getting started
 
-### Requirements
+### System requirements
 
-## System requirements
+- **Operating system:** Windows or Linux, 64-bit (x64). macOS should work
+  through `run.sh`, but it isn't tested.
+- **.NET:** the .NET 8 SDK or newer.
+- **Terminal:** at least 80 columns by 24 rows, with ANSI colour. Windows
+  Terminal and most Linux and macOS terminals work.
 
-- **Operating system:** Windows or Linux
-- **Architecture:** 64-bit x64
-- **.NET:** .NET 8 SDK for building from source or running with `dotnet run`
-- **Runtime:** A compatible .NET runtime (the CLI supports major runtime roll-forward to a newer installed runtime)
-- **Terminal:** An interactive terminal with ANSI color support for the complete TUI experience
-- **Shell scripts:** Bash on Linux or macOS; Command Prompt or PowerShell on Windows
+### Run on Windows
 
-### Run from Windows Command Prompt or PowerShell
-
-From the repository root:
+From the repository root, in Command Prompt or PowerShell:
 
 ```powershell
 .\run.cmd
 ```
 
-The game opens on the title screen. Choose **Start** and type a team name to
-begin a new career, **Load** to pick a saved career, or **Continue** (shown when
-you have a save) to resume the most recent one. Press any key to skip the
-lights-out intro.
-
-### Run from Linux or macOS
+### Run on Linux or macOS
 
 From the repository root:
 
@@ -51,19 +64,32 @@ From the repository root:
 ./run.sh
 ```
 
-Pass CLI startup options after the script name, for example:
+### Startup options
 
-```bash
-./run.sh --ascii
-```
+Put options after the script name, for example `./run.sh --ascii`:
+
+| Option | Effect |
+|---|---|
+| `--no-color` | Turn colour off |
+| `--ascii` | Draw the race screens with plain ASCII characters |
+
+### Your first career
+
+The game opens on the title screen. Choose **Start** and type a team name to
+begin a new career, **Load** to pick a saved career, or **Continue** to pick
+up the most recent one. Press any key to skip the lights-out intro.
+
+A new career starts with a short tutorial: Team HQ, the car, the staff, and a
+rehearsal race weekend that doesn't count. Press Esc at Team HQ to skip it;
+**Office ▸ Tutorial** plays it again later.
 
 ### Saved games
 
 Each career is saved in its own slot, named after the team, in
 `%APPDATA%\PaddockMaster\saves` on Windows (`~/.config/PaddockMaster/saves` on
-Linux). The game saves when you choose **Save team** and autosaves after every
-race. Choosing **Exit** in-game asks whether to save if anything has changed
-since the last save, then returns to the title screen.
+Linux and macOS). The game saves when you choose **Save game** and autosaves
+after every race. Choosing **Exit** asks whether to save if anything has
+changed since the last save, then returns to the title screen.
 
 A save is written in full before it replaces the old one, so a crash or power
 cut while saving never damages a career. The save before the latest one is
@@ -81,80 +107,492 @@ dotnet run --project src/PaddockMaster.Harness/PaddockMaster.Harness.csproj
 dotnet test PaddockMaster.sln
 ```
 
-The solution contains the Core, CLI, Harness, and test projects.
+## A look at the game
 
-## Commands
+These are the game's real screens at 80x24, three races into a career. Track
+maps and the car are drawn with braille characters. If a border looks out of
+line here, it's the font your browser uses for braille; in a terminal they
+line up.
 
-### CLI startup options
+### Title screen
 
-| Option | Description | Default |
-|---|---|---|
-| `--no-color` | Disable ANSI colors in the racing pit wall | Off |
-| `--ascii` | Use the ASCII-compatible racing display theme | Off |
+<details>
+<summary>Show the title screen</summary>
 
-Example:
-
-```powershell
-.\run.cmd --ascii
+```text
+╔══════════════════════════════════════════════════════════════════════════════╗
+║            ____       _      ____    ____     ___     ____   _  __           ║
+║           |  _ \     / \    |  _ \  |  _ \   / _ \   / ___| | |/ /           ║
+║           | |_) |   / _ \   | | | | | | | | | | | | | |     | ' /            ║
+║           |  __/   / ___ \  | |_| | | |_| | | |_| | | |___  | . \            ║
+║           |_|     /_/   \_\ |____/  |____/   \___/   \____| |_|\_\           ║
+║                                                                              ║
+║                            M   A   S   T   E   R                             ║
+║                                                                              ║
+║                       ████   ████   ████   ████   ████                       ║
+║                       ████   ████   ████   ████   ████                       ║
+║                          LIGHTS OUT AND AWAY WE GO                           ║
+║                                                                              ║
+║                                  > CONTINUE                                  ║
+║                                    START                                     ║
+║                                    LOAD                                      ║
+║                                    EXIT                                      ║
+║                                                                              ║
+║                     VERSION 0.5.0   ·   UP/DOWN + ENTER                      ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
-### Management menu
+</details>
 
-Management runs in one fixed amber frame the size of your terminal, redrawn
-in place so nothing scrolls away. The top bar shows the screen, your team and
-budget; under it are the calendar strip, a short team summary, and the action
-menu in two columns. Results of each action appear on the status line near the
-bottom, typed out like an old terminal.
+### Team view
+
+Eight tabs: Drivers, Car, Facilities, Finances, Sponsors, Standings, Staff
+and Calendar.
+
+The **Car** tab ranks your car against the field in each area, lists the
+circuits that suit it, and passes on the upgrades your staff and drivers ask
+for.
+
+<details>
+<summary>Show the Car tab</summary>
+
+```text
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ PADDOCK MASTER · TEAM VIEW                     NORTHSTAR RACING · R7 028 500 ║
+║  ◀ DRIVERS  CAR  FACILITIES FINANCES SPONSORS STANDINGS STAFF CALENDAR ▶     ║
+║ ──────────────────────────────────────────────────────────────────────────── ║
+║ CAR PROFILE · NR-01       vs avg rank     │ BEST TRACKS FOR THIS CAR     fit ║
+║ Straights    ██████░░░░ 63   -7    8th    │ SUZ ███████░░░  65 Rd 4 · now    ║
+║ Fast corners ███████░░░ 68   -2    6th    │ SIL ██████░░░░  64 Rd 1 · P17    ║
+║ Slow corners ██████░░░░ 62   -8    9th    │ BCN ██████░░░░  61 Rd 7 · mixed  ║
+║ Braking      ██████░░░░ 59  -10    10th   │ SPA ██████░░░░  59 Rd 3 · P9     ║
+║ Tyre care    ███████░░░ 66   -4    8th    │ INT ██████░░░░  59 Rd 6 · mixed  ║
+║ Reliability  ███████░░░ 71   -2    6th    │ MEL ██████░░░░  59 Rd 9 · slow   ║
+║ STRONG  nothing stands out                │ MNZ ██████░░░░  58 Rd 2 · P13    ║
+║ WEAK    braking, slow corners             │ AUS ██████░░░░  57 Rd 5 · heat   ║
+║ NEEDS   stronger brakes, front-end grip   │ BHR █████░░░░░  53 Rd10 · mixed  ║
+║                                           │ MTL █████░░░░░  47 Rd 8 · power  ║
+║ ─ SUGGESTED UPGRADES · staff and drivers ─┴───────────────────────────────── ║
+║ ▸ Grant · TD      Brakes v2a     Braking cost 0.10s a lap    braking +3      ║
+║   Brandt · aero   Front wing v2a Fast turns cost 0.03s a lap fast corners +2 ║
+║   Hassan · #1     Brakes v2a     "Locking up into hairpins"  braking +3      ║
+║   Nakamura · #2   Suspension v2a "No front end in hairpins"  slow corners +2 ║
+║ Grant, Hassan and Diaz all ask for Brakes v2a: R 450k, 3 races.              ║
+║ LEFT/RIGHT tab  UP/DOWN pick  ENTER develop  P parts  ESC back               ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+```
+
+</details>
+
+The **Calendar** tab lists every round with your results, beside a map of the
+selected circuit.
+
+<details>
+<summary>Show the Calendar tab</summary>
+
+```text
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ PADDOCK MASTER · TEAM VIEW                     NORTHSTAR RACING · R7 028 500 ║
+║  ◀ DRIVERS CAR FACILITIES FINANCES SPONSORS STANDINGS STAFF  CALENDAR  ▶     ║
+║ ──────────────────────────────────────────────────────────────────────────── ║
+║  SEASON                             2 PTS ┌─ R1 SILVERSTONE ───────────────┐ ║
+║  RND     CIRCUIT           YOU        PTS │             ⣀⡤⠤⠴▮⠒⠒⢲⡀          │ ║
+║  R1  SIL Silverstone       P17 DNF      0 │            ⡼⣡⢤⡀     ⢧          │ ║
+║  R2  MNZ Monza             P13 P16      0 │            ⠓⠃ ⠈⠳⣄   ⢸          │ ║
+║  R3  SPA Spa               P9 P17       2 │                 ⠈⠳⣄ ⠸⡄         │ ║
+║  R4  SUZ Suzuka            NEXT           │                  ⣀⣈⢳⢀⠇         │ ║
+║  R5  AUS Austin                           │             ⣠⠤⠤⠤⠞⠁⠘⠋⠈⣧         │ ║
+║  R6  INT Interlagos                       │           ⢠⠞⠁      ⢠⠞⠁         │ ║
+║  R7  BCN Barcelona                        │          ⡴⠋       ⣰⠋           │ ║
+║  R8  MTL Montreal                         │         ⠘⣇⣀⡀     ⣰⠃            │ ║
+║  R9  MEL Melbourne                        │           ⠁⠙⣄   ⡰⠃             │ ║
+║  R10 BHR Bahrain                          │             ⠈⢧⣀⡼⠁              │ ║
+║                                           │ UK · 5.9 km · 20 laps          │ ║
+║                                           │ Winner Lina Laurent            │ ║
+║                                           │ You    P17 DNF · 0 pts         │ ║
+║                                           └────────────────────────────────┘ ║
+║                                                                              ║
+║ LEFT/RIGHT tab  UP/DOWN round  ESC back                                      ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+```
+
+</details>
+
+<details>
+<summary>Show the Standings tab</summary>
+
+```text
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ PADDOCK MASTER · TEAM VIEW                     NORTHSTAR RACING · R7 028 500 ║
+║  ◀ DRIVERS CAR FACILITIES FINANCES SPONSORS  STANDINGS  STAFF CALENDAR ▶     ║
+║ ──────────────────────────────────────────────────────────────────────────── ║
+║    # DRIVER           TEAM       PTS  GAP │   # CONSTRUCTOR        PTS   GAP ║
+║    1 Lina Laurent     Granite R…  68    - │   1 Granite Racing     121     - ║
+║    2 Niko Berg        Granite R…  53  -15 │   2 Jupiter GP          72   -49 ║
+║    3 Sofia Okafor     Jupiter GP  45  -23 │   3 Eclipse Motorspo…   43   -78 ║
+║    4 Ruben Laurent    Jupiter GP  27  -41 │   4 Comet Grand Prix    33   -88 ║
+║    5 Lina Tanaka      Eclipse M…  23  -45 │   5 Bluebird Racing     27   -94 ║
+║    6 Elias Tanaka     Comet Gra…  20  -48 │   6 Dynamic Racing       4  -117 ║
+║    7 Niko Costa       Eclipse M…  20  -48 │   7 Northstar Racing     2  -119 ║
+║    8 Quinn Foster     Bluebird …  19  -49 │   8 Kestrel Racing       1  -120 ║
+║    9 Luca Costa       Comet Gra…  13  -55 │   9 Apex Motorsport      0  -121 ║
+║   10 Zara Costa       Bluebird …   8  -60 │  10 Helix Motorsport     0  -121 ║
+║   11 Oscar Berg       Dynamic R…   4  -64 │                                  ║
+║   12 Kai Nakamura     Northstar…   2  -66 │                                  ║
+║   13 Rafael Torres    Kestrel R…   1  -67 │                                  ║
+║    …                                      │                                  ║
+║   25 Idris Hassan     Northstar…   0  -68 │                                  ║
+║ Kai Nakamura is 2 points behind Oscar Berg for P11.                          ║
+║ LEFT/RIGHT tab  ESC back                                                     ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+```
+
+</details>
+
+<details>
+<summary>Show the Finances tab</summary>
+
+```text
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ PADDOCK MASTER · TEAM VIEW                     NORTHSTAR RACING · R7 028 500 ║
+║  ◀ DRIVERS CAR FACILITIES  FINANCES  SPONSORS STANDINGS STAFF CALENDAR ▶     ║
+║ ──────────────────────────────────────────────────────────────────────────── ║
+║  BALANCE R 7,03M   RACES RUN 3   NET/RACE - R 990k   RUNWAY 7 races          ║
+║                                                                              ║
+║  ┌─ PER RACE average ──────────┐ ┌─ RECENT ────────────────────────────────┐ ║
+║  │ INCOME                      │ │ Race operations - R3          - 330 000 │ ║
+║  │ Prize money       + 305 000 │ │ Staff costs - R3              - 258 000 │ ║
+║  │ Staff              + 10 000 │ │ Release fee: Amelie Silva …    + 30 000 │ ║
+║  │ COSTS                       │ │ Prize money - Spa             + 396 000 │ ║
+║  │ Race operations   - 573 333 │ │ Kai Nakamura salary - Spa      - 90 000 │ ║
+║  │ Staff             - 557 666 │ │ Idris Hassan salary - Spa      - 84 500 │ ║
+║  │ Driver salary     - 174 500 │ │ Race operations - Round 3     - 278 000 │ ║
+║  │ NET               - 990 500 │ │ Staff costs - Round 3         - 283 000 │ ║
+║  └─────────────────────────────┘ └─────────────────────────────────────────┘ ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║ Costs beat income by R 990k a race: money for about 7 more races.            ║
+║ LEFT/RIGHT tab  ESC back                                                     ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+```
+
+</details>
+
+### Car & parts
+
+Condition, risk and races left for each of the nine parts, an x-ray of the
+car, and two development slots for new parts.
+
+<details>
+<summary>Show Car & parts</summary>
+
+```text
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ PADDOCK MASTER · CAR & PARTS                   NORTHSTAR RACING · R7 028 500 ║
+║ PART       SPC CONDITION     LEFT  RISK  │ POWER UNIT v1 · 4 races left      ║
+║ Power unit v1  ██████░░░░  57%   4  low  │                   ⢀⣀⡀             ║
+║ Gearbox    v1  ███████░░░  68%   4  low  │               ⢀⣀⣀⣀⣼⣿⣷⡤⣄⣀⣀   ⡖⠒⠒⠒⢲ ║
+║ Front wing v1  ███████░░░  72%   7  low  │      ⣰⣲⣶⣦⡤⠴⠒⠒⠒⠟⠚⠓⠓⠛⠛⢻⣿⣿⣿⣿⣯⡓⣶⣺⣶⣶⣤⣼ ║
+║ Rear wing  v1  ███████░░░  72%   8  low  │  ⡖⠒⠚⡟⣽⣐⣗⣗⣧⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣬⣭⣭⣭⣭⣽⣟⣿⣽⣇⣿⣟⣻ ║
+║ Floor      v1  ████████░░  80%  10  low  │ ⠉⠉⠉⠉⠉⠈⠚⠛⠋⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠚⠓⠋   ║
+║ Suspension v1  ███████░░░  71%   6  low  │ PERFORMANCE          ▸ key at SUZ ║
+║ Brakes     v1  ███████░░░  67%   4  low  │ POWER   60 ██████░░░░             ║
+║ Cooling    v1  ████████░░  75%   7  low  │ AERO    70 ███████░░░ ▸           ║
+║ ERS        v1  ██████░░░░  64%   5  low  │ CHASSIS 62 ██████░░░░ ▸           ║
+║                                          │ RELIAB  71 ███████░░░             ║
+║ ─────────────────────────────────────────┴────────────────────────────────── ║
+║ IN DEVELOPMENT                                                     SLOTS 0/2 ║
+║ free slot   start a project to use it                                        ║
+║ free slot   start a project to use it                                        ║
+║ ──────────────────────────────────────────────────────────────────────────── ║
+║  ▶ START PROJECT    Replace (R)   Part detail (D)   Back                     ║
+║                                                                              ║
+║                                                                              ║
+║ ARROWS move  ENTER select  R replace  D detail  ESC back                     ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+```
+
+</details>
+
+### Qualifying
+
+Practice and qualifying run live on one timing screen. You send each car out with `run` and
+watch the laps come in; the red drop zone shows who is out of Q1 and Q2.
+
+<details>
+<summary>Show qualifying</summary>
+
+```text
+ QUALIFYING Q1 · 03:36 LEFT · SUZUKA                        TRACK DRY  SPEED 1x
+ ┌─ TIMING ─────────────────────────────────┐ ┌─ YOUR CARS ────────────────────┐
+ │  P  DRIVER          BEST    GAP T STATUS │ │ ► 1 I. Hassan     P10 1:28.808 │
+ │  1  L. Laurent  1:27.395     --   pit    │ │   in the garage                │
+ │  2  Niko Berg   1:28.264 +0.869   pit    │ │   time for one lap: go now     │
+ │  3  E. Tanaka   1:28.283 +0.888   pit    │ │   2 K. Nakamura   P20 -:--.--- │
+ │  4  Niko Costa  1:28.429 +1.034   pit    │ │   in the garage                │
+ │  5  Luca Costa  1:28.452 +1.057   pit    │ │   time for one lap: go now     │
+ │  6  Zara Costa  1:28.486 +1.091   pit    │ └────────────────────────────────┘
+ │  7  Oscar Berg  1:28.702 +1.307   pit    │ ┌─ SESSION ──────────────────────┐
+ │                   ···                    │ │ Track   0% wet · rain none     │
+ │ 10 ►I. Hassan   1:28.808 +1.413   pit    │ │ Rubber -0.3s a lap             │
+ │                   ···                    │ │ New S3 M2 H2 I3 W2 +1 used     │
+ │ 15  Elena Sato  1:29.506 +2.111 S S3     │ │ Cut P15 1:29.506               │
+ │        ─ DROP ZONE: P16-P20 OUT ─        │ │                                │
+ │ 16  R. Torres   1:29.668 +2.273 S S2     │ │                                │
+ │                   ···                    │ │                                │
+ │ 20 ►K. Nakamura -:--.---          pit    │ │                                │
+ └──────────────────────────────────────────┘ └────────────────────────────────┘
+┌─ CAR 1 ──────────────────────────────────────────────────────────────────────┐
+│ > run 2 soft_                run [1|2] [tyre] [laps] · abort · skip · ? help │
+└──────────────────────────────────────────────────────────────────────────────┘
+ 1 / 2 select a car · Space pause · speed 1|2|4|8 · skip hands the cars to the …
+```
+
+</details>
+
+### The pit wall
+
+The race runs live, a sector at a time. You type commands to call pit stops,
+change pace, battery and fuel mix, and answer your drivers on the radio. This
+is the compact layout at 80x24:
+
+```text
+LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN
+╭─TIMING · 17 OF 20────────────────────────╮╭─CAR──────────────────────────────╮
+│   P DRIVER           GAP TYR             ││ ► CAR 1 · Idris Hassan           │
+│   1 Lina Laurent  LEADER M13             ││ PACE STD  TYRE M 13L             │
+│   3 Ruben Laurent   +4.6 M13             ││ FUEL 62.2kg  22.0 laps           │
+│   4 Zara Costa      +7.8 M13             ││   CAR 2 · Kai Nakamura P10 STD   │
+│   5 Luca Costa      +9.4 M13             │╰──────────────────────────────────╯
+│   6 Sofia Okafor   +11.6 M13             │╭─STRATEGY─────────────────────────╮
+│   7 Elias Tanaka   +11.9 M13             ││ WINDOW No stop  NEXT -           │
+│   8 Quinn Foster   +12.1 M13             ││ PIT NOW +2.6s  REJOIN P20        │
+│   9 Niko Costa     +18.2 M13             ││ TRAFFIC Clear                    │
+│ ►10 Kai Nakamura   +19.4 M13             │╰──────────────────────────────────╯
+│  11 Oscar Berg     +21.4 M13             │╭─RADIO · radio 1 <n>──────────────╮
+│ ►12 Idris Hassan   +22.7 M13             ││ L0 ENG > Idris Hassan [reply]    │
+│  13 Ruben Okafor   +23.6 M13             ││ Stay out; the best one-stop plan │
+│  14 Lina Tanaka    +24.4 M13             ││ is 0.8s slower. Best modeled     │
+│  15 Zara Moreau    +24.9 M13             ││ pace: Push.                      │
+│  16 Rafael Torres  +26.1 M13             ││ 1 Set Push pace                  │
+│  17 Daniel Costa   +29.6 M13             ││ 2 Stay out                       │
+│  18 Elena Sato     +34.6 M13             ││                                  │
+╰──────────────────────────────────────────╯╰──────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ > pit 1 in 3 hard  ? help  1/2 car  +/- pace  Space pause  pit now hard      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+<details>
+<summary>Show the standard layout (110x32)</summary>
+
+```text
+PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN
+╭─TIMING · 17 OF 20──────────────────────────────────────────╮╭─CAR──────────────────────────────────────────╮
+│   P DRIVER                    GAP TYR       INT     LAST   ││ ► CAR 1 · Idris Hassan P12                   │
+│   1 Lina Laurent           LEADER M13        -- 1:32.048   ││ TYRE M 13L  PACE STD                         │
+│   3 Ruben Laurent            +4.6 M13      +3.3 1:31.074   ││ WEAR FL 62.1% FR 62.1% RL 62.1% RR 62.1%     │
+│   4 Zara Costa               +7.8 M13      +3.2 1:35.199   ││ TEMP FL -- FR -- RL -- RR --  CLIFF --       │
+│   5 Luca Costa               +9.4 M13      +1.6 1:33.134   ││ FUEL 62.2 kg / 22.0 laps  BURN 2.8 kg/lap    │
+│   6 Sofia Okafor            +11.6 M13      +2.2 1:33.789   ││ MIX Standard  FUEL MARGIN --                 │
+│   7 Elias Tanaka            +11.9 M13      +0.4 1:33.393   ││ BATTERY ██████████ 100% Balanced  ENG --     │
+│   8 Quinn Foster            +12.1 M13      +0.1 1:34.311   ││ BRK --  GBX --  DAMAGE --                    │
+│   9 Niko Costa              +18.2 M13      +6.1 1:36.093   ││ TEMPS ENG 93.0°C BRK 124.4°C GBX --          │
+│ ►10 Kai Nakamura            +19.4 M13      +1.1 1:36.005   │╰──────────────────────────────────────────────╯
+│  11 Oscar Berg              +21.4 M13      +2.1 1:34.397   │╭─STRATEGY─────────────────────────────────────╮
+│ ►12 Idris Hassan            +22.7 M13      +1.3 1:34.851   ││ WINDOW No stop  NEXT --  STOPS 0             │
+│  13 Ruben Okafor            +23.6 M13      +0.8 1:34.105   │╰──────────────────────────────────────────────╯
+│  14 Lina Tanaka             +24.4 M13      +0.9 1:35.206   │╭─RADIO · 0 UNREAD · radio 1 <n>───────────────╮
+│  15 Zara Moreau             +24.9 M13      +0.5 1:34.572   ││ L0 ENG > Idris Hassan [reply]                │
+│  16 Rafael Torres           +26.1 M13      +1.2 1:35.706   ││ Stay out; the best one-stop plan is 0.8s…    │
+│  17 Daniel Costa            +29.6 M13      +3.5 1:34.905   ││ 1 Set Push pace                              │
+│  18 Elena Sato              +34.6 M13      +5.0 1:33.681   ││ 2 Stay out                                   │
+╰────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────╯
+╭─WEATHER─────────────────────────────────────────────╮╭─COMMENTARY──────────────────────────────────────────╮
+│ AIR 24.0°C  TRACK 38.0°C  WIND -- --  HUM 45%       ││ L12 Position change: Eclipse Motorsport ahead of    │
+│ WET DRY  GRIP 1.0  RAIN 9%                          ││ Northstar Racing, lap 12.                           │
+│ FORECAST L14-L20 ░░░░▒░░  CONFIDENCE MEDIUM         ││ L12 Helix Motorsport passes Helix Motorsport on lap │
+│ ADVICE Dry. No rain expected.                       ││ 12.                                                 │
+│ RACE CONTROL                                        ││ L12 End of lap 12. Granite Racing is at the front.  │
+│ No race control events.                             ││ L13 Position change: Bluebird Racing ahead of Comet │
+╰─────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ > pit 1 in 3 hard  ? help  1/2 car  +/- pace  Space pause  pit now hard                                    │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+</details>
+
+<details>
+<summary>Show the circuit map (F7)</summary>
+
+```text
+LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN
+╭─MAP · SUZUKA─────────────────────────────────╮╭─TIMING · 13 OF 20────────────╮
+│  ⢀⣀⣀                                         ││   P DRIVER     GAP TYR       │
+│ ⢰⠋ ⠈⢳⡀   HAIRPIN                             ││   1 Lina... LEADER M13       │
+│ ⠈⠳⣄  ⢳⡀         ⢠⢶⠄                          ││   5 Luca...   +9.4 M13       │
+│   ⠈⠙⠦⣄⠳⣄⡀      ⣠⠋⡞        ⢀⡀⣀⡠•⣀             ││   6 Sofi...  +11.6 M13       │
+│       ⠉⠒⠯⢷⣲⠤⠤⠖⠚⠁ ⢧      ⣠⠞⢉•⣁•  ⠙•⡀          ││   7 Elia...  +11.9 M13       │
+│           ⠈⠉⠓⠲⠤⣄⣀⢸   ⢀⡤••⠚⠉ ⠈⠉⠓⣆  ⠹⣄         ││   8 Quin...  +12.1 M13       │
+│                 ⠈⠉⣗⠒⠋⠉⣠⠞⠁      •   ⠈⠳▮       ││   9 Niko...  +18.2 M13       │
+│                   ⠈⠉⠉⠉⠁       •⡇     ⠙•⡀     ││ ►10 Kai ...  +19.4 M13       │
+│              DEGNER            ⠈⠑••⡄   ⠹⣄    ││  11 Osca...  +21.4 M13       │
+│                          S CURVES  ⢹⡀   ⠈••  ││ ►12 Idri...  +22.7 M13       │
+│                                     ⠉⠙⠒•  •• ││  13 Rube...  +23.6 M13       │
+│                                        ⠈2⡀ 1 ││  14 Lina...  +24.4 M13       │
+│                                          ⠙•⠁ ││  15 Zara...  +24.9 M13       │
+│ 1 2 you  • field  SC safety car              ││  16 Rafa...  +26.1 M13       │
+╰──────────────────────────────────────────────╯╰──────────────────────────────╯
+╭─YOUR CARS────────────────────────────────────────────────────────────────────╮
+│ 1 I. HASSAN    P12 ▲3  M 13L ███░░░░░  FUEL 62.2kg  Neutral                  │
+│ 2 K. NAKAMURA  P10 ▲1  M 13L ███░░░░░  FUEL 62.2kg  Neutral                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ > pit 1 in 3 hard  ? help  1/2 car  +/- pace  Space pause  pit now hard      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+</details>
+
+### Race results
+
+<details>
+<summary>Show the results page</summary>
+
+```text
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ PADDOCK MASTER · RESULTS · SPA                 NORTHSTAR RACING · R7 028 500 ║
+║ ╭──────┬───────────────┬────────────────────┬──────┬──────────┬─────╮        ║
+║ │    P │ Driver        │ Team               │ Laps │ Status   │ Pts │        ║
+║ ├──────┼───────────────┼────────────────────┼──────┼──────────┼─────┤        ║
+║ │    1 │ Lina Laurent  │ Granite Racing     │   20 │ Finished │ +25 │        ║
+║ │    2 │ Niko Berg     │ Granite Racing     │   20 │ Finished │ +18 │        ║
+║ │    3 │ Ruben Laurent │ Jupiter GP         │   20 │ Finished │ +15 │        ║
+║ │    4 │ Sofia Okafor  │ Jupiter GP         │   20 │ Finished │ +12 │        ║
+║ │    5 │ Luca Costa    │ Comet Grand Prix   │   20 │ Finished │ +10 │        ║
+║ │    6 │ Elias Tanaka  │ Comet Grand Prix   │   20 │ Finished │  +8 │        ║
+║ │    7 │ Zara Costa    │ Bluebird Racing    │   20 │ Finished │  +6 │        ║
+║ │    8 │ Niko Costa    │ Eclipse Motorsport │   20 │ Finished │  +4 │        ║
+║ │  > 9 │ Kai Nakamura  │ Northstar Racing   │   20 │ Finished │  +2 │        ║
+║ │   10 │ Quinn Foster  │ Bluebird Racing    │   20 │ Finished │  +1 │        ║
+║ │   11 │ Lina Tanaka   │ Eclipse Motorsport │   20 │ Finished │   0 │        ║
+║ │   12 │ Oscar Berg    │ Dynamic Racing     │   20 │ Finished │   0 │        ║
+║ │   13 │ Rafael Torres │ Kestrel Racing     │   20 │ Finished │   0 │        ║
+║ │   14 │ Zara Moreau   │ Dynamic Racing     │   20 │ Finished │   0 │        ║
+║ │   15 │ Elena Sato    │ Helix Motorsport   │   20 │ Finished │   0 │        ║
+║                                                                              ║
+║ UP/DOWN scroll  ESC back  1-18/24                                            ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+```
+
+</details>
+
+### In-game help
+
+Help is one key away: `?` at Team HQ, and `?` or `help <topic>` in a race.
+
+<details>
+<summary>Show the help index</summary>
+
+```text
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ HELP                                                                         ║
+║                                                                              ║
+║  > Race keys                     help keys                                   ║
+║    Tutorial race                 help tutorial                               ║
+║    Race commands                 help commands                               ║
+║    Pit stops                     help pit                                    ║
+║    Weather and wet tyres         help weather                                ║
+║    Race control and flags        help racecontrol                            ║
+║    Pace modes                    help pace                                   ║
+║    Battery and fuel mix          help battery                                ║
+║    Team orders                   help orders                                 ║
+║    Team radio                    help radio                                  ║
+║    Practice and qualifying       help sessions                               ║
+║    Speed, pause and skip         help speed                                  ║
+║    The pit wall screen           help screen                                 ║
+║    Timing columns                help timing                                 ║
+║    The CAR panel                 help car                                    ║
+║    Strategy and the pit window   help strategy                               ║
+║    Management screens            help management                             ║
+║    Car parts and development     help parts                                  ║
+║                                                                              ║
+║ UP/DOWN choose  ENTER open  ESC close                                        ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+```
+
+</details>
+
+## How to play
+
+### Team HQ
+
+Team HQ is the home screen. It runs in one fixed amber frame the size of your
+terminal, redrawn in place so nothing scrolls away. The top shows the next
+event, your budget, the calendar strip and the championship; under them, the
+green bar is the next step of the season (start the season, practice,
+qualifying, the race, then the next round). The rest of the menu is grouped:
+
+| Group | Items |
+|---|---|
+| SEASON | This weekend's practice, qualifying and race, each of which the team can also run for you ("Sim practice"); the tutorial race |
+| TEAM | Drivers, Driver market, Staff, Staff market, Standings |
+| CAR | Car & parts, Facilities, Circuit guide |
+| OFFICE | Finances, Calendar, Help, Tutorial, Save game, Exit |
 
 | Key | Action |
 |---|---|
 | Arrow keys | Move through the menu (Left/Right jump between columns) |
 | Enter | Choose |
 | `?` | Help |
+| `C` / `S` / `V` / `G` | Car & parts, Staff, Team view, Circuit guide |
 | Esc | Back, or jump to Exit on the home screen |
 
 Menu colours tell options apart: bright amber for screens to look at, green
-for moves that push the season on (start season, practice, race), plain amber
-for team decisions, and dim for save and exit. Choices and numbers (R&D split,
-salary, contract length) are picked inside the frame; Esc cancels.
+for moves that push the season on, plain amber for team decisions, and dim
+for save and exit. Choices and numbers (salary, contract length) are picked
+inside the frame; Esc cancels. Results of each action appear on the status
+line near the bottom, typed out like an old terminal.
 
-Use **View** to open a screen. Long screens scroll with Up/Down and
-PageUp/PageDown, and Left/Right move to the previous or next screen:
-
-- Team Overview
-- Season Calendar
-- Drivers
-- Driver Market
-- Staff
-- Car Ratings
-- Facilities
-- Component Development
-- Finances
-- Sponsors
-- Objectives
-- Championship
-
-**Season calendar** in the menu jumps straight to the calendar. It lists
-each round's circuit, country, laps, status (DONE / NEXT / UPCOMING), your
-drivers' finishes, the winner, and the points your team scored. Before the
-season starts it shows a preview of the rounds ahead. The home screen shows a
-two-line calendar strip: circuit codes on top, your best finish (or NEXT)
-beneath, and your season points on the left.
+Drivers, Standings, Finances, Facilities and Calendar each open the Team view
+on that tab; Left/Right move between tabs. Long pages scroll with Up/Down and
+PageUp/PageDown.
 
 After a race the classification opens as a page with your drivers marked and
-the points each place scored; the career is saved automatically.
+the points each place scored, and the career is saved automatically.
 
-The race screen and help use the same amber look. Colours that carry meaning
-stay: tyre compounds, flags, sector colours, and green/red for good and bad.
-`--no-color` turns all colour off.
+### Practice and qualifying
 
-Management actions include advancing game phases, allocating R&D, upgrading
-facilities, starting or advancing development, signing and releasing drivers,
-running practice, and starting or completing season events.
+Both sessions run a sector every 10 seconds at 1x. Either one can also be
+simulated from the menu, and the team runs the cars.
 
-### Racing pit-wall commands
+| Command | Purpose |
+|---|---|
+| `run [1\|2] [tyre] [laps]` | Out lap, timed laps, then back in |
+| `abort [1\|2]` | Abandon the lap and come in |
+| `auto [1\|2]` | The team runs this car from now on |
+| `speed 1\|2\|4\|8` | Session speed |
+| `skip` | The team runs both cars to the end |
+| `1` / `2`, `Space`, `?` | Select car, pause, help |
 
-The race display accepts typed commands. Press Enter to submit a command.
+- **Practice** (60 minutes): every lap adds setup for that car, worth up to
+  +5 race pace at 100%. A better race engineer learns faster.
+- **Qualifying**: Q1 18 minutes, Q2 15, Q3 12. The slowest five are out after
+  Q1 and after Q2. A timed lap must start before the flag.
+- **Tyres**: each car has 4 soft, 2 medium, 2 hard, 3 intermediate and 2 wet
+  sets for the weekend. Sets used in practice are gone for qualifying.
+
+### Racing: pit-wall commands
+
+Press Enter to send a command. When the car number (`[1|2]`) is left out, the
+command applies to the selected car, shown in the prompt as `CAR 1 >`.
 
 | Command | Purpose |
 |---|---|
@@ -183,22 +621,20 @@ orders hold
 speed 4
 ```
 
-### Racing display keys
+### Racing: keys
 
-Commands are typed. Letters are never shortcuts, so typing a command can't
-trigger anything by accident. When the car number (`[1|2]`) is left out of a
-command, it applies to the selected car, shown in the prompt as `CAR 1 >`.
-
-These keys work at any time:
+Letters are never shortcuts, so typing a command can't trigger anything by
+accident. These keys work at any time:
 
 | Key | Action |
 |---|---|
-| `F1` | Focus Pit Wall |
-| `F2` | Focus Timing |
-| `F3` | Focus Telemetry |
-| `F4` | Focus Strategy |
-| `F5` | Focus Weather |
+| `F1` | Pit wall |
+| `F2` | Timing |
+| `F3` | Telemetry |
+| `F4` | Strategy |
+| `F5` | Weather |
 | `F6` | Pause or resume the race |
+| `F7` | Circuit map |
 | `Tab` | Switch display focus |
 | `Up` / `Down` | Recall previous commands |
 | `Esc` | Clear typed command |
@@ -213,22 +649,6 @@ ordinary characters:
 | `Space` | Pause or resume the race |
 | `?` | Open the help overlay |
 
-### Help
-
-Help is available from the management menu (**Help**) and during a race
-(`?` on an empty command line, or `help <topic>`). It covers the race keys
-and commands, every pit-wall panel and timing column, strategy terms such as
-the pit window and undercut, the management screens, the calendar, scoring,
-and a glossary. In a race, help pauses the clock and closing it puts the
-pause back the way it was. Inside help: Up/Down to choose or scroll, Enter to
-open, Backspace for the topic list, Esc to close. `help gap` or `help tyre
-age` jumps straight to a glossary term.
-
-The text lives in `content/help.json`; each line is at most 74 characters so
-it fits an 80-column screen.
-
-## Racing TUI
-
 ### Race pacing
 
 The race advances one sector at a time, three sectors per lap. At `speed 1`
@@ -238,28 +658,6 @@ divide that. Commands take effect from the next sector. A pit call made with
 before the car finishes sector 3 still boxes this lap. `pit in <n>` boxes at
 the end of the lap `n` laps after that one. Once the next sector begins, a
 call cannot be cancelled.
-
-The racing interface is a live terminal display with timing, telemetry,
-strategy, weather, race controls, and commentary. It supports normal color
-rendering and `--ascii` or `--no-color` modes for constrained terminals.
-
-```text
-+---------------- PADDOCK MASTER PIT WALL ----------------+
-| LAP 12 / 20        STATUS: GREEN        SPEED: 4x       |
-|                                                         |
-| POS  DRIVER / TEAM                 GAP     TYRE  PACE   |
-|  1  Northstar #1                  LEAD    MEDIUM PUSH  |
-|  2  Apex Racing #8               +1.2     HARD STD     |
-|  3  Silverline #3                +3.8     SOFT PUSH    |
-|                                                         |
-| TIMING | TELEMETRY | STRATEGY | WEATHER                 |
-| Tyres: 61%  Fuel: 28%  Battery: BALANCED                |
-| Next pit: LAP 16  Compound: HARD                         |
-|                                                         |
-| > pit 1 in 4 hard                                       |
-+---------------------------------------------------------+
-F1 Pit Wall  F2 Timing  F3 Telemetry  F4 Strategy  F5 Weather
-```
 
 ### Terminal sizes
 
@@ -273,48 +671,66 @@ The pit wall picks a layout from the terminal size:
 | Smaller than 80x24 | A message asking you to resize |
 
 In the compact layout the timing table always shows the leader and your cars,
-then the cars nearest yours. The F2–F5 focus screens give the full timing,
-telemetry, strategy, and weather views at any size.
+then the cars nearest yours. The F2–F5 and F7 screens give the full timing,
+telemetry, strategy, weather and map views at any size.
 
+### Help
 
-The schematic above shows the layout concept. The live TUI adapts to terminal
-width and uses the active race's real timing and telemetry data.
+Help is available from Team HQ (**Help** or `?`) and during a race (`?` on an
+empty command line, or `help <topic>`). It covers the race keys and commands,
+every pit-wall panel and timing column, strategy terms such as the pit window
+and undercut, practice and qualifying, the management screens, car parts,
+scoring, and a glossary. In a race, help pauses the clock, and closing it puts
+the pause back the way it was. Inside help: Up/Down to choose or scroll, Enter
+to open, Backspace for the topic list, Esc to close. `help gap` or `help tyre
+age` jumps straight to a glossary term.
 
-## Current features
+The text lives in `content/help.json`; each line is at most 74 characters so
+it fits an 80-column screen.
 
-- Seeded, reproducible Core simulation independent of the CLI
-- Team creation and JSON persistence
-- Deterministic 20-car qualifying and race simulation
-- Tyre degradation, fuel, pace, battery, failures, and overtaking models
-- Live pit-wall race display with replayable command history
-- Ten-event championship calendar, points, standings, and season evaluation
-- Team objectives and constructors' championship targets
-- Budgets, transaction history, recurring costs, sponsors, and bankruptcy
-  detection
-- Staff attributes, facility levels, R&D allocation, and attributed car
-  modifiers
-- Practice sessions with deterministic race-weekend bonuses
-- Driver contracts, market recruitment, releases, wages, and expiry
-- AI-controlled league teams with deterministic finances, R&D, recruitment,
-  lineups, and race entries
-- Harness runs for race and R&D win-rate comparisons
+## Features
 
-## Upcoming features
+- Seeded, deterministic simulation: the same seed and commands give the same
+  career
+- Named save slots with autosave, safe saving, and crash recovery
+- A guided first-session tutorial and a tutorial race that don't affect the
+  career
+- A ten-round season at real circuits, each with its own track map and
+  character
+- Practice that builds car setup, and three-part qualifying with a drop zone
+- Live races with tyre wear, fuel, battery, weather, race control, failures
+  and overtaking
+- AI teams that pit, manage pace, battery and fuel, attack, defend, and use
+  team orders
+- Nine car parts with condition, failure risk, and development projects
+- Twelve staff roles, with a staff market and rival teams poaching your people
+- Driver contracts, a driver market, wages, and release fees
+- Budgets, prize money, sponsors, season targets, and bankruptcy
+- AI teams that run their own finances, development and recruitment
+- A news ticker, in-game help for every screen, and a 1,000-race harness for
+  balance testing
 
-The next development priorities are:
+## What's next
 
-- Multi-season progression and changing regulations
-- Deeper staff progression, facility management, and contract negotiations
-- Expanded sponsor objectives and financial strategy
-- Additional race-weekend decisions beyond the core pit-wall commands
-- More sophisticated AI management and championship strategy
-- Improved TUI layouts and broader terminal compatibility
-- Optional graphical engine evaluation for a future GUI
+- **Multi-season careers:** start the next season after the final race, with
+  contracts running down, sponsor bonuses and penalties, and a career history.
+  Today a career ends after one season.
+- **Driver development:** drivers age, young drivers grow toward their
+  potential, veterans decline and retire, and rookies refill the market.
 
-Some items from the longer roadmap are intentionally deferred behind the core
-season, finance, R&D, and AI systems.
+## How it's built
 
-## Architecture and documentation
+- **Core** (`src/PaddockMaster.Core`): every game rule: domain records,
+  commands, events, seeded randomness, race simulation, season, finances and
+  saves.
+- **CLI** (`src/PaddockMaster.Cli`): the Spectre.Console screens and the live
+  pit wall. It only displays what Core decides.
+- **Harness** (`src/PaddockMaster.Harness`): repeatable race runs with results
+  in SQLite.
+- **Tests** (`tests/PaddockMaster.Tests`): rules, saves, races, and screens
+  rendered at 80x24.
+
+Design notes:
 
 - TUI evaluation: [docs/milestone-2-tui-evaluation.md](docs/milestone-2-tui-evaluation.md)
 - Engine spike: [docs/milestone-2-engine-spike.md](docs/milestone-2-engine-spike.md)
