@@ -160,8 +160,8 @@ public sealed class RaceTutorial
             "THE PIT WALL",
             new[]
             {
-                "{TIMING} is on the left: position, gap to the leader, tyre and its age.",
-                "{YOUR CARS} are on the right, with {STRATEGY} and {RADIO} below."
+                "{MAP} shows every car on the circuit, with {YOUR CARS} below it.",
+                "{TIMING} is on the right, with {STRATEGY} and {RADIO} below."
             },
             "Press `SPACE` to start the race.",
             (_, now) => !now.Paused),
@@ -187,29 +187,29 @@ public sealed class RaceTutorial
             "TIMING SCREEN",
             new[]
             {
-                "`F1` to `F7` switch screens. `F2` shows the whole field with every column:",
+                "`F1` to `F4` switch screens. `F2` shows the whole field with every column:",
                 "interval, last and best lap, pit stops and team."
             },
             "Press `F2`.",
             (_, now) => now.Focus == PitWallScreenFocus.Timing),
         new TutorialStep(
-            "TRACK MAP",
+            "RACE DATA",
             new[]
             {
-                "`F7` draws the circuit with every car on it. Your cars are marked,",
-                "and so is the leader."
+                "`F3` puts strategy, battles, telemetry and the weather on one screen.",
+                "`F4` is the classic pit wall, with the full car panel and commentary."
             },
-            "Press `F7`.",
-            (_, now) => now.Focus == PitWallScreenFocus.Map),
+            "Press `F3`.",
+            (_, now) => now.Focus == PitWallScreenFocus.Data),
         new TutorialStep(
-            "BACK TO THE WALL",
+            "BACK TO THE MAP",
             new[]
             {
-                "The pit wall is home: {TIMING}, {YOUR CARS}, {STRATEGY}, {RADIO}.",
+                "The map is home: {MAP}, {TIMING}, {STRATEGY}, {RADIO}, {YOUR CARS}.",
                 "`Tab` also steps through the screens in turn."
             },
             "Press `F1`.",
-            (_, now) => now.Focus == PitWallScreenFocus.PitWall),
+            (_, now) => now.Focus == PitWallScreenFocus.Map),
         new TutorialStep(
             "PIT STOPS",
             new[]

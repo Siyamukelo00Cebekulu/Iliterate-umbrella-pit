@@ -116,15 +116,20 @@ public sealed class TrackMapTests
     }
 
     [Fact]
-    public void F7OpensTheMapAndTabReachesIt()
+    public void TheRaceOpensOnTheMapAndF1ComesBackToIt()
     {
-        Assert.Equal(RaceHotkeyAction.FocusMap, HotkeyMap.Map(new ConsoleKeyInfo('\0', ConsoleKey.F7, false, false, false)));
+        Assert.Equal(RaceHotkeyAction.FocusMap, HotkeyMap.Map(new ConsoleKeyInfo('\0', ConsoleKey.F1, false, false, false)));
         (GameSession game, RaceSimulationSession race) = CreateRace();
-        var host = new PitWallScreenHost(new TestConsole().Width(80).Height(24), race, game.State.PlayerTeam!.Id, new Theme());
-        Assert.True(host.HandleFocusHotkey(new ConsoleKeyInfo('\0', ConsoleKey.F7, false, false, false)));
+        var console = new TestConsole().Width(80).Height(24);
+        var host = new PitWallScreenHost(console, race, game.State.PlayerTeam!.Id, new Theme());
         Assert.Equal(PitWallScreenFocus.Map, host.Focus);
+        host.RenderOnce();
+        Assert.Contains("MAP · SILVERSTONE", console.Output);
+
         Assert.True(host.HandleFocusHotkey(new ConsoleKeyInfo('\t', ConsoleKey.Tab, false, false, false)));
-        Assert.Equal(PitWallScreenFocus.PitWall, host.Focus);
+        Assert.Equal(PitWallScreenFocus.Timing, host.Focus);
+        Assert.True(host.HandleFocusHotkey(new ConsoleKeyInfo('\0', ConsoleKey.F1, false, false, false)));
+        Assert.Equal(PitWallScreenFocus.Map, host.Focus);
     }
 
     [Fact]

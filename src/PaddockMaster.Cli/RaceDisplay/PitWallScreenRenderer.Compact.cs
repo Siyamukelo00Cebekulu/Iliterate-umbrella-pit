@@ -48,7 +48,7 @@ public sealed partial class PitWallScreenRenderer
             mainHeight));
         root["Car"].Update(Fill(BuildCompactCarPanel(view, sideInner), carHeight));
         root["Strategy"].Update(Fill(
-            BuildCompactStrategyPanel(view.Strategy, sideInner),
+            BuildCompactStrategyPanel(view.Strategy, sideInner, strategyHeight - 2),
             strategyHeight));
         root["Radio"].Update(Fill(
             BuildCompactRadioPanel(view, sideInner, radioHeight - 2),
@@ -73,17 +73,15 @@ public sealed partial class PitWallScreenRenderer
             new Layout("Footer").Size(CommandLineHeight));
         root["Status"].Update(BuildStatusBar(view, speedMultiplier, width));
         root["Footer"].Update(Fill(BuildFocusFooter(), CommandLineHeight));
-        root["Content"].Update(Fill(focus switch
+        root["Content"].Update(focus switch
         {
-            PitWallScreenFocus.Timing => BuildCompactTimingPanel(
+            PitWallScreenFocus.Timing => Fill(BuildCompactTimingPanel(
                 view.TimingRows ?? Array.Empty<RaceTimingRow>(),
                 width,
-                contentHeight),
-            PitWallScreenFocus.Telemetry => BuildTelemetryPanel(view.Telemetry),
-            PitWallScreenFocus.Strategy => BuildStrategyPanel(view.Strategy, view.Flag),
-            PitWallScreenFocus.Weather => BuildWeatherPanel(view.Weather, view.RaceControl),
+                contentHeight), contentHeight),
+            PitWallScreenFocus.Data => BuildDataGrid(view, width, contentHeight),
             _ => throw new ArgumentOutOfRangeException(nameof(focus), focus, null)
-        }, contentHeight));
+        });
         return root;
     }
 
@@ -112,21 +110,24 @@ public sealed partial class PitWallScreenRenderer
 
         // Borders take two rows and the column headings one.
         int visibleRows = Math.Max(1, panelHeight - 3);
-        // P, GAP and TYR take 12 columns and the cell padding 8.
-        int driverWidth = Math.Max(6, panelWidth - PanelChrome - 21);
+        // P, GAP and TYR take 12 columns and the one-space gap after each column 4.
+        int driverWidth = Math.Max(6, panelWidth - PanelChrome - 16);
+        var cellPadding = new Padding(0, 0, 1, 0);
         var table = new Table()
             .Border(TableBorder.None)
-            .AddColumn(new TableColumn("P").RightAligned())
-            .AddColumn("DRIVER")
-            .AddColumn(new TableColumn("GAP").RightAligned())
-            .AddColumn("TYR");
+            .AddColumn(new TableColumn("P").RightAligned().Padding(cellPadding))
+            .AddColumn(new TableColumn("DRIVER").Padding(cellPadding))
+            .AddColumn(new TableColumn("GAP").RightAligned().Padding(cellPadding))
+            .AddColumn(new TableColumn("TYR").Padding(cellPadding));
         IReadOnlyList<RaceTimingRow> shown = SelectVisibleTimingRows(rows, visibleRows);
         foreach (RaceTimingRow row in shown)
         {
             string position = row.IsPlayerCar
                 ? $"{_theme.OwnCarMarker}{row.Position}"
                 : row.Position.ToString(CultureInfo.InvariantCulture);
-            string driver = Fit(row.DriverCode ?? row.DriverName, driverWidth);
+            // A name too long for the column is shortened to "R. Torres" first.
+            string name = row.DriverCode ?? row.DriverName;
+            string driver = Fit(name.Length <= driverWidth ? name : Screens.SessionScreenRenderer.ShortName(name), driverWidth);
             string gap = row.PitStatus == "Retired"
                 ? "OUT"
                 : row.Position == 1
@@ -233,7 +234,8 @@ public sealed partial class PitWallScreenRenderer
         return BuildMarkupPanel("CAR", string.Join(Environment.NewLine, lines));
     }
 
-    private Panel BuildCompactStrategyPanel(RaceStrategyView? strategy, int innerWidth)
+    /// <summary>Pit window and next tyre, the cost of stopping now, then traffic, as many as <paramref name="lineCount"/> allows.</summary>
+    private Panel BuildCompactStrategyPanel(RaceStrategyView? strategy, int innerWidth, int lineCount)
     {
         if (strategy is null)
         {
@@ -252,7 +254,7 @@ public sealed partial class PitWallScreenRenderer
                 innerWidth),
             Fit($"TRAFFIC {strategy.TrafficLevel ?? "--"}", innerWidth)
         };
-        return BuildPanel("STRATEGY", string.Join(Environment.NewLine, lines));
+        return BuildPanel("STRATEGY", string.Join(Environment.NewLine, lines.Take(Math.Max(1, lineCount))));
     }
 
     private Panel BuildCompactRadioPanel(RaceView view, int innerWidth, int innerHeight, bool countUnread = false)

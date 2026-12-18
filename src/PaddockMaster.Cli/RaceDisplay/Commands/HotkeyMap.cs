@@ -9,12 +9,10 @@ public enum RaceHotkeyAction
     TogglePause,
     ShowHelp,
     SwitchFocus,
-    FocusPitWall,
-    FocusTiming,
-    FocusTelemetry,
-    FocusStrategy,
-    FocusWeather,
     FocusMap,
+    FocusTiming,
+    FocusData,
+    FocusPitWall,
     Unknown
 }
 
@@ -30,13 +28,11 @@ public static class HotkeyMap
     {
         return key.Key switch
         {
-            ConsoleKey.F1 => RaceHotkeyAction.FocusPitWall,
+            ConsoleKey.F1 => RaceHotkeyAction.FocusMap,
             ConsoleKey.F2 => RaceHotkeyAction.FocusTiming,
-            ConsoleKey.F3 => RaceHotkeyAction.FocusTelemetry,
-            ConsoleKey.F4 => RaceHotkeyAction.FocusStrategy,
-            ConsoleKey.F5 => RaceHotkeyAction.FocusWeather,
+            ConsoleKey.F3 => RaceHotkeyAction.FocusData,
+            ConsoleKey.F4 => RaceHotkeyAction.FocusPitWall,
             ConsoleKey.F6 => RaceHotkeyAction.TogglePause,
-            ConsoleKey.F7 => RaceHotkeyAction.FocusMap,
             ConsoleKey.Tab => RaceHotkeyAction.SwitchFocus,
             _ => MapCharacter(key.KeyChar)
         };

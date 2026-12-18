@@ -42,27 +42,15 @@ public sealed partial class PitWallScreenRenderer
             return BuildClassificationScreen(view);
         }
 
-        if (mode == PitWallLayoutMode.Compact)
+        bool compact = mode == PitWallLayoutMode.Compact;
+        return focus switch
         {
-            return focus switch
-            {
-                PitWallScreenFocus.PitWall => BuildCompactLayout(view, width, height, speedMultiplier),
-                PitWallScreenFocus.Map => BuildMapScreen(view, width, height, speedMultiplier),
-                _ => BuildCompactFocusScreen(view, width, height, speedMultiplier, focus)
-            };
-        }
-
-        if (focus == PitWallScreenFocus.Map)
-        {
-            return BuildMapScreen(view, width, height, speedMultiplier);
-        }
-
-        if (focus != PitWallScreenFocus.PitWall)
-        {
-            return BuildFocusScreen(view, width, height, speedMultiplier, focus);
-        }
-
-        return BuildLargeLayout(view, width, height, speedMultiplier, mode);
+            PitWallScreenFocus.Map => BuildMapScreen(view, width, height, speedMultiplier, compact),
+            PitWallScreenFocus.PitWall when compact => BuildCompactLayout(view, width, height, speedMultiplier),
+            PitWallScreenFocus.PitWall => BuildLargeLayout(view, width, height, speedMultiplier, mode),
+            _ when compact => BuildCompactFocusScreen(view, width, height, speedMultiplier, focus),
+            _ => BuildFocusScreen(view, width, height, speedMultiplier, focus)
+        };
     }
 
     private IRenderable BuildFocusScreen(
@@ -91,26 +79,9 @@ public sealed partial class PitWallScreenRenderer
                     width,
                     contentHeight), contentHeight));
                 break;
-            case PitWallScreenFocus.Telemetry:
-                root["Content"].Update(Fill(BuildTelemetryPanel(view.Telemetry), contentHeight));
+            case PitWallScreenFocus.Data:
+                root["Content"].Update(BuildDataGrid(view, width, contentHeight));
                 break;
-            case PitWallScreenFocus.Strategy:
-                Layout strategyContent = new Layout("StrategyContent");
-                strategyContent.SplitColumns(
-                    new Layout("Strategy"),
-                    new Layout("Battle"));
-                strategyContent["Strategy"].Update(
-                    Fill(BuildStrategyPanel(view.Strategy, view.Flag), contentHeight));
-                strategyContent["Battle"].Update(Fill(BuildBattlePanel(view.Battles), contentHeight));
-                root["Content"].Update(strategyContent);
-                break;
-            case PitWallScreenFocus.Weather:
-                root["Content"].Update(Fill(BuildWeatherPanel(view.Weather, view.RaceControl), contentHeight));
-                break;
-            case PitWallScreenFocus.PitWall:
-                return Build(view, width, height, speedMultiplier);
-            case PitWallScreenFocus.Map:
-                return BuildMapScreen(view, width, height, speedMultiplier);
             default:
                 throw new ArgumentOutOfRangeException(nameof(focus), focus, null);
         }
@@ -156,12 +127,10 @@ public sealed partial class PitWallScreenRenderer
     {
         string shortcuts = string.Join(
             "  ",
-            "F1 WALL",
+            "F1 MAP",
             "F2 TIMING",
-            "F3 TELEM",
-            "F4 STRAT",
-            "F5 WEATHER",
-            "F7 MAP",
+            "F3 DATA",
+            "F4 WALL",
             "TAB",
             "? HELP");
         return new Panel(new Markup(_theme.Muted(shortcuts)))
@@ -258,73 +227,6 @@ public sealed partial class PitWallScreenRenderer
             "Push" => "PUSH",
             _ => FormatValue(value)
         };
-    }
-
-    private Panel BuildStrategyPanel(
-        RaceStrategyView? strategy,
-        RaceFlagState flag)
-    {
-        if (strategy is null)
-        {
-            return BuildPanel("STRATEGY", Placeholder);
-        }
-
-        var lines = new List<string>
-        {
-            $"WINDOW {_theme.Estimate(strategy.PitWindow)}  " +
-            $"NEXT {_theme.Tyre(strategy.NextTyre)}  STOPS {FormatNumber(strategy.PlannedStops)}",
-            $"REJOIN {_theme.Estimate(strategy.RejoinPosition)}  " +
-            $"TRAFFIC {FormatValue(strategy.TrafficLevel)}  " +
-            $"PIT DELTA {_theme.Estimate(strategy.TimeLostIfPittingNow)}"
-        };
-
-        if (!string.IsNullOrWhiteSpace(strategy.Recommendation))
-        {
-            lines.Add($"ENGINEER {Markup.Escape(strategy.Recommendation)}");
-        }
-        lines.Add("DETERMINISTIC MODEL | positive rival deltas favor your car");
-
-        if (strategy.RivalProjections is { Count: > 0 })
-        {
-            lines.AddRange(strategy.RivalProjections.Select(projection =>
-                $"{Markup.Escape(projection.DriverName)}  " +
-                $"UNDERCUT {_theme.Estimate(projection.Undercut)}  " +
-                $"OVERCUT {_theme.Estimate(projection.Overcut)}"));
-        }
-        else
-        {
-            lines.Add("UNDERCUT --  OVERCUT --");
-        }
-
-        if (flag is RaceFlagState.SafetyCar or RaceFlagState.VirtualSafetyCar)
-        {
-            lines.Add(
-                $"SC PIT TIME SAVED {_theme.Estimate(strategy.SafetyCarPitTimeSaved)}");
-        }
-
-        return BuildMarkupPanel("STRATEGY", string.Join(Environment.NewLine, lines));
-    }
-
-    private Panel BuildBattlePanel(IReadOnlyList<BattleTargetView>? battles)
-    {
-        if (battles is null || battles.Count == 0)
-        {
-            return BuildPanel("BATTLE", Placeholder);
-        }
-
-        string[] lines = battles.Select(battle =>
-        {
-            string relation = battle.Relation == BattleTargetRelation.Ahead
-                ? "AHEAD"
-                : "BEHIND";
-            return $"{relation} {Markup.Escape(battle.DriverName)}  " +
-                $"INT {FormatDoubleStringWithUnit(battle.IntervalSeconds, "s")}  " +
-                $"CLOSING {FormatDoubleStringWithUnit(battle.ClosingRateSecondsPerLap, "s/lap")}  " +
-                $"CATCH {_theme.Estimate(battle.LapsToCatch)}  " +
-                $"CHANCE {_theme.Estimate(battle.Probability)}";
-        }).ToArray();
-
-        return BuildMarkupPanel("BATTLE", string.Join(Environment.NewLine, lines));
     }
 
     private Panel BuildCommentaryPanel(IReadOnlyList<Commentary.CommentaryLine>? commentary)

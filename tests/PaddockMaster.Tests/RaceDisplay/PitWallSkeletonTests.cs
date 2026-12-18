@@ -35,6 +35,7 @@ public sealed class PitWallSkeletonTests
         Guid teamId = Guid.NewGuid();
         var session = new FakeRaceSession(CreateSampleView());
         var host = new PitWallScreenHost(console, session, teamId, new Theme(noColor: true));
+        OpenPitWall(host);
 
         host.RenderOnce(speedMultiplier: 2);
 
@@ -86,6 +87,7 @@ public sealed class PitWallSkeletonTests
             new FakeRaceSession(view),
             Guid.NewGuid(),
             new Theme(noColor: true));
+        OpenPitWall(host);
 
         host.RenderOnce();
 
@@ -150,6 +152,7 @@ public sealed class PitWallSkeletonTests
             new FakeRaceSession(CreateSampleView()),
             Guid.NewGuid(),
             new Theme(noColor: true, ascii: true));
+        OpenPitWall(host);
 
         host.RenderOnce();
 
@@ -233,4 +236,8 @@ public sealed class PitWallSkeletonTests
             IsFinished = true;
         }
     }
+
+    /// <summary>The race opens on the map; these tests are about the pit wall (F4).</summary>
+    private static void OpenPitWall(PitWallScreenHost host) =>
+        Assert.True(host.HandleFocusHotkey(new ConsoleKeyInfo('\0', ConsoleKey.F4, false, false, false)));
 }

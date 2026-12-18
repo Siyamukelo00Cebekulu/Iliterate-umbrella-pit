@@ -186,7 +186,7 @@ public sealed class RaceControlWeatherTelemetryTests
             view,
             console.Profile.Width,
             console.Profile.Height,
-            focus: PitWallScreenFocus.Telemetry));
+            focus: PitWallScreenFocus.Data));
 
         Assert.Contains("LAST LAP 1:29.900", console.Output);
         Assert.Contains("LAP TIME TRACE", console.Output);

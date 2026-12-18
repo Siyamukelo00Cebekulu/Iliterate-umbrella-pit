@@ -11,9 +11,11 @@ public sealed class PitWallFocusAndClassificationTests
 {
     [Theory]
     [InlineData(ConsoleKey.F2, PitWallScreenFocus.Timing, "SAM")]
-    [InlineData(ConsoleKey.F3, PitWallScreenFocus.Telemetry, "SPEED TRACE")]
-    [InlineData(ConsoleKey.F4, PitWallScreenFocus.Strategy, "BATTLE")]
-    [InlineData(ConsoleKey.F5, PitWallScreenFocus.Weather, "FORECAST L33-L33")]
+    [InlineData(ConsoleKey.F3, PitWallScreenFocus.Data, "SPEED TRACE")]
+    [InlineData(ConsoleKey.F3, PitWallScreenFocus.Data, "BATTLE")]
+    [InlineData(ConsoleKey.F3, PitWallScreenFocus.Data, "FORECAST L33-L33")]
+    [InlineData(ConsoleKey.F4, PitWallScreenFocus.PitWall, "COMMENTARY")]
+    [InlineData(ConsoleKey.F1, PitWallScreenFocus.Map, "YOUR CARS")]
     public void FunctionKeysRenderTheirFocusedScreens(
         ConsoleKey key,
         PitWallScreenFocus expectedFocus,
@@ -86,17 +88,28 @@ public sealed class PitWallFocusAndClassificationTests
             Guid.NewGuid(),
             new Theme(noColor: true));
 
+        Assert.Equal(PitWallScreenFocus.Map, host.Focus);
         Assert.True(host.HandleFocusHotkey(CreateFunctionKey(ConsoleKey.F3)));
-        Assert.Equal(PitWallScreenFocus.Telemetry, host.Focus);
+        Assert.Equal(PitWallScreenFocus.Data, host.Focus);
         host.RenderOnce();
         Assert.Contains("SPEED TRACE", console.Output);
-        Assert.DoesNotContain("BATTLE", console.Output);
+        Assert.Contains("BATTLE", console.Output);
+        Assert.DoesNotContain("COMMENTARY", console.Output);
 
+        // Tab steps map, timing, data, pit wall and back to the map.
         Assert.True(host.HandleFocusHotkey(CreateFunctionKey(ConsoleKey.F1)));
-        Assert.Equal(PitWallScreenFocus.PitWall, host.Focus);
-        Assert.True(host.HandleFocusHotkey(
-            new ConsoleKeyInfo('\t', ConsoleKey.Tab, false, false, false)));
-        Assert.Equal(PitWallScreenFocus.Timing, host.Focus);
+        Assert.Equal(PitWallScreenFocus.Map, host.Focus);
+        var tab = new ConsoleKeyInfo('\t', ConsoleKey.Tab, false, false, false);
+        PitWallScreenFocus[] order = Enumerable.Range(0, 4)
+            .Select(_ =>
+            {
+                Assert.True(host.HandleFocusHotkey(tab));
+                return host.Focus;
+            })
+            .ToArray();
+        Assert.Equal(
+            new[] { PitWallScreenFocus.Timing, PitWallScreenFocus.Data, PitWallScreenFocus.PitWall, PitWallScreenFocus.Map },
+            order);
         Assert.False(host.HandleFocusHotkey(
             new ConsoleKeyInfo('x', ConsoleKey.X, false, false, false)));
     }

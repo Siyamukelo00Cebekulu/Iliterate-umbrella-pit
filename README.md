@@ -360,38 +360,131 @@ watch the laps come in; the red drop zone shows who is out of Q1 and Q2.
 ### The pit wall
 
 The race runs live, a sector at a time. You type commands to call pit stops,
-change pace, battery and fuel mix, and answer your drivers on the radio. This
-is the compact layout at 80x24:
+change pace, battery and fuel mix, and answer your drivers on the radio.
+
+The race opens on the map: the circuit with every car on it and your two cars
+below it, and on the right the timing, with strategy and the radio below.
+This is the map at 80x24:
 
 ```text
 LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN
-╭─TIMING · 17 OF 20────────────────────────╮╭─CAR──────────────────────────────╮
-│   P DRIVER           GAP TYR             ││ ► CAR 1 · Idris Hassan           │
-│   1 Lina Laurent  LEADER M13             ││ PACE STD  TYRE M 13L             │
-│   3 Ruben Laurent   +4.6 M13             ││ FUEL 62.2kg  22.0 laps           │
-│   4 Zara Costa      +7.8 M13             ││   CAR 2 · Kai Nakamura P10 STD   │
-│   5 Luca Costa      +9.4 M13             │╰──────────────────────────────────╯
-│   6 Sofia Okafor   +11.6 M13             │╭─STRATEGY─────────────────────────╮
-│   7 Elias Tanaka   +11.9 M13             ││ WINDOW No stop  NEXT -           │
-│   8 Quinn Foster   +12.1 M13             ││ PIT NOW +2.6s  REJOIN P20        │
-│   9 Niko Costa     +18.2 M13             ││ TRAFFIC Clear                    │
-│ ►10 Kai Nakamura   +19.4 M13             │╰──────────────────────────────────╯
-│  11 Oscar Berg     +21.4 M13             │╭─RADIO · radio 1 <n>──────────────╮
-│ ►12 Idris Hassan   +22.7 M13             ││ L0 ENG > Idris Hassan [reply]    │
-│  13 Ruben Okafor   +23.6 M13             ││ Stay out; the best one-stop plan │
-│  14 Lina Tanaka    +24.4 M13             ││ is 0.8s slower. Best modeled     │
-│  15 Zara Moreau    +24.9 M13             ││ pace: Push.                      │
-│  16 Rafael Torres  +26.1 M13             ││ 1 Set Push pace                  │
-│  17 Daniel Costa   +29.6 M13             ││ 2 Stay out                       │
-│  18 Elena Sato     +34.6 M13             ││                                  │
-╰──────────────────────────────────────────╯╰──────────────────────────────────╯
+╭─MAP · SUZUKA─────────────────────────────────╮╭─TIMING · 6 OF 20─────────────╮
+│  ⢀⣀⣀                                         ││   P DRIVER          GAP TYR  │
+│ ⢰⠋ ⠈⢳⡀   HAIRPIN                             ││   1 Lina Laurent LEADER M13  │
+│ ⠈⠳⣄  ⢳⡀         ⢠⢶⠄                          ││   9 Niko Costa    +18.2 M13  │
+│   ⠈⠙⠦⣄⠳⣄⡀      ⣠⠋⡞        ⢀⡀⣀⡠•⣀             ││ ►10 Kai Nakamura  +19.4 M13  │
+│       ⠉⠒⠯⢷⣲⠤⠤⠖⠚⠁ ⢧      ⣠⠞⢉•⣁•  ⠙•⡀          ││  11 Oscar Berg    +21.4 M13  │
+│           ⠈⠉⠓⠲⠤⣄⣀⢸   ⢀⡤••⠚⠉ ⠈⠉⠓⣆  ⠹⣄         ││ ►12 Idris Hassan  +22.7 M13  │
+│                 ⠈⠉⣗⠒⠋⠉⣠⠞⠁      •   ⠈⠳▮       ││  13 Ruben Okafor  +23.6 M13  │
+│                   ⠈⠉⠉⠉⠁       •⡇     ⠙•⡀     │╰──────────────────────────────╯
+│              DEGNER            ⠈⠑••⡄   ⠹⣄    │╭─STRATEGY─────────────────────╮
+│                          S CURVES  ⢹⡀   ⠈••  ││ WINDOW No stop  NEXT -       │
+│                                     ⠉⠙⠒•  •• ││ PIT NOW +2.6s  REJOIN P20    │
+│                                        ⠈2⡀ 1 │╰──────────────────────────────╯
+│                                          ⠙•⠁ │╭─RADIO · radio 1 <n>──────────╮
+│ 1 2 you  • field  SC safety car              ││ L0 ENG > Idris ... [reply]   │
+╰──────────────────────────────────────────────╯│ Stay out; the best one-stop  │
+╭─YOUR CARS────────────────────────────────────╮│ plan is 0.8s slower. Best…   │
+│ 1 I. HASSAN   P12 ▲3 M 13L ██░░░ 62kg STD    ││ 1 Set Push pace              │
+│ 2 K. NAKAMURA P10 ▲1 M 13L ██░░░ 62kg STD    ││ 2 Stay out                   │
+╰──────────────────────────────────────────────╯╰──────────────────────────────╯
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ > pit 1 in 3 hard  ? help  1/2 car  +/- pace  Space pause  pit now hard      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 <details>
-<summary>Show the standard layout (110x32)</summary>
+<summary>Show the map on a bigger terminal (140x42)</summary>
+
+```text
+PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN  AIR 24.0° TRK 38.0° RAIN 9%  RACING  PIT LANE OPEN
+╭─MAP · SUZUKA─────────────────────────────────────────────────────────────────────────────╮╭─TIMING───────────────────────────────────────╮
+│                                                                                          ││   P DRIVER           GAP TYR                 │
+│                                                                                          ││   1 Lina Laurent  LEADER M13                 │
+│                                                                                          ││   2 Niko Berg       +1.3 M13                 │
+│    SPOON                                                                                 ││   3 Ruben Laurent   +4.6 M13                 │
+│  ⡤⠖⠋⠉⠉⠙⠲⡄                                                                                ││   4 Zara Costa      +7.8 M13                 │
+│ ⢰⠃      ⠹⡄                                                                               ││   5 Luca Costa      +9.4 M13                 │
+│  ⢧⡀      ⠹⡀                       ⢀                                                      ││   6 Sofia Okafor   +11.6 M13                 │
+│   ⠙⢦⡀     ⢳⡀             HAIRPIN ⣰⠋⣳                                                     ││   7 Elias Tanaka   +11.9 M13                 │
+│     ⠈⠳⣄    ⠳⡄                   ⡼⠁⢠⠇                                                     ││   8 Quinn Foster   +12.1 M13                 │
+│        ⠙⠲⣄⡀ ⠙⠦⣀               ⢀⠞  ⡞                      ⢀⣀⡤•⣀⣀                          ││   9 Niko Costa     +18.2 M13                 │
+│           ⠉⠓⠦⣄⡈⠓⠦⢄⣀         ⣀⠴⠋   ⡇               ⢀⡠⠖⠒⠲•⠞⠉    ⠈⠙⠲⣄                       ││ ►10 Kai Nakamura   +19.4 M13                 │
+│               ⠉⠑⠲⠤⣌⣉⠙⠒⠒⠒⠒⠒⠚⠉⠁     ⢹             ⢀⡴⠋      CHICANE ⠈⠳⣄                     ││  11 Oscar Berg     +21.4 M13                 │
+│                    ⠈⠙⠒⠦⢤⣀⡀        ⠸⡄          ⢀⡴⠋ ⢀⣠⠴⠒⠋⠉⠉⠓•⠤⣀      •⠳⡀                   ││ ►12 Idris Hassan   +22.7 M13                 │
+│                          ⠉⠙⠒⠦⢤⣀⡀   ⡇        ⣠⠞⠁ ⢠•⠋          ⠙⢦      ⠙⢦⡀                 ││  13 Ruben Okafor   +23.6 M13                 │
+│                                ⠉⠙⠒⠤⣽⣀  ⢀⣀⡤⠖⠋  ⢀•⠃             ⠈⡇       ⠱⣄                ││  14 Lina Tanaka    +24.4 M13                 │
+│                                    ⠈⡇⠉⠉⠉     ⣠⠋               •⠁        ⠈⢣⡀              ││  15 Zara Moreau    +24.9 M13                 │
+│                                     ⢹⣀⣀⣀⣀⣠⠤⠴⠚⠁               ⢠⠇           ▮⢦⡀            ││  16 Rafael Torres  +26.1 M13                 │
+│                                  DEGNER                      •⡄             •⣄           ││  17 Daniel Costa   +29.6 M13                 │
+│                                                               ⠙⠦⣄⣀⣀•         ⠈⢳⡀         ││  18 Elena Sato     +34.6 M13                 │
+│                                                                    ⠉•⠳⣄        ⠙⢦        ││  19 Ruben Tanaka   +37.8 M13                 │
+│                                                             S CURVES  ⠸⡄         ⠳⣄      ││  20 Sofia Berg     +40.0 M13                 │
+│                                                                        ⢳          •⢣⡀    │╰──────────────────────────────────────────────╯
+│                                                                        ⠈⠳⣄⣀⣀⡀       ⠙•   │╭─STRATEGY─────────────────────────────────────╮
+│                                                                             ⠈⠙⢦⡀     •⠳⡄ ││ WINDOW No stop  NEXT -                       │
+│                                                                                •⡄      • ││ PIT NOW +2.6s  REJOIN P20                    │
+│                                                                                 ⠙2     1 ││ TRAFFIC Clear                                │
+│                                                                                  ⠈⠧⣀ •⡼⠁ │╰──────────────────────────────────────────────╯
+│                                                                                    ⠈⠉⠁   │╭─RADIO · radio 1 <n>──────────────────────────╮
+│                                                                                          ││ L0 ENG > Idris Hassan [reply]                │
+│                                                                                          ││ Stay out; the best one-stop plan is 0.8s     │
+│                                                                                          ││ slower. Best modeled pace: Push.             │
+│ 1 2 you  • field  SC safety car                                                          ││ 1 Set Push pace                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────╯│ 2 Stay out                                   │
+╭─YOUR CARS────────────────────────────────────────────────────────────────────────────────╮│ L0 ENG > Kai Nakamura [reply]                │
+│ 1 I. HASSAN    P12 ▲3  M 13L ███░░░░░  FUEL 62.2kg  Neutral                              ││ Stay out; the best one-stop plan is 0.8s ... │
+│ 2 K. NAKAMURA  P10 ▲1  M 13L ███░░░░░  FUEL 62.2kg  Neutral                              ││                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ > pit 1 in 3 hard  ? help  1/2 car  +/- pace  Space pause  pit now hard                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+</details>
+
+<details>
+<summary>Show the data screen (F3): strategy, battles, telemetry and weather</summary>
+
+```text
+╔═PADDOCK MASTER - PIT WALL══════════════════════════════════════════════════════════════════════════════════╗
+║ LAP 14/20 S2 [#######---]  00:20:24  ● GREEN  AIR 24.0° TRK 38.0° RAIN 9%  RACING  PIT LANE OPEN  SPEED 1x ║
+║                                                                                                            ║
+╚════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+╭─STRATEGY────────────────────────────────────────────╮╭─BATTLE──────────────────────────────────────────────╮
+│ WINDOW No stop  NEXT --  STOPS 0  PIT DELTA +2.6s   ││ AHEAD Oscar Berg  INT +1.298s  CLOSING --  CATCH -- │
+│ REJOIN P20  TRAFFIC Clear                           ││ CHANCE --                                           │
+│ ENGINEER Stay out; the best one-stop plan is 2.6s   ││ BEHIND Ruben Okafor  INT +0.828s  CLOSING --        │
+│ slower. Best modeled pace: Push.                    ││ CATCH --  CHANCE --                                 │
+│ Oscar Berg  UNDERCUT -1.3s  OVERCUT -4.5s           ││ AHEAD Niko Costa  INT +1.134s  CLOSING --  CATCH -- │
+│ Ruben Okafor  UNDERCUT +5.7s  OVERCUT +2.3s         ││ CHANCE --                                           │
+│ Kai Nakamura  UNDERCUT -5.8s  OVERCUT -9.0s         ││ BEHIND Oscar Berg  INT +2.077s  CLOSING --          │
+│ Positive UNDERCUT or OVERCUT favours your car.      ││ CATCH --  CHANCE --                                 │
+│                                                     ││                                                     │
+│                                                     ││                                                     │
+╰─────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯
+╭─TELEMETRY───────────────────────────────────────────╮╭─WEATHER─────────────────────────────────────────────╮
+│ SPD 226.3 km/h  GEAR 7  RPM 6.4k  THR ███████░ 84%  ││ AIR 24.0°C  TRACK 38.0°C  WIND -- --  HUM 45%       │
+│ BRK ░░░░░░░░ 4%                                     ││ WET DRY  GRIP 1.0  RAIN 9%                          │
+│ TEMP ENG 93.0°C  BRK 124.4°C  TYRE 90.2°C           ││ FORECAST L14-L20 ░░░░▒░░  CONFIDENCE MEDIUM         │
+│ SPEED TRACE ▄                                       ││ ADVICE Dry. No rain expected.                       │
+│ S1 AVG 226.3 km/h  TOP 226.3 km/h  MIN 226.3 km/h   ││ RACE CONTROL                                        │
+│ S2 AVG -- TOP -- MIN --                             ││ No race control events.                             │
+│ S3 AVG -- TOP -- MIN --                             ││                                                     │
+│ Model estimates, not sensor data.                   ││                                                     │
+│                                                     ││                                                     │
+│                                                     ││                                                     │
+│                                                     ││                                                     │
+╰─────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ F1 MAP  F2 TIMING  F3 DATA  F4 WALL  TAB  ? HELP                                                           │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+</details>
+
+<details>
+<summary>Show the classic pit wall (F4) at 110x32</summary>
 
 ```text
 PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN
@@ -426,38 +519,6 @@ PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● G
 ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ > pit 1 in 3 hard  ? help  1/2 car  +/- pace  Space pause  pit now hard                                    │
 ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-```
-
-</details>
-
-<details>
-<summary>Show the circuit map (F7)</summary>
-
-```text
-LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN
-╭─MAP · SUZUKA─────────────────────────────────╮╭─TIMING · 13 OF 20────────────╮
-│  ⢀⣀⣀                                         ││   P DRIVER     GAP TYR       │
-│ ⢰⠋ ⠈⢳⡀   HAIRPIN                             ││   1 Lina... LEADER M13       │
-│ ⠈⠳⣄  ⢳⡀         ⢠⢶⠄                          ││   5 Luca...   +9.4 M13       │
-│   ⠈⠙⠦⣄⠳⣄⡀      ⣠⠋⡞        ⢀⡀⣀⡠•⣀             ││   6 Sofi...  +11.6 M13       │
-│       ⠉⠒⠯⢷⣲⠤⠤⠖⠚⠁ ⢧      ⣠⠞⢉•⣁•  ⠙•⡀          ││   7 Elia...  +11.9 M13       │
-│           ⠈⠉⠓⠲⠤⣄⣀⢸   ⢀⡤••⠚⠉ ⠈⠉⠓⣆  ⠹⣄         ││   8 Quin...  +12.1 M13       │
-│                 ⠈⠉⣗⠒⠋⠉⣠⠞⠁      •   ⠈⠳▮       ││   9 Niko...  +18.2 M13       │
-│                   ⠈⠉⠉⠉⠁       •⡇     ⠙•⡀     ││ ►10 Kai ...  +19.4 M13       │
-│              DEGNER            ⠈⠑••⡄   ⠹⣄    ││  11 Osca...  +21.4 M13       │
-│                          S CURVES  ⢹⡀   ⠈••  ││ ►12 Idri...  +22.7 M13       │
-│                                     ⠉⠙⠒•  •• ││  13 Rube...  +23.6 M13       │
-│                                        ⠈2⡀ 1 ││  14 Lina...  +24.4 M13       │
-│                                          ⠙•⠁ ││  15 Zara...  +24.9 M13       │
-│ 1 2 you  • field  SC safety car              ││  16 Rafa...  +26.1 M13       │
-╰──────────────────────────────────────────────╯╰──────────────────────────────╯
-╭─YOUR CARS────────────────────────────────────────────────────────────────────╮
-│ 1 I. HASSAN    P12 ▲3  M 13L ███░░░░░  FUEL 62.2kg  Neutral                  │
-│ 2 K. NAKAMURA  P10 ▲1  M 13L ███░░░░░  FUEL 62.2kg  Neutral                  │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ > pit 1 in 3 hard  ? help  1/2 car  +/- pace  Space pause  pit now hard      │
-╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 </details>
@@ -518,7 +579,7 @@ Help is one key away: `?` at Team HQ, and `?` or `help <topic>` in a race.
 ║    Team radio                    help radio                                  ║
 ║    Practice and qualifying       help sessions                               ║
 ║    Speed, pause and skip         help speed                                  ║
-║    The pit wall screen           help screen                                 ║
+║    The race screens              help screen                                 ║
 ║    Timing columns                help timing                                 ║
 ║    The CAR panel                 help car                                    ║
 ║    Strategy and the pit window   help strategy                               ║
@@ -658,14 +719,12 @@ accident. These keys work at any time:
 
 | Key | Action |
 |---|---|
-| `F1` | Pit wall |
-| `F2` | Timing |
-| `F3` | Telemetry |
-| `F4` | Strategy |
-| `F5` | Weather |
+| `F1` | Map: the circuit, timing, strategy, radio and your cars (the race opens here) |
+| `F2` | Timing: the whole field with every column |
+| `F3` | Data: strategy, battles, telemetry and weather |
+| `F4` | The classic pit wall, with the full car panel and commentary |
 | `F6` | Pause or resume the race |
-| `F7` | Circuit map |
-| `Tab` | Switch display focus |
+| `Tab` | Next screen |
 | `Up` / `Down` | Recall previous commands |
 | `Esc` | Clear typed command |
 
@@ -691,18 +750,21 @@ call cannot be cancelled.
 
 ### Terminal sizes
 
-The pit wall picks a layout from the terminal size:
+Every race screen fits any terminal from 80x24 up. A bigger terminal gives
+the map a bigger circuit and more timing rows; from 140x42 the whole field
+fits beside it. The classic pit wall (F4) picks a layout from the terminal
+size:
 
 | Size | Layout |
 |---|---|
-| 140x42 and larger | Wide: every panel, including battles |
-| 110x32 and larger | Standard: timing, car, strategy, weather, telemetry, commentary, radio |
+| 140x42 and larger | Wide: every panel, including battles and telemetry |
+| 110x32 and larger | Standard: timing, car, strategy, radio, weather, commentary |
 | 80x24 and larger | Compact: status bar, timing, selected car, strategy, radio, command line |
 | Smaller than 80x24 | A message asking you to resize |
 
-In the compact layout the timing table always shows the leader and your cars,
-then the cars nearest yours. The F2–F5 and F7 screens give the full timing,
-telemetry, strategy, weather and map views at any size.
+When the field does not fit, the timing table always shows the leader and
+your cars, then the cars nearest yours. F2 gives the full timing and F3 the
+strategy, battle, telemetry and weather panels at any size.
 
 ### Help
 

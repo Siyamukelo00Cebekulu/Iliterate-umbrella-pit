@@ -14,7 +14,7 @@ public sealed class RaceTutorialTests
         int ticks = 0,
         bool paused = false,
         int car = 1,
-        PitWallScreenFocus focus = PitWallScreenFocus.PitWall,
+        PitWallScreenFocus focus = PitWallScreenFocus.Map,
         bool helpOpen = false,
         int speed = 1,
         int pace = 0,
@@ -169,8 +169,8 @@ public sealed class RaceTutorialTests
         Press("YOUR CARS", Char('2'));
         Press("PACE", Char('+'));
         Press("TIMING SCREEN", Key(ConsoleKey.F2));
-        Press("TRACK MAP", Key(ConsoleKey.F7));
-        Press("BACK TO THE WALL", Key(ConsoleKey.F1));
+        Press("RACE DATA", Key(ConsoleKey.F3));
+        Press("BACK TO THE MAP", Key(ConsoleKey.F1));
         Press("PIT STOPS", Type("pit 2 now hard"));
         Press("RACE SPEED", Type("speed 4"));
         Press("HELP", Char('?'));

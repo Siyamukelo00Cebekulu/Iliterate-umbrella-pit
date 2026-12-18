@@ -26,7 +26,7 @@ public sealed class PitWallScreenHost
     private readonly List<string> _commandHistory = new();
     private int _historyIndex;
     private RaceView? _lastView;
-    private PitWallScreenFocus _focus = PitWallScreenFocus.PitWall;
+    private PitWallScreenFocus _focus = PitWallScreenFocus.Map;
     private readonly HelpOverlay? _help;
     private bool _pausedBeforeHelp;
     private readonly bool _tint;
@@ -114,12 +114,10 @@ public sealed class PitWallScreenHost
         RaceHotkeyAction action = HotkeyMap.Map(key);
         PitWallScreenFocus? focus = action switch
         {
-            RaceHotkeyAction.FocusPitWall => PitWallScreenFocus.PitWall,
-            RaceHotkeyAction.FocusTiming => PitWallScreenFocus.Timing,
-            RaceHotkeyAction.FocusTelemetry => PitWallScreenFocus.Telemetry,
-            RaceHotkeyAction.FocusStrategy => PitWallScreenFocus.Strategy,
-            RaceHotkeyAction.FocusWeather => PitWallScreenFocus.Weather,
             RaceHotkeyAction.FocusMap => PitWallScreenFocus.Map,
+            RaceHotkeyAction.FocusTiming => PitWallScreenFocus.Timing,
+            RaceHotkeyAction.FocusData => PitWallScreenFocus.Data,
+            RaceHotkeyAction.FocusPitWall => PitWallScreenFocus.PitWall,
             RaceHotkeyAction.SwitchFocus => GetNextFocus(),
             _ => null
         };

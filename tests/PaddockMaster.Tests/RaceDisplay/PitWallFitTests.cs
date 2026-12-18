@@ -42,12 +42,10 @@ public sealed class PitWallFitTests
     }
 
     [Theory]
-    [InlineData(PitWallScreenFocus.PitWall)]
-    [InlineData(PitWallScreenFocus.Timing)]
-    [InlineData(PitWallScreenFocus.Telemetry)]
-    [InlineData(PitWallScreenFocus.Strategy)]
-    [InlineData(PitWallScreenFocus.Weather)]
     [InlineData(PitWallScreenFocus.Map)]
+    [InlineData(PitWallScreenFocus.Timing)]
+    [InlineData(PitWallScreenFocus.Data)]
+    [InlineData(PitWallScreenFocus.PitWall)]
     public void EveryScreenFitsAboveTheTutorialCard(PitWallScreenFocus focus)
     {
         var console = new TestConsole().Width(80).Height(24);
@@ -147,6 +145,76 @@ public sealed class PitWallFitTests
         Assert.Contains("…", output);
         Assert.Contains("1 Box this lap", output);
         Assert.Contains("2 Stay out", output);
+    }
+
+    [Theory]
+    [InlineData(80, 24)]
+    [InlineData(120, 30)]
+    [InlineData(120, 40)]
+    [InlineData(160, 45)]
+    public void TheMapHasStrategyAndRadioBelowTheTimingAndYourCarsBelowTheMap(int width, int height)
+    {
+        string[] lines = Render(LiveView(), width, height, PitWallScreenFocus.Map);
+
+        (int Row, int Column) map = PanelAt(lines, "MAP ·");
+        (int Row, int Column) cars = PanelAt(lines, "YOUR CARS");
+        (int Row, int Column) timing = PanelAt(lines, "TIMING");
+        (int Row, int Column) strategy = PanelAt(lines, "STRATEGY");
+        (int Row, int Column) radio = PanelAt(lines, "RADIO");
+        Assert.Equal(0, map.Column);
+        Assert.Equal(0, cars.Column);
+        Assert.True(cars.Row > map.Row);
+        Assert.True(timing.Column > 0);
+        Assert.Equal(timing.Column, strategy.Column);
+        Assert.Equal(timing.Column, radio.Column);
+        Assert.True(timing.Row < strategy.Row && strategy.Row < radio.Row, $"{timing} {strategy} {radio}");
+        // Both of your cars keep their tyres, fuel and pace on one line, even under a narrow map.
+        Assert.Equal(2, lines.Skip(cars.Row + 1).Take(2).Count(line => line.Contains("kg") && line.Contains("L ")));
+    }
+
+    [Theory]
+    [InlineData(20, 20, 4, 7, 9)]
+    [InlineData(28, 20, 5, 9, 14)]
+    [InlineData(38, 20, 5, 10, 23)]
+    // A small field: the radio takes the rows timing does not need.
+    [InlineData(38, 10, 5, 20, 13)]
+    // Under the tutorial card the radio gives way, then strategy.
+    [InlineData(14, 20, 4, 4, 6)]
+    [InlineData(10, 20, 0, 4, 6)]
+    public void TheMapSharesItsSideColumn(int height, int cars, int strategy, int radio, int timing)
+    {
+        Assert.Equal((timing, strategy, radio), PitWallScreenRenderer.MapSideHeights(height, cars));
+    }
+
+    [Theory]
+    [InlineData(80, 24)]
+    [InlineData(160, 45)]
+    public void TheDataScreenBundlesStrategyBattleTelemetryAndWeather(int width, int height)
+    {
+        string output = string.Join('\n', Render(LiveView(), width, height, PitWallScreenFocus.Data));
+
+        foreach (string panel in new[] { "STRATEGY", "BATTLE", "TELEMETRY", "WEATHER" })
+        {
+            Assert.Contains($"─{panel}", output);
+        }
+
+        Assert.Contains("F1 MAP  F2 TIMING  F3 DATA  F4 WALL", output);
+        Assert.DoesNotContain("─RADIO", output);
+    }
+
+    /// <summary>Where a panel's top border carrying <paramref name="title"/> starts.</summary>
+    private static (int Row, int Column) PanelAt(string[] lines, string title)
+    {
+        for (int row = 0; row < lines.Length; row++)
+        {
+            int column = lines[row].IndexOf($"╭─{title}", StringComparison.Ordinal);
+            if (column >= 0)
+            {
+                return (row, column);
+            }
+        }
+
+        throw new Xunit.Sdk.XunitException($"No {title} panel in:\n{string.Join('\n', lines)}");
     }
 
     private static string[] Render(RaceView view, int width, int height, PitWallScreenFocus focus)
