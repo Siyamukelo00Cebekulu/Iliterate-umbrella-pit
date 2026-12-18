@@ -322,6 +322,8 @@ public sealed class SessionScreenHost
                 }
 
                 Drain();
+                // The last laps can run between two frames: let the tutorial see them.
+                StepTutorial();
                 context.UpdateTarget(Frame());
                 if (!Console.IsInputRedirected)
                 {

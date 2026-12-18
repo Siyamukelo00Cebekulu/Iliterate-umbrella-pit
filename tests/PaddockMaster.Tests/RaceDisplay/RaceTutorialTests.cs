@@ -183,7 +183,9 @@ public sealed class RaceTutorialTests
             new Theme(noColor: true),
             new RacePacer(async (_, _) => await Task.Yield()),
             new ScriptedKeys(script),
-            (_, token) => Task.Delay(1, token));
+            // A slow frame once the last card is up: the rest of the race runs
+            // between two frames, as it can on a busy machine.
+            (_, token) => Task.Delay(At("YOU'RE READY") ? 500 : 1, token));
 
         await host.RunAsync(1).WaitAsync(TimeSpan.FromSeconds(60));
 

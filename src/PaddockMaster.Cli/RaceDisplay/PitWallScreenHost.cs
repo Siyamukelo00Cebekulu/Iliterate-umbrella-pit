@@ -225,6 +225,9 @@ public sealed class PitWallScreenHost
 
                 await raceTask.ConfigureAwait(false);
                 _raceSession.DrainEvents();
+                // The last laps can run between two frames: let the tutorial
+                // see them, so a step the race finished is closed.
+                StepTutorial();
                 context.UpdateTarget(BuildCurrentFrame(
                     _commandController.SpeedMultiplier));
             }
