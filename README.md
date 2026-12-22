@@ -41,6 +41,9 @@ out.*
 
 ## Getting started
 
+For a guided tour of the architecture, data flow, testing strategy, and suggested
+first contributions, read the [Paddock Master Learning Guide](docs/learning-guide.md).
+
 ### System requirements
 
 - **Operating system:** Windows or Linux, 64-bit (x64). macOS should work
@@ -169,8 +172,7 @@ for.
 ```text
 ╔══════════════════════════════════════════════════════════════════════════════╗
 ║ PADDOCK MASTER · TEAM VIEW                     NORTHSTAR RACING · R7 028 500 ║
-║  DRIVERS  CAR  FACILITIES FINANCES SPONSORS STANDINGS STAFF CALENDAR HISTORY ║
-║ ──────────────────────────────────────────────────────────────────────────── ║
+║  DRIVERS  CAR  FACILITIES FINANCES SPONSORS STANDINGS STAFF CALENDAR HISTORY ║ ──────────────────────────────────────────────────────────────────────────── ║
 ║ CAR PROFILE · NR-01       vs avg rank     │ BEST TRACKS FOR THIS CAR     fit ║
 ║ Straights    ██████░░░░ 63   -7    8th    │ SUZ ███████░░░  65 Rd 4 · now    ║
 ║ Fast corners ███████░░░ 68   -2    6th    │ SIL ██████░░░░  64 Rd 1 · P17    ║
@@ -207,8 +209,8 @@ selected circuit.
 ║ ──────────────────────────────────────────────────────────────────────────── ║
 ║  SEASON                             2 PTS ┌─ R1 SILVERSTONE ───────────────┐ ║
 ║  RND     CIRCUIT           YOU        PTS │             ⣀⡤⠤⠴▮⠒⠒⢲⡀          │ ║
-║  R1  SIL Silverstone       P17 DNF      0 │            ⡼⣡⢤⡀     ⢧          │ ║
-║  R2  MNZ Monza             P13 P16      0 │            ⠓⠃ ⠈⠳⣄   ⢸          │ ║
+║  R1  SIL Silverstone       P17 DNF      0 │            ⡼⣡⢤⡀     ⢧          │
+║  R2  MNZ Monza             P13 P16      0 │            ⠓⠃ ⠈⠳⣄   ⢸          │
 ║  R3  SPA Spa               P9 P17       2 │                 ⠈⠳⣄ ⠸⡄         │ ║
 ║  R4  SUZ Suzuka            NEXT           │                  ⣀⣈⢳⢀⠇         │ ║
 ║  R5  AUS Austin                           │             ⣠⠤⠤⠤⠞⠁⠘⠋⠈⣧         │ ║
@@ -305,7 +307,7 @@ car, and two development slots for new parts.
 ║ Power unit v1  ██████░░░░  57%   4  low  │                   ⢀⣀⡀             ║
 ║ Gearbox    v1  ███████░░░  68%   4  low  │               ⢀⣀⣀⣀⣼⣿⣷⡤⣄⣀⣀   ⡖⠒⠒⠒⢲ ║
 ║ Front wing v1  ███████░░░  72%   7  low  │      ⣰⣲⣶⣦⡤⠴⠒⠒⠒⠟⠚⠓⠓⠛⠛⢻⣿⣿⣿⣿⣯⡓⣶⣺⣶⣶⣤⣼ ║
-║ Rear wing  v1  ███████░░░  72%   8  low  │  ⡖⠒⠚⡟⣽⣐⣗⣗⣧⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣬⣭⣭⣭⣭⣽⣟⣿⣽⣇⣿⣟⣻ ║
+║ Rear wing  v1  ███████░░░  72%   8  low  │  ⡖⠒⠚⡟⣽⣐⣗⣗⣧⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣬⣭⣭⣭⣭⣽⣟⣿⣽⣇⣿⣟⣻ ║
 ║ Floor      v1  ████████░░  80%  10  low  │ ⠉⠉⠉⠉⠉⠈⠚⠛⠋⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠚⠓⠋   ║
 ║ Suspension v1  ███████░░░  71%   6  low  │ PERFORMANCE          ▸ key at SUZ ║
 ║ Brakes     v1  ███████░░░  67%   4  low  │ POWER   60 ██████░░░░             ║
@@ -415,7 +417,7 @@ PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● G
 │     ⠈⠳⣄    ⠳⡄                   ⡼⠁⢠⠇                                                     ││   8 Quinn Foster   +12.1 M13                 │
 │        ⠙⠲⣄⡀ ⠙⠦⣀               ⢀⠞  ⡞                      ⢀⣀⡤•⣀⣀                          ││   9 Niko Costa     +18.2 M13                 │
 │           ⠉⠓⠦⣄⡈⠓⠦⢄⣀         ⣀⠴⠋   ⡇               ⢀⡠⠖⠒⠲•⠞⠉    ⠈⠙⠲⣄                       ││ ►10 Kai Nakamura   +19.4 M13                 │
-│               ⠉⠑⠲⠤⣌⣉⠙⠒⠒⠒⠒⠒⠚⠉⠁     ⢹             ⢀⡴⠋      CHICANE ⠈⠳⣄                     ││  11 Oscar Berg     +21.4 M13                 │
+│               ⠉⠑⠲⠤⣌⣉⠙⠒⠒⠒⠒⠒⠒⠚⠉⠁     ⢹             ⢀⡴⠋      CHICANE ⠈⠳⣄                     ││  11 Oscar Berg     +21.4 M13                 │
 │                    ⠈⠙⠒⠦⢤⣀⡀        ⠸⡄          ⢀⡴⠋ ⢀⣠⠴⠒⠋⠉⠉⠓•⠤⣀      •⠳⡀                   ││ ►12 Idris Hassan   +22.7 M13                 │
 │                          ⠉⠙⠒⠦⢤⣀⡀   ⡇        ⣠⠞⠁ ⢠•⠋          ⠙⢦      ⠙⢦⡀                 ││  13 Ruben Okafor   +23.6 M13                 │
 │                                ⠉⠙⠒⠤⣽⣀  ⢀⣀⡤⠖⠋  ⢀•⠃             ⠈⡇       ⠱⣄                ││  14 Lina Tanaka    +24.4 M13                 │
@@ -464,8 +466,7 @@ PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● G
 │ Oscar Berg  UNDERCUT -1.3s  OVERCUT -4.5s           ││ AHEAD Niko Costa  INT +1.134s  CLOSING --  CATCH -- │
 │ Ruben Okafor  UNDERCUT +5.7s  OVERCUT +2.3s         ││ CHANCE --                                           │
 │ Kai Nakamura  UNDERCUT -5.8s  OVERCUT -9.0s         ││ BEHIND Oscar Berg  INT +2.077s  CLOSING --          │
-│ Positive UNDERCUT or OVERCUT favours your car.      ││ CATCH --  CHANCE --                                 │
-│                                                     ││                                                     │
+│ Positive UNDERCUT or OVERCUT favours your car.      ││                                                     │
 │                                                     ││                                                     │
 ╰─────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯
 ╭─TELEMETRY───────────────────────────────────────────╮╭─WEATHER─────────────────────────────────────────────╮
