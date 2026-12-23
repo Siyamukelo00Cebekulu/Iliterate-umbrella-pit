@@ -11,6 +11,9 @@ namespace PaddockMaster.Cli.RaceDisplay.Commands;
 public sealed class PitWallCommandController
 {
     private const string PausedFeedback = "PAUSED · Space or `resume` to continue";
+
+    /// <summary>The fastest the last lap runs, so the finish can be followed.</summary>
+    public const int FinalLapSpeed = 2;
     private static readonly PitWallPaceMode[] PaceLadder =
     {
         PitWallPaceMode.Conserve,
@@ -27,6 +30,7 @@ public sealed class PitWallCommandController
     private string? _feedback;
     private bool _quitArmed;
     private bool _quitRequested;
+    private bool _finalLapSlowed;
 
     public PitWallCommandController(IRaceSession session)
     {
@@ -221,6 +225,34 @@ public sealed class PitWallCommandController
             {
                 _pendingPits.Remove(car);
             }
+        }
+    }
+
+    /// <summary>
+    /// Once the leader starts the last lap, a race running faster than
+    /// <see cref="FinalLapSpeed"/> drops to it, once, so the run to the flag
+    /// can be watched rather than missed; `speed 8` hurries it again.
+    /// <paramref name="completedLaps"/> is the laps the leader has finished.
+    /// Returns true when it slowed the race.
+    /// </summary>
+    public bool SlowForFinalLap(int completedLaps, int totalLaps)
+    {
+        lock (_sync)
+        {
+            if (_finalLapSlowed || totalLaps < 1 || completedLaps != totalLaps - 1)
+            {
+                return false;
+            }
+
+            _finalLapSlowed = true;
+            if (_speedMultiplier <= FinalLapSpeed)
+            {
+                return false;
+            }
+
+            _speedMultiplier = FinalLapSpeed;
+            _feedback = $"LAST LAP · {FinalLapSpeed}x to watch the finish · `speed 8` hurries it";
+            return true;
         }
     }
 

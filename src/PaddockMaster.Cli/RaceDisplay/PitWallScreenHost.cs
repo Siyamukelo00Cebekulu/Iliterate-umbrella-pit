@@ -72,6 +72,12 @@ public sealed class PitWallScreenHost
 
     public RaceTutorial? Tutorial => _tutorial;
 
+    /// <summary>
+    /// Whether the chequered flag stays on screen until a key once the race
+    /// is over. On for a player at the keyboard; off when keys are scripted.
+    /// </summary>
+    public bool WaitAtFlag { get; init; } = !Console.IsInputRedirected;
+
     public void RenderOnce(int speedMultiplier = 1)
     {
         IRenderable renderable = BuildCurrentFrame(speedMultiplier);
@@ -238,6 +244,21 @@ public sealed class PitWallScreenHost
                 StepTutorial();
                 context.UpdateTarget(BuildCurrentFrame(
                     _commandController.SpeedMultiplier));
+                if (WaitAtFlag)
+                {
+                    // Leave the classification up until a fresh key, so the
+                    // finish is seen here and not first on the results page.
+                    while (input.Reader.TryRead(out _))
+                    {
+                    }
+
+                    while (!input.Reader.TryRead(out _) && !input.Reader.Completion.IsCompleted)
+                    {
+                        await _frameDelay(
+                            TimeSpan.FromMilliseconds(50),
+                            runCancellation.Token).ConfigureAwait(false);
+                    }
+                }
             }
             finally
             {
@@ -293,6 +314,11 @@ public sealed class PitWallScreenHost
         int selectedCar = _commandController.SelectedCar;
         RaceView currentView = _raceSession.GetView(_playerTeamId, selectedCar);
         _commandController.UpdateCurrentLap(currentView.CurrentLap);
+        if (currentView.Phase != RaceSessionPhase.Finished)
+        {
+            _commandController.SlowForFinalLap(currentView.CurrentLap, currentView.TotalLaps);
+        }
+
         RaceView view = currentView with
         {
             CommandStatus = _commandController.Feedback,

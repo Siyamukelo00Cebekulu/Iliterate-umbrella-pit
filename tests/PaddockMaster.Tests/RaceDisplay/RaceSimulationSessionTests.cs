@@ -297,6 +297,43 @@ public sealed class RaceSimulationSessionTests
     }
 
     [Fact]
+    public void NoStopIsCalledForTheLastLapWhereItWouldBeServedAtTheFlag()
+    {
+        const string playerTeamName = "Team 1";
+        const int seed = 321;
+        RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(seed)
+            .Select(entry => entry.TeamName == playerTeamName
+                ? entry with { Reliability = 100 }
+                : entry)
+            .ToArray();
+        var simulation = new RaceSimulation(entries, 3, seed);
+        simulation.RunQualifying();
+        simulation.Start();
+        var session = new RaceSimulationSession(
+            simulation,
+            Guid.NewGuid(),
+            playerTeamName,
+            new[] { entries.Single(entry => entry.TeamName == playerTeamName).DriverName! });
+
+        // On lap 1 of 3: a stop next lap is fine, a stop on the last lap is not.
+        RaceCommandSubmission inTwo = session.Submit(new PitCallCommand(1, 2, PitWallTyre.Soft));
+        Assert.Equal(RaceCommandSubmissionStatus.Rejected, inTwo.Status);
+        Assert.Contains("last lap", inTwo.Reason);
+        Assert.Equal(
+            RaceCommandSubmissionStatus.Queued,
+            session.Submit(new PitCallCommand(1, 1, PitWallTyre.Soft)).Status);
+
+        for (int sector = 0; sector < 2 * RaceSimulation.SectorsPerLap; sector++)
+        {
+            session.Step();
+        }
+
+        RaceCommandSubmission now = session.Submit(new PitCallCommand(1, 0, PitWallTyre.Soft));
+        Assert.Equal(RaceCommandSubmissionStatus.Rejected, now.Status);
+        Assert.Contains("last lap", now.Reason);
+    }
+
+    [Fact]
     public void CarPanelsFollowTheSelectedCar()
     {
         const int seed = 55;

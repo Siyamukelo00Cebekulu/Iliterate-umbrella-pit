@@ -116,7 +116,8 @@
         "",
         "A pending call shows on the command line: CAR 1 BOX IN 3 HARD.",
         "The stop costs time in the pit lane: see PIT DELTA under",
-        "help strategy. You cannot call a stop after the final lap."
+        "help strategy. No stop can be called for the last lap: it would",
+        "be served at the flag, the whole pit loss for nothing."
       ]
     },
     {
@@ -308,6 +309,9 @@
       "body": [
         "Every lap has three sectors. At 1x a sector takes 10 seconds,",
         "so a lap takes 30 seconds. speed 2, 4 or 8 runs faster.",
+        "On the last lap a faster race drops to 2x so you can watch the",
+        "finish; `speed 8` hurries it again. At the flag the classification",
+        "stays up until you press a key.",
         "",
         "Space on an empty line, F6, or `pause` stops the clock. Commands",
         "still work while paused, so you can plan a stop calmly.",

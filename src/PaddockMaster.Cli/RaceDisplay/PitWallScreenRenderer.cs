@@ -106,19 +106,25 @@ public sealed partial class PitWallScreenRenderer
             .AddColumn(new TableColumn("LAPS").RightAligned())
             .AddColumn(new TableColumn("TOTAL").RightAligned())
             .AddColumn("STATUS");
+        // The player's cars stand out, so where they finished is seen at once.
+        HashSet<string> own = (view.TimingRows ?? Array.Empty<RaceTimingRow>())
+            .Where(row => row.IsPlayerCar)
+            .Select(row => row.DriverName)
+            .ToHashSet(StringComparer.Ordinal);
         foreach (RaceClassificationRow row in classification.OrderBy(row => row.Position))
         {
+            Func<string, string> style = own.Contains(row.DriverName) ? _theme.Header : Markup.Escape;
             table.AddRow(
-                row.Position.ToString(CultureInfo.InvariantCulture),
-                Markup.Escape(row.DriverName),
-                Markup.Escape(row.TeamName),
+                style(row.Position.ToString(CultureInfo.InvariantCulture)),
+                style(row.DriverName),
+                style(row.TeamName),
                 row.LapsCompleted.ToString(CultureInfo.InvariantCulture),
                 FormatDouble(row.TotalTimeSeconds, "s"),
                 Markup.Escape(row.Status));
         }
 
         return new Panel(table)
-            .Header(_theme.Header("CHEQUERED FLAG - CLASSIFICATION"))
+            .Header(_theme.Header("CHEQUERED FLAG - CLASSIFICATION · PRESS ANY KEY"))
             .Border(_theme.Border)
             .BorderColor(_theme.BorderColor);
     }

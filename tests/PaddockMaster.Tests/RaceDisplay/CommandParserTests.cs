@@ -287,6 +287,36 @@ public sealed class CommandParserTests
     }
 
     [Fact]
+    public void AFastRaceSlowsOnceForTheLastLapAndThePlayerCanHurryItAgain()
+    {
+        var controller = new PitWallCommandController(new FakeRaceSession());
+        controller.SetInitialSpeed(8);
+
+        Assert.False(controller.SlowForFinalLap(completedLaps: 18, totalLaps: 20));
+        Assert.Equal(8, controller.SpeedMultiplier);
+
+        Assert.True(controller.SlowForFinalLap(completedLaps: 19, totalLaps: 20));
+        Assert.Equal(PitWallCommandController.FinalLapSpeed, controller.SpeedMultiplier);
+        Assert.Contains("LAST LAP", controller.Feedback);
+
+        controller.Process("speed 8");
+        Assert.False(controller.SlowForFinalLap(completedLaps: 19, totalLaps: 20));
+        Assert.Equal(8, controller.SpeedMultiplier);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ARaceAlreadySlowEnoughKeepsItsSpeedOnTheLastLap(int speed)
+    {
+        var controller = new PitWallCommandController(new FakeRaceSession());
+        controller.SetInitialSpeed(speed);
+
+        Assert.False(controller.SlowForFinalLap(completedLaps: 19, totalLaps: 20));
+        Assert.Equal(speed, controller.SpeedMultiplier);
+    }
+
+    [Fact]
     public void ControllerClearsPendingPitIndicatorAfterItsScheduledLap()
     {
         var session = new FakeRaceSession();
