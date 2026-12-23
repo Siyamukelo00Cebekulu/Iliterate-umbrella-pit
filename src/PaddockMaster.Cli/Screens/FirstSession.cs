@@ -37,8 +37,10 @@ public sealed record TutorialProgress(bool Started = false, bool Skipped = false
 /// rehearsal weekend (practice, qualifying and a race on a copy of the
 /// career, so none of it counts) before the season's real weekend opens.
 /// A step is done when the player reaches the next step's screen or does
-/// what the card asks; a screen's card shows only while it is the current
-/// step. The CLI only reads this; nothing here touches the career.
+/// what the card asks. Each card asks for one key: a screen shows its own
+/// card while it is the current step, and every other tutorial screen shows
+/// the next key on the way there, so nothing has to be remembered.
+/// The CLI only reads this; nothing here touches the career.
 /// </summary>
 public sealed class FirstSessionTutorial
 {
@@ -135,8 +137,8 @@ public sealed class FirstSessionTutorial
             return Tip(stop, hq ?? new HqContext());
         }
 
-        // Team HQ always points the way to the current step.
-        return stop == TutorialStop.Hq ? Pointer(current, hq ?? new HqContext()) : null;
+        // Every other tutorial screen points the way to the current step.
+        return Pointer(current, stop, hq ?? new HqContext());
     }
 
     /// <summary>Which stop a framed screen belongs to.</summary>
@@ -179,19 +181,19 @@ public sealed class FirstSessionTutorial
             },
             hq.CarOpen
                 ? "Press `C` for Car & parts, or `ENTER` on it"
-                : "Press `ENTER` on the green bar to set up the team, then `C`"),
+                : "Press `ENTER` on the green bar to set up the team"),
         TutorialStop.Parts => new(2, "CAR & PARTS", new[]
             {
                 "Every part wears. {LEFT} is races until it fails; {RISK} is the chance.",
-                "The car on the right lights up the part you have selected."
+                "The car lights up the selected part; `ENTER` does what the green bar says."
             },
-            "`ENTER` on the green bar acts on the part; `D` opens its upgrades"),
+            "Press `D` for the selected part's upgrades"),
         TutorialStop.Development => new(3, "DEVELOPMENT", new[]
             {
                 "Each branch improves the part a different way, with the time it gains",
                 "at each track, the cost and the odds. Picking one locks the others."
             },
-            "`ENTER` starts a project; then `ESC` to Team HQ and `S` for staff"),
+            "Press `ENTER` on a branch to start a project"),
         TutorialStop.Staff => new(4, "STAFF", new[]
             {
                 "Your people. Better ratings build upgrades faster and fail less.",
@@ -209,7 +211,7 @@ public sealed class FirstSessionTutorial
                 "The {TRACK} corner by corner, what it asks of a car, and the weather.",
                 "Practice is where the team learns it: laps build the car's setup."
             },
-            $"`ESC`, then `ENTER` on {TryPractice} at Team HQ"),
+            $"Press `ESC`: {TryPractice} waits at Team HQ"),
         TutorialStop.Qualifying => new(7, "QUALIFYING", QualifyingWhy, $"`ENTER` on {TryQualifying} at Team HQ"),
         _ => new(8, "RACE", RaceWhy, $"`ENTER` on {TryRace} at Team HQ")
     };
@@ -232,11 +234,16 @@ public sealed class FirstSessionTutorial
         "When it ends, the season's own weekend unlocks and counts for points."
     };
 
-    /// <summary>Team HQ's card while the current step is on another screen.</summary>
-    private static FirstSessionTip Pointer(TutorialStop current, HqContext hq)
+    /// <summary>
+    /// The card on <paramref name="screen"/> while the current step is
+    /// somewhere else: why the next step matters and the one key that heads
+    /// there from this screen. The next screen then gives the key after that.
+    /// </summary>
+    private static FirstSessionTip Pointer(TutorialStop current, TutorialStop screen, HqContext hq)
     {
         IReadOnlyList<string> why = current switch
         {
+            TutorialStop.Hq => new[] { "Team HQ is home: everything between races starts there.", string.Empty },
             TutorialStop.Parts => new[] { "Condition, races left and risk for every part on the car.", string.Empty },
             TutorialStop.Development => new[] { "Every part has an upgrade tree: pick one path and the rest lock.", string.Empty },
             TutorialStop.Staff => new[] { "Good staff make projects faster and safer.", string.Empty },
@@ -245,17 +252,19 @@ public sealed class FirstSessionTutorial
             TutorialStop.Qualifying => QualifyingWhy,
             _ => RaceWhy
         };
-        string task = current switch
+        string task = (screen, current) switch
         {
-            TutorialStop.Parts or TutorialStop.Development when !hq.CarOpen =>
+            (TutorialStop.Hq, TutorialStop.Parts or TutorialStop.Development) when !hq.CarOpen =>
                 "Press `ENTER` on the green bar to set up the team first",
-            TutorialStop.Parts => "Press `C` for Car & parts",
-            TutorialStop.Development => "Press `C`, then `D` on any part",
-            TutorialStop.Staff => "Press `S` for staff",
-            TutorialStop.TeamView => "Press `V` for the team view",
-            TutorialStop.Practice => $"`ENTER` on {TryPractice}; nothing in it counts",
-            TutorialStop.Qualifying => $"`ENTER` on {TryQualifying}; nothing in it counts",
-            _ => $"`ENTER` on {TryRace}; nothing in it counts"
+            (TutorialStop.Hq, TutorialStop.Parts or TutorialStop.Development) => "Press `C` for Car & parts",
+            (TutorialStop.Hq, TutorialStop.Staff) => "Press `S` for staff",
+            (TutorialStop.Hq, TutorialStop.TeamView) => "Press `V` for the team view",
+            (TutorialStop.Hq, TutorialStop.Practice) => $"`ENTER` on {TryPractice}; nothing in it counts",
+            (TutorialStop.Hq, TutorialStop.Qualifying) => $"`ENTER` on {TryQualifying}; nothing in it counts",
+            (TutorialStop.Hq, _) => $"`ENTER` on {TryRace}; nothing in it counts",
+            (TutorialStop.Parts, TutorialStop.Development) => "Press `D` for the selected part's upgrades",
+            (TutorialStop.Staff, TutorialStop.TeamView) => "Press `V` for the team view",
+            _ => "Press `ESC` to head back to Team HQ"
         };
         return new((int)current, $"NEXT: {Name(current).ToUpperInvariant()}", why, task);
     }

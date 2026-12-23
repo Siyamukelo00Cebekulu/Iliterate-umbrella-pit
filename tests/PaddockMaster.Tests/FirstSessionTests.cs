@@ -31,10 +31,12 @@ public sealed class FirstSessionTests : IDisposable
     {
         var tutorial = new FirstSessionTutorial(new TutorialProgress(Started: true));
 
-        // A screen out of turn changes nothing and shows no card.
+        // A screen out of turn changes nothing; its card points back to Team HQ.
         tutorial.Visit(TutorialStop.Staff);
         Assert.Equal(TutorialStop.Hq, tutorial.Current);
-        Assert.Null(tutorial.TipFor("STAFF"));
+        FirstSessionTip back = tutorial.TipFor("STAFF")!;
+        Assert.Equal("NEXT: TEAM HQ", back.Title);
+        Assert.Contains("`ESC`", back.Task);
 
         tutorial.Visit(TutorialStop.Parts);
         Assert.Equal(TutorialStop.Parts, tutorial.Current);
@@ -136,6 +138,27 @@ public sealed class FirstSessionTests : IDisposable
     }
 
     [Fact]
+    public void AfterEachKeyTheScreenThePlayerLandsOnSaysTheNextKey()
+    {
+        var tutorial = new FirstSessionTutorial(new TutorialProgress(Started: true, Done: new[] { 1 }));
+        string Task(string screen) => tutorial.TipFor(screen, new())!.Task;
+
+        Assert.Contains("`D`", Task("CAR & PARTS · NO-01"));
+        tutorial.VisitDevelopment(projectRunning: false);
+        Assert.Contains("`ENTER`", Task("DEVELOPMENT · FLOOR"));
+
+        // The project starts: the card moves on with the player, one key at a time.
+        Assert.False(tutorial.Complete(TutorialStop.Development));
+        Assert.Equal("NEXT: STAFF", tutorial.TipFor("DEVELOPMENT · FLOOR")!.Title);
+        Assert.Contains("`ESC`", Task("DEVELOPMENT · FLOOR"));
+        Assert.Contains("`ESC`", Task("CAR & PARTS · NO-01"));
+        Assert.Contains("`S`", Task("TEAM HQ"));
+
+        tutorial.Visit(TutorialStop.Staff);
+        Assert.Contains("`V`", Task("STAFF"));
+    }
+
+    [Fact]
     public void AProjectStartedBeforeTheDevelopmentCardCountsAsThatStepDone()
     {
         var waiting = new FirstSessionTutorial(new TutorialProgress(Started: true, Done: new[] { 1, 2 }));
@@ -151,6 +174,40 @@ public sealed class FirstSessionTests : IDisposable
         var fromParts = new FirstSessionTutorial(new TutorialProgress(Started: true, Done: new[] { 1 }));
         fromParts.VisitDevelopment(projectRunning: true);
         Assert.Equal(TutorialStop.Staff, fromParts.Current);
+    }
+
+    [Fact]
+    public void EveryPointerAsksForOneKeyAndFitsTheCard()
+    {
+        const int inner = 76;
+        string[] screens = { "TEAM HQ", "CAR & PARTS · NO-01", "DEVELOPMENT · FLOOR", "STAFF", "TEAM VIEW", "CIRCUIT GUIDE · SPA" };
+        var contexts = new FirstSessionTutorial.HqContext[] { new(), new(CarOpen: false) };
+        foreach (TutorialStop current in Enum.GetValues<TutorialStop>())
+        {
+            var tutorial = new FirstSessionTutorial(
+                new TutorialProgress(Started: true, Done: Enumerable.Range(1, (int)current - 1).ToArray()));
+            foreach (string screen in screens)
+            {
+                foreach (FirstSessionTutorial.HqContext hq in contexts)
+                {
+                    FirstSessionTip tip = tutorial.TipFor(screen, hq)!;
+                    Assert.NotNull(tip);
+                    Assert.All(tip.Lines, line => Assert.True(TutorialCard.Plain(line).Length <= inner, line));
+                    Assert.True(TutorialCard.Plain(tip.Task).Length <= inner - 2, tip.Task);
+                    if (tip.Title.StartsWith("NEXT:", StringComparison.Ordinal))
+                    {
+                        Assert.True(tip.Task.Count(character => character == '`') == 2, $"{screen} → {current}: {tip.Task}");
+                    }
+                }
+            }
+        }
+
+        // The steps whose cards used to chain keys now ask for one.
+        foreach (TutorialStop stop in new[] { TutorialStop.Parts, TutorialStop.Development, TutorialStop.Practice })
+        {
+            string task = FirstSessionTutorial.Tip(stop, new()).Task;
+            Assert.True(task.Count(character => character == '`') == 2, task);
+        }
     }
 
     [Fact]
