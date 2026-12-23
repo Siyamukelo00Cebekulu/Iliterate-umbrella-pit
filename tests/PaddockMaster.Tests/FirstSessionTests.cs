@@ -136,6 +136,24 @@ public sealed class FirstSessionTests : IDisposable
     }
 
     [Fact]
+    public void AProjectStartedBeforeTheDevelopmentCardCountsAsThatStepDone()
+    {
+        var waiting = new FirstSessionTutorial(new TutorialProgress(Started: true, Done: new[] { 1, 2 }));
+        waiting.VisitDevelopment(projectRunning: false);
+        Assert.Equal(TutorialStop.Development, waiting.Current);
+
+        // Slots full or the part already building: the card can't ask for another.
+        var started = new FirstSessionTutorial(new TutorialProgress(Started: true, Done: new[] { 1, 2 }));
+        started.VisitDevelopment(projectRunning: true);
+        Assert.Equal(TutorialStop.Staff, started.Current);
+
+        // Opening the upgrades from Car & parts finishes that step first.
+        var fromParts = new FirstSessionTutorial(new TutorialProgress(Started: true, Done: new[] { 1 }));
+        fromParts.VisitDevelopment(projectRunning: true);
+        Assert.Equal(TutorialStop.Staff, fromParts.Current);
+    }
+
+    [Fact]
     public void TeamHqAsksForAKeyThatWorksInEachPhase()
     {
         var tutorial = new FirstSessionTutorial(new TutorialProgress(Started: true));
@@ -397,6 +415,45 @@ public sealed class FirstSessionTests : IDisposable
         Assert.Contains(SessionScreenRenderer.Hints, text);
         Assert.Contains("Nothing in it counts for your career.", text);
         Assert.DoesNotContain("...", text);
+    }
+
+    [Theory]
+    [InlineData(SessionKind.Practice, "run medium 3", "SPEED AND SKIP")]
+    [InlineData(SessionKind.Qualifying, "run soft", "EVERY ROUND")]
+    public void CarsSentOutBeforeTheirCardsAreNotAskedForAgain(SessionKind kind, string run, string next)
+    {
+        GameSession session = CreateSession(startSeason: true);
+        GameSession rehearsal = session.CreateRehearsal();
+        TrackSession track = rehearsal.CreateTrackSession(kind, simulate: false);
+        IReadOnlyList<TutorialStep> steps = kind == SessionKind.Practice
+            ? FirstSessionTutorial.PracticeSteps()
+            : FirstSessionTutorial.QualifyingSteps();
+        var host = new SessionScreenHost(
+            new TestConsole(),
+            track,
+            "Northstar",
+            "Spa",
+            new Theme(),
+            // From the step after SPACE: those are the cards that ask for a run.
+            tutorial: new RaceTutorial(steps.Skip(1).ToArray()));
+
+        // Both cars go out first; once on track, a car refuses another run,
+        // so a card asking for one again could never be done.
+        host.Submit("2");
+        host.Submit(run);
+        host.Submit("1");
+        host.Submit(run);
+        track.Step();
+        Assert.Contains("already on track", Rejected(host, run));
+        host.StepTutorial();
+
+        Assert.Equal(next, host.Tutorial!.Current!.Title);
+    }
+
+    private static string Rejected(SessionScreenHost host, string run)
+    {
+        host.Submit(run);
+        return host.Feedback ?? string.Empty;
     }
 
     public void Dispose()

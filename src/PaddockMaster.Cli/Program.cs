@@ -1096,10 +1096,12 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             detail: $"{pick.Person} asks for it. {node.Changes}. {node.Summary} A failed build refunds half the cost.");
         if (answer == 0)
         {
-            Report(
-                session.Execute(new StartPartProjectCommand(pick.Part, pick.SpecId)),
-                $"{spec} in development: ready in {node.BuildRaces} races.",
-                "Unable to start the project.");
+            CommandResult started = session.Execute(new StartPartProjectCommand(pick.Part, pick.SpecId));
+            Report(started, $"{spec} in development: ready in {node.BuildRaces} races.", "Unable to start the project.");
+            if (started.Succeeded)
+            {
+                tutorial.Complete(TutorialStop.Development);
+            }
         }
     }
 
@@ -1161,7 +1163,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
     void PartTree(CarPart part, CarPartsRenderer renderer)
     {
         CarPart[] allParts = CarDevelopment.AllParts.ToArray();
-        tutorial.Visit(TutorialStop.Development);
+        tutorial.VisitDevelopment(session.GetSnapshot().Team!.Development!.Projects.Count > 0);
         int FirstReady(PartTreeSnapshot tree) => Math.Max(0, CarPartsRenderer.Ordered(tree)
             .ToList()
             .FindIndex(spec => spec.Status == SpecStatus.Available));

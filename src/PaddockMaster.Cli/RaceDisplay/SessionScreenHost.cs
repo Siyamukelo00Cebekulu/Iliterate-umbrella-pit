@@ -45,6 +45,8 @@ public sealed class SessionScreenHost
     private readonly Func<TimeSpan, CancellationToken, Task> _frameDelay;
     private int _ticks;
     private int _runs;
+    private int _secondCarRuns;
+    private int _speedOrders;
     private int _helpOpens;
     private readonly StringBuilder _buffer = new();
     private readonly List<string> _messages = new();
@@ -222,6 +224,7 @@ public sealed class SessionScreenHost
         else if (parsed.Speed is int speed)
         {
             _speed = speed;
+            _speedOrders++;
             _feedback = $"Speed {speed}x.";
         }
         else if (parsed.SelectCar is int car)
@@ -238,6 +241,10 @@ public sealed class SessionScreenHost
             if (error is null && command is SessionRunCommand)
             {
                 _runs++;
+                if (SelectedCar == 2)
+                {
+                    _secondCarRuns++;
+                }
             }
 
             _feedback = error ?? command switch
@@ -418,7 +425,9 @@ public sealed class SessionScreenHost
             _speed,
             0,
             _runs,
-            _helpOpens));
+            _helpOpens,
+            _speedOrders,
+            _secondCarRuns));
         if (request == TutorialRequest.Pause)
         {
             _paused = true;

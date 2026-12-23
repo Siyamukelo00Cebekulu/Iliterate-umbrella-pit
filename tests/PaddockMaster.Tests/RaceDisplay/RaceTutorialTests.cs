@@ -19,8 +19,10 @@ public sealed class RaceTutorialTests
         int speed = 1,
         int pace = 0,
         int pits = 0,
-        int helps = 0) =>
-        new(ticks, paused, car, focus, helpOpen, speed, pace, pits, helps);
+        int helps = 0,
+        int speedOrders = 0,
+        int secondCar = 0) =>
+        new(ticks, paused, car, focus, helpOpen, speed, pace, pits, helps, speedOrders, secondCar);
 
     [Fact]
     public void TheFirstStepPausesTheRaceAndClosesWhenThePlayerResumes()
@@ -73,6 +75,71 @@ public sealed class RaceTutorialTests
         Assert.Null(tutorial.Current);
         Assert.True(tutorial.IsFinished);
         Assert.False(tutorial.HoldsAt(100));
+    }
+
+    [Fact]
+    public void AStepThePlayerAlreadyDidIsPassedOverWithoutPausing()
+    {
+        var tutorial = new RaceTutorial(new[]
+        {
+            new TutorialStep("PACE", new[] { "Pace." }, "Press +.", (_, now) => now.PaceChanges > 0),
+            new TutorialStep("SPEED", new[] { "Speed." }, "Type speed 4.", (_, now) => now.SpeedOrders > 0),
+            new TutorialStep("TIMING", new[] { "Timing." }, "Press F2.", (_, now) => now.Focus == PitWallScreenFocus.Timing)
+        });
+
+        // Pace and speed were set before their cards came up.
+        Assert.Equal(TutorialRequest.Pause, tutorial.Update(Signals(pace: 1, speedOrders: 1)));
+        Assert.Equal("TIMING", tutorial.Current!.Title);
+        Assert.Equal(3, tutorial.StepNumber);
+    }
+
+    [Fact]
+    public void ATutorialWhoseEveryStepIsDoneEndsWithoutHoldingTheRace()
+    {
+        var tutorial = new RaceTutorial(new[]
+        {
+            new TutorialStep("PACE", new[] { "Pace." }, "Press +.", (_, now) => now.PaceChanges > 0)
+        });
+
+        Assert.Equal(TutorialRequest.None, tutorial.Update(Signals(pace: 1)));
+        Assert.Null(tutorial.Current);
+        Assert.True(tutorial.IsFinished);
+        Assert.False(tutorial.HoldsAt(0));
+    }
+
+    [Fact]
+    public void TheWaitForSpaceIsNotPassedOverBecauseTheRaceWasRunning()
+    {
+        // Before the first card the race runs; the card pauses it and waits.
+        var tutorial = new RaceTutorial();
+
+        Assert.Equal(TutorialRequest.Pause, tutorial.Update(Signals(paused: false)));
+        Assert.Equal("THE PIT WALL", tutorial.Current!.Title);
+    }
+
+    [Theory]
+    [InlineData("PACE")]
+    [InlineData("PIT STOPS")]
+    [InlineData("RACE SPEED")]
+    [InlineData("HELP")]
+    public void ARaceOrderGivenBeforeItsCardCountsForIt(string title)
+    {
+        TutorialStep step = RaceTutorial.DefaultSteps().Single(item => item.Title == title);
+        // Already on 4x from the speed menu, and everything below done once.
+        TutorialSignals before = Signals(ticks: 10, paused: true, speed: 4);
+        TutorialSignals done = Signals(ticks: 10, paused: true, speed: 4, pace: 1, pits: 1, helps: 1, speedOrders: 1);
+
+        Assert.False(step.Done(before, before));
+        Assert.True(step.Done(done, done));
+    }
+
+    [Fact]
+    public void TypingTheSpeedTheRaceAlreadyRunsAtStillCounts()
+    {
+        TutorialStep step = RaceTutorial.DefaultSteps().Single(item => item.Title == "RACE SPEED");
+        TutorialSignals start = Signals(ticks: 30, paused: true, speed: 4);
+
+        Assert.True(step.Done(start, start with { SpeedOrders = 1 }));
     }
 
     [Theory]
@@ -192,6 +259,56 @@ public sealed class RaceTutorialTests
         Assert.True(host.Tutorial!.IsFinished);
         Assert.Contains("CHEQUERED FLAG", console.Output);
         Assert.Contains("TUTORIAL · 10/10 · YOU'RE READY", console.Output);
+    }
+
+    [Fact]
+    public async Task APlayerWhoActsBeforeTheCardsAskIsNeverStuck()
+    {
+        var console = new TestConsole().Width(120).Height(30);
+        PitWallScreenHost? host = null;
+        bool At(string title) => host?.Tutorial?.Current?.Title == title;
+        var script = new List<(Func<bool> Ready, ConsoleKeyInfo Key)>();
+        void Press(string title, params ConsoleKeyInfo[] keys)
+        {
+            foreach (ConsoleKeyInfo key in keys)
+            {
+                script.Add((() => At(title), key));
+            }
+        }
+
+        // On the first card: car 2, more pace, the speed it already runs at
+        // and a pit call, all before their own cards. Then the race starts.
+        Press(
+            "THE PIT WALL",
+            new[] { Char('2'), Char('+') }
+                .Concat(Type("speed 4"))
+                .Concat(Type("pit now hard"))
+                .Append(Char(' '))
+                .ToArray());
+        Press("TIMING SCREEN", Key(ConsoleKey.F2));
+        Press("RACE DATA", Key(ConsoleKey.F3));
+        Press("BACK TO THE MAP", Key(ConsoleKey.F1));
+        Press("HELP", Char('?'));
+        script.Add((() => host?.IsHelpOpen == true, Key(ConsoleKey.Escape)));
+
+        host = RaceViewer.CreateTutorialHost(
+            console,
+            RaceViewer.TutorialLaps,
+            7,
+            new Theme(noColor: true),
+            new RacePacer(async (_, _) => await Task.Yield()),
+            new ScriptedKeys(script),
+            (_, token) => Task.Delay(1, token));
+
+        // Picked 4x on the speed menu, as a season race does.
+        await host.RunAsync(4).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(host.Tutorial!.IsFinished);
+        Assert.Contains("TUTORIAL · 10/10 · YOU'RE READY", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 2/10 · YOUR CARS", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 3/10 · PACE", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 7/10 · PIT STOPS", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 8/10 · RACE SPEED", console.Output);
     }
 
     private static ConsoleKeyInfo Char(char value) => new(value, ConsoleKey.NoName, false, false, false);

@@ -36,6 +36,8 @@ public sealed class PitWallScreenHost
     private int _ticks;
     private int _paceChanges;
     private int _pitCalls;
+    private int _secondCarCalls;
+    private int _speedOrders;
     private int _helpOpens;
 
     public PitWallScreenHost(
@@ -91,8 +93,16 @@ public sealed class PitWallScreenHost
                 case SetPaceCommand:
                     Interlocked.Increment(ref _paceChanges);
                     break;
-                case PitCallCommand:
+                case PitCallCommand pit:
                     Interlocked.Increment(ref _pitCalls);
+                    if ((pit.CarNumber ?? _commandController.SelectedCar) == 2)
+                    {
+                        Interlocked.Increment(ref _secondCarCalls);
+                    }
+
+                    break;
+                case SetRaceSpeedCommand:
+                    Interlocked.Increment(ref _speedOrders);
                     break;
             }
         }
@@ -354,7 +364,9 @@ public sealed class PitWallScreenHost
             _commandController.SpeedMultiplier,
             Volatile.Read(ref _paceChanges),
             Volatile.Read(ref _pitCalls),
-            Volatile.Read(ref _helpOpens)));
+            Volatile.Read(ref _helpOpens),
+            Volatile.Read(ref _speedOrders),
+            Volatile.Read(ref _secondCarCalls)));
         if (request == TutorialRequest.Pause)
         {
             _commandController.SetPaused(true);

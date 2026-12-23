@@ -96,6 +96,20 @@ public sealed class FirstSessionTutorial
         }
     }
 
+    /// <summary>
+    /// The player opened a part's upgrades. A project already running counts
+    /// as the Development step done: the player started one before the card
+    /// asked, and the slots may not take another.
+    /// </summary>
+    public void VisitDevelopment(bool projectRunning)
+    {
+        Visit(TutorialStop.Development);
+        if (projectRunning)
+        {
+            Complete(TutorialStop.Development);
+        }
+    }
+
     /// <summary>The player did what <paramref name="stop"/>'s card asked. Returns true when that finished the tutorial.</summary>
     public bool Complete(TutorialStop stop)
     {
@@ -266,7 +280,7 @@ public sealed class FirstSessionTutorial
                 "`run soft 3` is three laps on softs. Laps build setup and teach tyres."
             },
             "Type `run soft 3` and press `ENTER`.",
-            (start, now) => now.PitCalls > start.PitCalls),
+            (_, now) => now.PitCalls > 0),
         new TutorialStep(
             "THE SECOND CAR",
             new[]
@@ -275,7 +289,7 @@ public sealed class FirstSessionTutorial
                 "`abort` calls the picked car back to the garage."
             },
             "Press `2`, type `run medium 3` and press `ENTER`.",
-            (start, now) => now.PitCalls > start.PitCalls),
+            (_, now) => now.SecondCarCalls > 0),
         new TutorialStep(
             "SPEED AND SKIP",
             new[]
@@ -284,7 +298,7 @@ public sealed class FirstSessionTutorial
                 "and runs the rest at once, the same as Sim practice at Team HQ."
             },
             "Press `?` for every order, then `ESC` to close it.",
-            (start, now) => now.HelpOpens > start.HelpOpens && !now.HelpOpen),
+            (_, now) => now.HelpOpens > 0 && !now.HelpOpen),
         new TutorialStep(
             "KEEP LAPPING",
             new[]
@@ -317,7 +331,7 @@ public sealed class FirstSessionTutorial
                 "are out. Soft tyres are the quickest over one lap."
             },
             "Type `run soft` and press `ENTER`.",
-            (start, now) => now.PitCalls > start.PitCalls),
+            (_, now) => now.PitCalls > 0),
         new TutorialStep(
             "BOTH CARS",
             new[]
@@ -326,7 +340,7 @@ public sealed class FirstSessionTutorial
                 "first: `2` on an empty line."
             },
             "Press `2`, type `run soft` and press `ENTER`.",
-            (start, now) => now.PitCalls > start.PitCalls),
+            (_, now) => now.SecondCarCalls > 0),
         new TutorialStep(
             "EVERY ROUND",
             new[]
