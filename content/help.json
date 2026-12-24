@@ -21,11 +21,9 @@
         "  Backspace    Delete the last character",
         "  Esc          Clear the command line",
         "  Up / Down    Recall earlier commands",
-        "  F1           Map: the circuit, timing, strategy, radio, your cars",
-        "  F2           Timing: the whole field with every column",
-        "  F3           Data: strategy, battles, telemetry and weather",
-        "  F4           Pit wall: the full car panel and commentary",
-        "  Tab          Next screen",
+        "  F1           The race: the circuit, timing, radio, your cars",
+        "  F2           The pit wall: every number behind the race",
+        "  Tab          Switch between the two",
         "  F6           Pause or resume",
         "",
         "Commands without a car number go to the selected car, shown",
@@ -49,8 +47,8 @@
         "  The race pauses until you have done it, then runs on for a lap.",
         "",
         "WHAT IT COVERS",
-        "  Starting the race, selecting a car, pace, the timing screen (F2),",
-        "  the data screen (F3), a pit call, race speed and this help.",
+        "  Starting the race, selecting a car, pace, the pit wall (F2),",
+        "  a pit call, race speed and this help.",
         "",
         "Type quit twice to leave the tutorial at any time.",
         "",
@@ -115,7 +113,7 @@
         "inter (damp track) and wet (standing water). help weather",
         "",
         "A pending call shows on the command line: CAR 1 BOX IN 3 HARD.",
-        "The stop costs time in the pit lane: see PIT DELTA under",
+        "The stop costs time in the pit lane: see PIT LOSS under",
         "help strategy. No stop can be called for the last lap: it would",
         "be served at the flag, the whole pit loss for nothing."
       ]
@@ -186,11 +184,11 @@
         "  pace fuelsave   Lift and coast: about 0.6s slower, less fuel",
         "",
         "+ and - on an empty command line step the selected car along",
-        "conserve, std, push. The PC column and the CAR panel show the",
+        "conserve, std, push. YOUR CARS and the CARS panel show the",
         "current mode.",
         "",
-        "Pushing on old tyres brings the wear cliff closer: watch WEAR",
-        "and CLIFF in the CAR panel.",
+        "Pushing on old tyres brings the wear cliff closer: watch the",
+        "TYRES line in CARS and the cliff under STRATEGY.",
         "",
         "Rival cars use the same modes: they push to the flag, save",
         "tyres or fuel when short, and a better strategist calls it sooner."
@@ -343,33 +341,28 @@
         "map"
       ],
       "body": [
-        "SCREENS (Tab steps through them)",
-        "  F1 MAP     Home: the circuit with your cars below it, and timing,",
-        "             strategy and radio on the right. The race opens here.",
-        "  F2 TIMING  The whole field with every column.",
-        "  F3 DATA    Strategy, battles, telemetry and weather together.",
-        "  F4 WALL    The classic pit wall: the full CAR panel, strategy,",
-        "             radio, weather and commentary.",
+        "SCREENS (Tab switches between them)",
+        "  F1 RACE  Home: the circuit with your cars below it, and timing,",
+        "           strategy and radio on the right. The race opens here.",
+        "  F2 WALL  The pit wall: the numbers behind the race.",
         "",
-        "PANELS",
-        "HEADER   Lap and sector (LAP 7/20 S2), race time, weather, flag,",
-        "         pit lane state, and the race speed or PAUSED.",
+        "TOP LINE Lap and sector (LAP 7/20 S2), race time, speed or",
+        "         PAUSED, the flag, and the rain on the way.",
         "MAP      The circuit with every car on it. Your cars are 1 and 2,",
         "         the safety car SC.",
         "TIMING   The running order. Your cars are marked with >.",
-        "YOUR CARS Position, tyre and wear, fuel and pace of both cars.",
-        "CAR      Your cars in full: tyres, fuel, battery, pace, health.",
-        "         The selected car has the > marker.",
-        "STRATEGY Pit window and the cost of stopping. help strategy",
-        "BATTLE   Rival cars just ahead of and behind your cars.",
-        "RADIO    Messages from drivers, engineers and race control.",
-        "WEATHER  Conditions, rain forecast and race control messages.",
         "",
-        "The 80x24 layout shows the essentials; a bigger terminal shows",
-        "more rows and columns. Type commands on the map or the wall.",
+        "ON THE PIT WALL",
+        "TELEMETRY  The selected car. help telemetry",
+        "RADIO      Your engineers and drivers, and commentary (COM).",
+        "CARS       Both cars: tyres, fuel, battery, pace, orders.",
+        "STRATEGY   Pit window and race plans. help strategy",
+        "BATTLE     The rival each car is fighting. help battle",
+        "WEATHER    Rain forecast by lap, and race control messages.",
         "",
-        "Values marked ~ are estimates: ~3 (+/-1, medium) means about 3,",
-        "give or take 1, with medium confidence.",
+        "Before the start the wall shows the grid and the race plans.",
+        "At 80x24 each panel keeps its main lines; a bigger terminal",
+        "adds the speed trace, plan bars, rain chart and more columns.",
         "",
         "More: help timing, help car, help strategy, help glossary"
       ]
@@ -382,42 +375,38 @@
         "columns"
       ],
       "body": [
-        "  P      Position             #     Car number",
-        "  TIME   Total race time      GAP   Behind the leader",
-        "  INT    Behind the car directly ahead",
-        "  L / LAST   Last lap time    B / BEST   Best lap time",
-        "  1 2 3  Sector times. Purple: fastest of anyone.",
-        "         Green: the driver's own best. Yellow: slower.",
-        "  T / TYR    Tyre: S soft, M medium, H hard, I inter, W wet",
-        "  A / AGE    Tyre age in laps",
-        "  ST     Pit stops made     IN   Pit state (PIT IN, IN PIT...)",
-        "  DELTA  Places gained (+) or lost (-) since the start",
-        "  BAT    Battery charge     PC   Pace mode: PUSH, STD, SAVE",
+        "  P      Position             DRIVER  Your cars are marked",
+        "  GAP    Behind the leader    INT     Behind the car ahead;",
+        "                              red when within 1 second",
+        "  TYR    S soft, M medium, H hard, I inter, W wet, and the",
+        "         tyre's age in laps",
+        "  LAST   Last lap. Purple: fastest of anyone. Green: the",
+        "         driver's own best.",
+        "  BEST   Best lap             PIT     Pit stops made",
+        "  TREND  INT over the last six laps. Falling means catching.",
+        "  TEAM   Team colour and code",
         "",
-        "In the compact layout GAP shows LEADER for first place and",
-        "OUT for a car that has retired."
+        "ON THE GRID",
+        "  QUALI    Best qualifying lap    TO POLE  Behind pole",
+        "",
+        "Small terminals show fewer columns. OUT marks a retired car."
       ]
     },
     {
       "id": "car",
-      "title": "The CAR panel",
+      "title": "Your cars",
       "aliases": [
         "tyres",
         "fuel"
       ],
       "body": [
-        "TYRE    Compound and age, e.g. M 12L is mediums 12 laps old.",
-        "WEAR    Tyre wear per corner. Higher wear means slower laps.",
-        "TEMP    Tyre temperatures per corner.",
-        "FUEL    Fuel on board and the laps it will last. BURN is the",
-        "        fuel used per lap. MIX is the fuel mix.",
-        "BATTERY Battery charge and how it is being deployed.",
-        "CLIFF   Estimated laps until the tyres fall off sharply.",
-        "FUEL MARGIN  Estimated fuel left at the flag.",
-        "PACE    Push, STD or SAVE.",
-        "ENG BRK GBX  Engine, brake and gearbox health. A failure",
-        "        retires the car (DNF).",
-        "STINT   The planned stint.  ORDERS / MOOD  Driver attitude."
+        "TYRES   Compound, age in laps and wear. 100% worn is the end",
+        "        of their life; the last part of it is much slower.",
+        "FUEL    Fuel on board, and what is spare to the next stop or",
+        "        the flag. Red means short. The mix shows if not standard.",
+        "ERS     Battery charge and how it is being deployed.",
+        "PACE    PUSH, STD, SAVE and the other pace modes, and the last lap.",
+        "ORDERS  A pit call waiting to be served, or attack / defend."
       ]
     },
     {
@@ -429,21 +418,70 @@
         "overcut"
       ],
       "body": [
-        "WINDOW     The laps where stopping makes the most sense.",
-        "NEXT       The tyre the engineer suggests for the next stint.",
-        "STOPS      Planned pit stops.",
-        "PIT DELTA  Time lost if the car pits now (PIT NOW in compact).",
+        "WINDOW     The laps where a stop costs least. OPEN: it is now.",
+        "PIT LOSS   Time a stop costs.",
         "REJOIN     Estimated position after stopping now.",
-        "TRAFFIC    How busy the track is where the car would rejoin.",
-        "ENGINEER   The engineer's advice, e.g. Box this lap.",
+        "DEG        Time each tyre loses per lap of wear, and the lap",
+        "           the fitted set falls off (cliff).",
+        "",
+        "PLANS      A is the pick. Each shows its stops, where it is",
+        "           likely to finish and the seconds it loses to A.",
+        "           In the bar, the marker is a stop, the colour the tyre.",
+        "           The if-rain plan is timed against staying on slicks.",
+        "           Before the start places are ranges, not promises.",
+        "ENGINEER   The engineer's advice, e.g. Box on L13 for hards.",
+        "",
+        "On the race screen: NEXT is the next tyre, PIT NOW the time",
+        "lost by stopping now instead of following the best plan.",
         "",
         "UNDERCUT   Stop before a rival: fresh tyres gain time while",
         "           they stay out on old ones. The number is your gain.",
         "OVERCUT    Stay out longer than a rival who stops first.",
-        "           A positive number favours your car.",
         "",
         "Under a safety car a stop costs 9s instead of 20s (12s under a",
-        "virtual safety car): SC PIT TIME SAVED. help racecontrol"
+        "virtual safety car). help racecontrol"
+      ]
+    },
+    {
+      "id": "battle",
+      "title": "Battles",
+      "aliases": [
+        "closing",
+        "passing"
+      ],
+      "body": [
+        "One rival for each of your cars: the one ahead or behind with",
+        "the best chance of a pass.",
+        "",
+        "GAP          Time between the cars, then its recent laps.",
+        "CLOSING      How fast the gap shrinks each lap (OPENING: grows).",
+        "PASSING RANGE  Within 1 second. A pass needs this.",
+        "PASS CHANCE  Chance of the pass in the next three laps. Green",
+        "             is your pass, red is a rival passing you.",
+        "",
+        "The arrow suggests attack, defend or hold pace. attack and",
+        "defend are commands. help commands"
+      ]
+    },
+    {
+      "id": "telemetry",
+      "title": "Telemetry",
+      "aliases": [
+        "trace",
+        "delta"
+      ],
+      "body": [
+        "The selected car. 1 and 2 pick the car.",
+        "",
+        "SPD GEAR THR BRK RPM  The car now.",
+        "TRACE   Speed round the lap: bright is this lap, dim is the",
+        "        car's best lap. The dotted line is where the car is.",
+        "T/B     Green: full throttle. Red: braking.",
+        "DELTA   Time won (green) or lost (red) against the best lap,",
+        "        sector by sector.",
+        "",
+        "The trace is modelled from the circuit and the sector times;",
+        "it is not recorded data."
       ]
     },
     {
@@ -690,7 +728,7 @@
     },
     {
       "term": "DELTA",
-      "meaning": "Places gained (+) or lost (-) since the start."
+      "meaning": "Time won (-) or lost (+) this lap against the car's best lap."
     },
     {
       "term": "Tyre age",
@@ -712,7 +750,7 @@
       "meaning": "The range of laps where a stop makes the most sense."
     },
     {
-      "term": "Pit delta",
+      "term": "Pit loss",
       "meaning": "Time lost by driving through the pit lane and stopping."
     },
     {
@@ -737,7 +775,7 @@
     },
     {
       "term": "Purple",
-      "meaning": "A sector time that is the fastest of anyone."
+      "meaning": "A lap or sector time that is the fastest of anyone."
     },
     {
       "term": "SC",

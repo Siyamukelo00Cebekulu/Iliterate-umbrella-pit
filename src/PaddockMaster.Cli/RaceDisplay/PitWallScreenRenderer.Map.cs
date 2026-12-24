@@ -1,4 +1,5 @@
 using System.Globalization;
+using PaddockMaster.Cli.RaceDisplay.Layouts;
 using PaddockMaster.Cli.Screens;
 using PaddockMaster.Core;
 using Spectre.Console;
@@ -7,7 +8,7 @@ using Spectre.Console.Rendering;
 namespace PaddockMaster.Cli.RaceDisplay;
 
 /// <summary>
-/// The MAP wall, the home screen of a race: the circuit drawn in braille with
+/// The race view, the home screen of a race: the circuit drawn in braille with
 /// every running car on it and your two cars below it; on the right the timing,
 /// with strategy and the radio below; the command line along the bottom, so
 /// you can race from this screen.
@@ -19,7 +20,7 @@ public sealed partial class PitWallScreenRenderer
     /// <summary>Timing keeps at least three cars: the leader and your two.</summary>
     private const int MapTimingMinimum = 6;
 
-    private IRenderable BuildMapScreen(RaceView view, int width, int height, int speedMultiplier, bool compact)
+    private IRenderable BuildMapScreen(RaceView view, int width, int height, int speedMultiplier)
     {
         int mainHeight = Math.Max(8, height - StatusBarHeight - CommandLineHeight);
         int sideWidth = Math.Clamp(width * 2 / 5, 30, 48);
@@ -47,9 +48,7 @@ public sealed partial class PitWallScreenRenderer
             new Layout("Cars").Size(MapCarsHeight));
         root["Side"].SplitRows(side.ToArray());
 
-        root["Status"].Update(compact
-            ? BuildStatusBar(view, speedMultiplier, width)
-            : BuildLargeStatusLine(view, speedMultiplier, width));
+        root["Status"].Update(BuildStatusLine(view, speedMultiplier, width, PitWallScreenFocus.Map));
         root["Map"].Update(Fill(BuildMapPanel(view, mapWidth - PanelChrome, mapHeight - 2), mapHeight));
         root["Cars"].Update(Fill(BuildMapCarsPanel(view, mapWidth - PanelChrome), MapCarsHeight));
         root["Timing"].Update(Fill(BuildCompactTimingPanel(rows, sideWidth, timingHeight), timingHeight));
@@ -160,13 +159,6 @@ public sealed partial class PitWallScreenRenderer
             string delta = row?.PositionDelta is int change && change != 0
                 ? (change > 0 ? $" ▲{change}" : $" ▼{-change}")
                 : string.Empty;
-            double? wear = car.TyreWearPercent is { } corners
-                ? new[] { corners.FrontLeft, corners.FrontRight, corners.RearLeft, corners.RearRight }
-                    .Where(value => value is not null)
-                    .Select(value => value!.Value)
-                    .DefaultIfEmpty(0)
-                    .Max()
-                : null;
             string fuel = car.FuelMassKg is double kg
                 ? kg.ToString(roomy ? "0.0" : "0", CultureInfo.InvariantCulture) + "kg"
                 : "--";
@@ -175,7 +167,7 @@ public sealed partial class PitWallScreenRenderer
             bool selected = car.CarNumber == view.SelectedCar;
             string text = (selected ? _theme.Good(head) : Markup.Escape(head)) + (roomy ? "  " : " ") +
                 _theme.Tyre(car.TyreCompound) + Markup.Escape($" {car.TyreAgeLaps ?? 0}L ") +
-                _theme.PercentBar(wear is double used ? (int)Math.Round(100 - used) : null, roomy ? 8 : 5) +
+                _theme.PercentBar(car.TyreWearPercent is double used ? (int)Math.Round(100 - used) : null, roomy ? 8 : 5) +
                 Markup.Escape(roomy
                     ? $"  FUEL {fuel}  {car.PaceMode ?? "-"}"
                     : $" {fuel} {PlainPace(car.PaceMode)}");

@@ -10,8 +10,6 @@ public enum RaceHotkeyAction
     ShowHelp,
     SwitchFocus,
     FocusMap,
-    FocusTiming,
-    FocusData,
     FocusPitWall,
     Unknown
 }
@@ -29,9 +27,7 @@ public static class HotkeyMap
         return key.Key switch
         {
             ConsoleKey.F1 => RaceHotkeyAction.FocusMap,
-            ConsoleKey.F2 => RaceHotkeyAction.FocusTiming,
-            ConsoleKey.F3 => RaceHotkeyAction.FocusData,
-            ConsoleKey.F4 => RaceHotkeyAction.FocusPitWall,
+            ConsoleKey.F2 => RaceHotkeyAction.FocusPitWall,
             ConsoleKey.F6 => RaceHotkeyAction.TogglePause,
             ConsoleKey.Tab => RaceHotkeyAction.SwitchFocus,
             _ => MapCharacter(key.KeyChar)

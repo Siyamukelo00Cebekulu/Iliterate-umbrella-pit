@@ -17,7 +17,7 @@ public sealed class PitWallFitTests
     public static TheoryData<int, int, PitWallScreenFocus> Screens()
     {
         var data = new TheoryData<int, int, PitWallScreenFocus>();
-        foreach ((int width, int height) in new[] { (80, 24), (120, 30), (120, 40), (160, 45) })
+        foreach ((int width, int height) in new[] { (80, 24), (120, 30), (120, 40), (160, 45), (173, 51), (220, 60) })
         {
             foreach (PitWallScreenFocus focus in Enum.GetValues<PitWallScreenFocus>())
             {
@@ -32,8 +32,12 @@ public sealed class PitWallFitTests
     [MemberData(nameof(Screens))]
     public void EveryScreenFitsTheTerminal(int width, int height, PitWallScreenFocus focus)
     {
-        string[] lines = Render(LiveView(), width, height, focus);
+        AssertFits(Render(LiveView(), width, height, focus), width, height);
+        AssertFits(Render(LiveView(steps: 0), width, height, focus), width, height);
+    }
 
+    private static void AssertFits(string[] lines, int width, int height)
+    {
         Assert.Equal(height, lines.Length);
         Assert.All(lines, line => Assert.True(line.Length <= width, $"{line.Length} > {width}: {line}"));
         string all = string.Join('\n', lines);
@@ -43,8 +47,6 @@ public sealed class PitWallFitTests
 
     [Theory]
     [InlineData(PitWallScreenFocus.Map)]
-    [InlineData(PitWallScreenFocus.Timing)]
-    [InlineData(PitWallScreenFocus.Data)]
     [InlineData(PitWallScreenFocus.PitWall)]
     public void EveryScreenFitsAboveTheTutorialCard(PitWallScreenFocus focus)
     {
@@ -62,12 +64,12 @@ public sealed class PitWallFitTests
     [Theory]
     [InlineData(120, 40)]
     [InlineData(160, 45)]
+    [InlineData(173, 51)]
     public void LargePitWallShowsTheWholeFieldOnOneLineEach(int width, int height)
     {
         RaceView view = LiveView();
         string output = string.Join('\n', Render(view, width, height, PitWallScreenFocus.PitWall));
 
-        Assert.Contains("PADDOCK MASTER", output);
         Assert.DoesNotContain(" OF 20", output);
         foreach (RaceTimingRow row in view.TimingRows!)
         {
@@ -104,7 +106,7 @@ public sealed class PitWallFitTests
             {
                 string output = string.Join('\n', Render(LiveView(), width, height, PitWallScreenFocus.PitWall));
                 Assert.DoesNotMatch(new Regex(@"\d,\d+s"), output);
-                Assert.DoesNotContain("ss ", output);
+                Assert.DoesNotMatch(new Regex(@"\dss"), output);
             }
         }
         finally
@@ -188,18 +190,121 @@ public sealed class PitWallFitTests
 
     [Theory]
     [InlineData(80, 24)]
-    [InlineData(160, 45)]
-    public void TheDataScreenBundlesStrategyBattleTelemetryAndWeather(int width, int height)
+    [InlineData(120, 30)]
+    [InlineData(173, 51)]
+    public void ThePitWallHasTimingTelemetryAndRadioBesideCarsStrategyBattleAndWeather(int width, int height)
     {
-        string output = string.Join('\n', Render(LiveView(), width, height, PitWallScreenFocus.Data));
+        string[] lines = Render(LiveView(), width, height, PitWallScreenFocus.PitWall);
 
-        foreach (string panel in new[] { "STRATEGY", "BATTLE", "TELEMETRY", "WEATHER" })
+        int[] left = new[] { "TIMING", "TELEMETRY", "RADIO" }.Select(title => PanelAt(lines, title).Row).ToArray();
+        int[] right = new[] { "CARS", "STRATEGY", "BATTLE", "WEATHER" }.Select(title => PanelAt(lines, title).Row).ToArray();
+        Assert.Equal(left.Order(), left);
+        Assert.Equal(right.Order(), right);
+        Assert.Equal(0, PanelAt(lines, "RADIO").Column);
+        Assert.Equal(PanelAt(lines, "CARS").Column, PanelAt(lines, "WEATHER").Column);
+        Assert.Contains("▸F2 WALL", lines[0]);
+    }
+
+    [Fact]
+    public void ThePitWallShowsTheRaceDataOfTheDesign()
+    {
+        string output = string.Join('\n', Render(LiveView(), 173, 51, PitWallScreenFocus.PitWall));
+
+        foreach (string text in new[]
         {
-            Assert.Contains($"─{panel}", output);
+            "LAP 9/20 S2", "INT TYR", "TREND", "SPD ", "DELTA ", "T/B ", "this lap", "modelled",
+            "FUEL ", "ERS ", "ORDERS", "PIT LOSS ", "REJOIN ", "DEG ", "★ pick", "UNDERCUT ", "ENGINEER ",
+            "gap ", "tyres ", "SURFACE ", "RAIN % ", "RACE CONTROL "
+        })
+        {
+            Assert.Contains(text, output);
         }
 
-        Assert.Contains("F1 MAP  F2 TIMING  F3 DATA  F4 WALL", output);
-        Assert.DoesNotContain("─RADIO", output);
+        // Each reading has one home: no panel repeats another's.
+        Assert.Single(Regex.Matches(output, "PIT LOSS"));
+        Assert.Single(Regex.Matches(output, "FUEL "));
+        Assert.Single(Regex.Matches(output, @"│ ERS  "));
+    }
+
+    [Fact]
+    public void BeforeTheStartThePitWallShowsTheGridInsteadOfBlanks()
+    {
+        RaceView view = LiveView(steps: 0);
+        string[] lines = Render(view, 173, 51, PitWallScreenFocus.PitWall);
+        string output = string.Join('\n', lines);
+
+        foreach (string text in new[]
+        {
+            "LAP 0/20 GRID", "STARTING GRID", "ON THE GRID", "GEAR N", "live from lap 1",
+            "DELTA starts once a lap is complete", "THE START", "Gaps show from lap 1", "Cars on the grid."
+        })
+        {
+            Assert.Contains(text, output);
+        }
+
+        Assert.DoesNotContain("INT TYR", output);
+        Assert.DoesNotContain("REJOIN", output);
+        Assert.DoesNotContain("QUALI", output);
+        // The grid and the cars agree on where your cars start.
+        Assert.Equal(Enumerable.Range(1, 20), view.TimingRows!.Select(row => row.Position));
+        foreach (OwnCarView car in view.OwnCars!)
+        {
+            Assert.Equal(car.GridPosition, view.TimingRows!.Single(row => row.DriverName == car.DriverName).Position);
+            Assert.Contains($"GRID {car.GridPosition}", output);
+        }
+    }
+
+    [Fact]
+    public void AQualifiedGridShowsTimesAndGapsToPole()
+    {
+        RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(78)
+            .Select((entry, index) => entry with { DriverName = $"Driver Number{index}" })
+            .ToArray();
+        var race = new RaceSimulation(entries, 20, 78, settings: RaceSettings.Full(entries[0].TeamName));
+        // Backwards, so the grid is not the order of pace the cars are listed in.
+        race.SetGrid(entries.Reverse()
+            .Select((entry, index) => new GridSlot(index + 1, entry.TeamName, entry.DriverName, 88 + index * 0.125, SessionPart.Q3))
+            .ToArray());
+        race.Start();
+        Guid team = Guid.NewGuid();
+        var session = new RaceSimulationSession(race, team, entries[0].TeamName, new[] { entries[0].DriverName! });
+
+        string output = string.Join('\n', Render(session.GetView(team, 1), 173, 51, PitWallScreenFocus.PitWall));
+
+        Assert.Matches(new Regex(@" 1 Driver Number19 +1:28\.000 +POLE"), output);
+        Assert.Matches(new Regex(@" 5 Driver Number15 +1:28\.500 +\+0\.500"), output);
+        Assert.Matches(new Regex(@"20 Driver Number0 "), output);
+    }
+
+    [Fact]
+    public void ShortPanelsKeepTheirMostImportantLines()
+    {
+        RaceView view = LiveView();
+        string small = string.Join('\n', Render(view, 80, 24, PitWallScreenFocus.PitWall));
+
+        Assert.Contains("★ pick", small);
+        Assert.Contains("ENGINEER ", small);
+        Assert.Contains("TYRES ", small);
+        Assert.Contains("SURFACE ", small);
+        Assert.DoesNotContain("CONFIDENCE", small);
+    }
+
+    [Theory]
+    // Minimums first, in order; then comfortable, then wanted; the rest to the second claim.
+    [InlineData(5, 5, 0, 0)]
+    [InlineData(10, 4, 3, 3)]
+    [InlineData(14, 6, 5, 3)]
+    [InlineData(30, 10, 12, 8)]
+    public void PanelRowsAreSharedByPriority(int rows, int first, int second, int third)
+    {
+        int[] given = PitWallScreenRenderer.ShareRows(
+            rows,
+            new PitWallScreenRenderer.PanelClaim(4, 6, 10),
+            new PitWallScreenRenderer.PanelClaim(3, 5, 6),
+            new PitWallScreenRenderer.PanelClaim(3, 4, 8));
+
+        Assert.Equal(rows, given.Sum());
+        Assert.Equal(new[] { first, second, third }, given);
     }
 
     /// <summary>Where a panel's top border carrying <paramref name="title"/> starts.</summary>
@@ -224,7 +329,7 @@ public sealed class PitWallFitTests
         return console.Output.TrimEnd('\n').Replace("\r", string.Empty).Split('\n');
     }
 
-    private static RaceView LiveView()
+    private static RaceView LiveView(int steps = 25)
     {
         GameSession session = GameSession.Create(
             2026,
@@ -243,7 +348,7 @@ public sealed class PitWallFitTests
             team.Drivers.Take(2).Select(driver => driver.Name).ToArray(),
             null,
             "SIL");
-        for (int step = 0; step < 25; step++)
+        for (int step = 0; step < steps; step++)
         {
             race.Step();
         }

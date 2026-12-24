@@ -54,13 +54,11 @@ public sealed class RaceControlWeatherTelemetryTests
                 }),
             Telemetry = new TelemetryView(
                 new TelemetrySampleView(287, 7, 11.4, 100, 0, 102, 81, 99),
-                new[]
-                {
-                    new TelemetrySampleView(200, 6, 10.1, 90, 10, 100, 80, 95),
-                    new TelemetrySampleView(250, 7, 11.0, 100, 0, 101, 81, 97),
-                    new TelemetrySampleView(287, 7, 11.4, 100, 0, 102, 81, 99)
-                },
-                null),
+                Lap(300),
+                Lap(290),
+                new[] { -0.05, 0.12 },
+                "best lap",
+                91.25),
             Strategy = new RaceStrategyView(
                 null,
                 null,
@@ -79,15 +77,17 @@ public sealed class RaceControlWeatherTelemetryTests
 
         Assert.Contains("SAFETY CAR", console.Output);
         Assert.Contains("AIR 21.0°C", console.Output);
-        Assert.Contains("RAIN 40%", console.Output);
-        Assert.Contains("FORECAST L33-L36", console.Output);
-        Assert.Contains("CONFIDENCE MEDIUM", console.Output);
+        Assert.Contains("rain 40%", console.Output);
+        Assert.Contains("RAIN FORECAST L33-L36", console.Output);
+        Assert.Contains("CONFIDENCE medium", console.Output);
         Assert.Contains("Rain may make intermediates worthwhile.", console.Output);
         Assert.Contains("RACE CONTROL", console.Output);
         Assert.Contains("Safety car deployed", console.Output);
-        Assert.Contains("SC PIT TIME SAVED ~15s", console.Output);
-        Assert.Contains("SPD 287.0 km/h", console.Output);
-        Assert.Contains("SPEED TRACE", console.Output);
+        Assert.Contains("SAFETY CAR: a stop now saves 15s", console.Output);
+        Assert.Contains("SPD 300 km/h", console.Output);
+        Assert.Contains("DELTA +0.070 to best lap  S1 -0.05  S2 +0.12  S3 ..", console.Output);
+        Assert.Contains("best lap 1:31.250", console.Output);
+        Assert.Contains("ENGINE 102°C", console.Output);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class RaceControlWeatherTelemetryTests
                 Array.Empty<WeatherForecastPoint>(),
                 null,
                 null),
-            Telemetry = new TelemetryView(null, null, null),
+            Telemetry = new TelemetryView(null),
             Strategy = new RaceStrategyView(
                 null,
                 null,
@@ -129,69 +129,14 @@ public sealed class RaceControlWeatherTelemetryTests
 
         Assert.Contains("VSC", console.Output);
         Assert.Contains("AIR --", console.Output);
-        Assert.Contains("FORECAST --", console.Output);
-        Assert.Contains("SC PIT TIME SAVED --", console.Output);
-        Assert.Contains("SPEED TRACE --", console.Output);
+        Assert.DoesNotContain("RAIN FORECAST", console.Output);
+        Assert.Contains("a stop now saves --", console.Output);
+        Assert.Contains("No telemetry from this car.", console.Output);
     }
 
-    [Fact]
-    public void TelemetryUsesSectorAggregatesWhenSamplesAreUnavailable()
-    {
-        var console = new TestConsole()
-            .Width(220)
-            .Height(70);
-        var view = CreateRaceView() with
-        {
-            Telemetry = new TelemetryView(
-                null,
-                Array.Empty<TelemetrySampleView>(),
-                new SectorTelemetryView(
-                    new SectorSpeedAggregate(220, 287, 110),
-                    new SectorSpeedAggregate(180, 260, 100),
-                    new SectorSpeedAggregate(210, 275, 120)))
-        };
-
-        console.Write(new PitWallScreenRenderer(new Theme(noColor: true)).Build(
-            view,
-            console.Profile.Width,
-            console.Profile.Height));
-
-        Assert.Contains("S1 AVG 220.0 km/h", console.Output);
-        Assert.Contains("TOP 287.0 km/h", console.Output);
-        Assert.DoesNotContain("SPEED TRACE", console.Output);
-    }
-
-    [Fact]
-    public void TelemetryCanRenderRecordedLapTimesWithoutInventingVehicleSamples()
-    {
-        var console = new TestConsole()
-            .Width(220)
-            .Height(70);
-        var view = CreateRaceView() with
-        {
-            Telemetry = new TelemetryView(
-                new TelemetrySampleView(
-                    null, null, null, null, null, null, null, null, 89.9),
-                new[]
-                {
-                    new TelemetrySampleView(
-                        null, null, null, null, null, null, null, null, 90.2),
-                    new TelemetrySampleView(
-                        null, null, null, null, null, null, null, null, 89.9)
-                },
-                null)
-        };
-
-        console.Write(new PitWallScreenRenderer(new Theme(noColor: true)).Build(
-            view,
-            console.Profile.Width,
-            console.Profile.Height,
-            focus: PitWallScreenFocus.Data));
-
-        Assert.Contains("LAST LAP 1:29.900", console.Output);
-        Assert.Contains("LAP TIME TRACE", console.Output);
-        Assert.DoesNotContain("SPEED TRACE", console.Output);
-    }
+    /// <summary>A lap at one steady speed.</summary>
+    private static SpeedPoint[] Lap(double kph) =>
+        Enumerable.Repeat(new SpeedPoint(kph, 7, 11.4, 100, 0), 60).ToArray();
 
     private static RaceView CreateRaceView()
     {

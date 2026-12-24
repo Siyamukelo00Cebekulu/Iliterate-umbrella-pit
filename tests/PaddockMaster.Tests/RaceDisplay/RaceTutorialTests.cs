@@ -31,7 +31,7 @@ public sealed class RaceTutorialTests
 
         Assert.True(tutorial.HoldsAt(0));
         Assert.Equal(TutorialRequest.Pause, tutorial.Update(Signals()));
-        Assert.Equal("THE PIT WALL", tutorial.Current!.Title);
+        Assert.Equal("THE RACE", tutorial.Current!.Title);
         Assert.False(tutorial.HoldsAt(0));
 
         Assert.Equal(TutorialRequest.None, tutorial.Update(Signals(paused: true)));
@@ -84,7 +84,7 @@ public sealed class RaceTutorialTests
         {
             new TutorialStep("PACE", new[] { "Pace." }, "Press +.", (_, now) => now.PaceChanges > 0),
             new TutorialStep("SPEED", new[] { "Speed." }, "Type speed 4.", (_, now) => now.SpeedOrders > 0),
-            new TutorialStep("TIMING", new[] { "Timing." }, "Press F2.", (_, now) => now.Focus == PitWallScreenFocus.Timing)
+            new TutorialStep("TIMING", new[] { "Timing." }, "Press F2.", (_, now) => now.Focus == PitWallScreenFocus.PitWall)
         });
 
         // Pace and speed were set before their cards came up.
@@ -114,7 +114,7 @@ public sealed class RaceTutorialTests
         var tutorial = new RaceTutorial();
 
         Assert.Equal(TutorialRequest.Pause, tutorial.Update(Signals(paused: false)));
-        Assert.Equal("THE PIT WALL", tutorial.Current!.Title);
+        Assert.Equal("THE RACE", tutorial.Current!.Title);
     }
 
     [Theory]
@@ -200,7 +200,7 @@ public sealed class RaceTutorialTests
         Assert.StartsWith("╚", lines[^1]);
         Assert.All(lines, line => Assert.True(line.Length <= 80, line));
         string output = string.Join('\n', lines);
-        Assert.Contains("TUTORIAL · 1/10 · THE PIT WALL", output);
+        Assert.Contains("TUTORIAL · 1/9 · THE RACE", output);
         Assert.Contains("Press SPACE to start the race.", output);
         Assert.Contains("TIMING", output);
     }
@@ -232,12 +232,11 @@ public sealed class RaceTutorialTests
             }
         }
 
-        Press("THE PIT WALL", Char(' '));
+        Press("THE RACE", Char(' '));
         Press("YOUR CARS", Char('2'));
         Press("PACE", Char('+'));
-        Press("TIMING SCREEN", Key(ConsoleKey.F2));
-        Press("RACE DATA", Key(ConsoleKey.F3));
-        Press("BACK TO THE MAP", Key(ConsoleKey.F1));
+        Press("THE PIT WALL SCREEN", Key(ConsoleKey.F2));
+        Press("BACK TO THE RACE", Key(ConsoleKey.F1));
         Press("PIT STOPS", Type("pit now hard"));
         Press("RACE SPEED", Type("speed 4"));
         Press("HELP", Char('?'));
@@ -258,7 +257,7 @@ public sealed class RaceTutorialTests
 
         Assert.True(host.Tutorial!.IsFinished);
         Assert.Contains("CHEQUERED FLAG", console.Output);
-        Assert.Contains("TUTORIAL · 10/10 · YOU'RE READY", console.Output);
+        Assert.Contains("TUTORIAL · 9/9 · YOU'RE READY", console.Output);
     }
 
     [Fact]
@@ -279,15 +278,14 @@ public sealed class RaceTutorialTests
         // On the first card: car 2, more pace, the speed it already runs at
         // and a pit call, all before their own cards. Then the race starts.
         Press(
-            "THE PIT WALL",
+            "THE RACE",
             new[] { Char('2'), Char('+') }
                 .Concat(Type("speed 4"))
                 .Concat(Type("pit now hard"))
                 .Append(Char(' '))
                 .ToArray());
-        Press("TIMING SCREEN", Key(ConsoleKey.F2));
-        Press("RACE DATA", Key(ConsoleKey.F3));
-        Press("BACK TO THE MAP", Key(ConsoleKey.F1));
+        Press("THE PIT WALL SCREEN", Key(ConsoleKey.F2));
+        Press("BACK TO THE RACE", Key(ConsoleKey.F1));
         Press("HELP", Char('?'));
         script.Add((() => host?.IsHelpOpen == true, Key(ConsoleKey.Escape)));
 
@@ -304,11 +302,11 @@ public sealed class RaceTutorialTests
         await host.RunAsync(4).WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.True(host.Tutorial!.IsFinished);
-        Assert.Contains("TUTORIAL · 10/10 · YOU'RE READY", console.Output);
-        Assert.DoesNotContain("TUTORIAL · 2/10 · YOUR CARS", console.Output);
-        Assert.DoesNotContain("TUTORIAL · 3/10 · PACE", console.Output);
-        Assert.DoesNotContain("TUTORIAL · 7/10 · PIT STOPS", console.Output);
-        Assert.DoesNotContain("TUTORIAL · 8/10 · RACE SPEED", console.Output);
+        Assert.Contains("TUTORIAL · 9/9 · YOU'RE READY", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 2/9 · YOUR CARS", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 3/9 · PACE", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 6/9 · PIT STOPS", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 7/9 · RACE SPEED", console.Output);
     }
 
     private static ConsoleKeyInfo Char(char value) => new(value, ConsoleKey.NoName, false, false, false);

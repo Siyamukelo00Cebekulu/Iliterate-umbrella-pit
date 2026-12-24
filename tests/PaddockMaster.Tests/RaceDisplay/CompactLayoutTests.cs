@@ -14,7 +14,7 @@ public sealed class CompactLayoutTests
     [InlineData(80, 24)]
     [InlineData(100, 30)]
     [InlineData(120, 30)]
-    public void CompactPitWallFitsTheTerminalAndShowsItsFivePanels(int width, int height)
+    public void CompactPitWallFitsTheTerminalAndShowsItsPanels(int width, int height)
     {
         (RaceSimulationSession session, Guid teamId) = CreateTwoCarSession();
         RaceView view = session.GetView(teamId, 2) with
@@ -34,7 +34,11 @@ public sealed class CompactLayoutTests
         string output = console.Output;
         Assert.Contains("LAP 11/40 S2", output);
         Assert.Contains("TIMING", output);
-        Assert.Contains("CAR 2 ·", output);
+        foreach (string panel in new[] { "CARS", "BATTLE", "WEATHER", "TELEMETRY · CAR 2", "PLANS FOR CAR 2" })
+        {
+            Assert.Contains(panel, output);
+        }
+
         Assert.Contains("STRATEGY", output);
         Assert.Contains("RADIO", output);
         Assert.Contains("CAR 2 > pace pu", output);
@@ -140,9 +144,6 @@ public sealed class CompactLayoutTests
             IntervalToAhead: null,
             LastLap: null,
             BestLap: null,
-            Sector1: null,
-            Sector2: null,
-            Sector3: null,
             Tyre: "M",
             TyreAge: 1,
             PitStops: 0,

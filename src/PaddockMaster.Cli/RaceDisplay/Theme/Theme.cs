@@ -54,6 +54,27 @@ public sealed class Theme
     /// <summary>Bright amber: the part lit up in the car x-ray.</summary>
     public string Lit(string text) => StyleText("rgb(255,176,0)", text);
 
+    /// <summary>The fastest of anyone: the timing screens' purple.</summary>
+    public string Best(string text) => StyleText("rgb(214,112,214)", text);
+
+    /// <summary>Rain, battery charge and anything running cold.</summary>
+    public string Cool(string text) => StyleText("rgb(41,184,219)", text);
+
+    /// <summary>A team's colour chip, or nothing to tell apart without colour.</summary>
+    public string TeamChip(int colour)
+    {
+        // The player's team is first and gets the brightest amber.
+        string[] colours =
+        {
+            "255,143,19", "168,168,168", "59,142,234", "41,184,219", "214,112,214",
+            "13,188,121", "229,229,16", "241,76,76", "197,161,0", "240,240,240"
+        };
+        return NoColor ? " " : StyleText($"rgb({colours[Math.Abs(colour) % colours.Length]})", Ascii ? "#" : "■");
+    }
+
+    /// <summary>Text in the colour painted on a tyre's sidewall.</summary>
+    public string OnTyre(TyreCompound compound, string text) => StyleText(TyreColour(compound), text);
+
     /// <summary>Dark amber: the car's outline in the x-ray.</summary>
     public string Shadow(string text) => StyleText("rgb(122,80,0)", text);
 
@@ -94,17 +115,18 @@ public sealed class Theme
             return letter;
         }
 
-        string color = compound.Value switch
-        {
-            TyreCompound.Soft => "red",
-            TyreCompound.Medium => "yellow",
-            TyreCompound.Hard => "white",
-            TyreCompound.Intermediate => "green",
-            TyreCompound.Wet => "blue",
-            _ => throw new ArgumentOutOfRangeException(nameof(compound), compound, null)
-        };
-        return $"[{color}]{letter}[/]";
+        return $"[{TyreColour(compound.Value)}]{letter}[/]";
     }
+
+    private static string TyreColour(TyreCompound compound) => compound switch
+    {
+        TyreCompound.Soft => "red",
+        TyreCompound.Medium => "yellow",
+        TyreCompound.Hard => "white",
+        TyreCompound.Intermediate => "green",
+        TyreCompound.Wet => "blue",
+        _ => throw new ArgumentOutOfRangeException(nameof(compound), compound, null)
+    };
 
     public string Wetness(TrackWetness? wetness)
     {
@@ -115,32 +137,6 @@ public sealed class Theme
             TrackWetness.Wet => "WET",
             _ => "--"
         };
-    }
-
-    public string Estimate(EstimatedValueView? estimate)
-    {
-        if (estimate is null || string.IsNullOrWhiteSpace(estimate.Value))
-        {
-            return "--";
-        }
-
-        string value = Spectre.Console.Markup.Escape(estimate.Value);
-        if (estimate.IsExact)
-        {
-            return NoColor ? value : $"[dim]{value}[/]";
-        }
-
-        if (string.IsNullOrWhiteSpace(estimate.Range) ||
-            estimate.Confidence is null)
-        {
-            return "--";
-        }
-
-        string confidence = estimate.Confidence.Value.ToString().ToLowerInvariant();
-        string rangeSeparator = Ascii ? "+/-" : "±";
-        string display = Spectre.Console.Markup.Escape(
-            $"~{estimate.Value} ({rangeSeparator}{estimate.Range}, {confidence})");
-        return NoColor ? display : $"[dim]{display}[/]";
     }
 
     public string RadioTag(RadioMessageType type)
@@ -210,35 +206,6 @@ public sealed class Theme
         return $"{new string(full, filled)}{new string(empty, width - filled)}";
     }
 
-    public string RainForecastBar(IReadOnlyList<int?> probabilities)
-    {
-        if (probabilities.Count == 0)
-        {
-            return "--";
-        }
-
-        const string unicodeLevels = "░▒▓█";
-        const string asciiLevels = ".:=#";
-        string levels = Ascii ? asciiLevels : unicodeLevels;
-        var bar = new char[probabilities.Count];
-        for (int index = 0; index < probabilities.Count; index++)
-        {
-            int? probability = probabilities[index];
-            if (probability is not (>= 0 and <= 100))
-            {
-                bar[index] = '?';
-                continue;
-            }
-
-            int level = Math.Min(
-                levels.Length - 1,
-                probability.Value * levels.Length / 100);
-            bar[index] = levels[level];
-        }
-
-        return new string(bar);
-    }
-
     public string Sparkline(IReadOnlyList<double?> samples)
     {
         const string unicodeLevels = "▁▂▃▄▅▆▇█";
@@ -274,32 +241,6 @@ public sealed class Theme
         }
 
         return new string(sparkline);
-    }
-
-    public string Sector(SectorTiming? sector)
-    {
-        if (sector is null)
-        {
-            return "--";
-        }
-
-        string symbol = sector.Class == SectorTimingClass.Slower
-            ? Ascii ? "=" : "■"
-            : Ascii ? "^" : "▲";
-        string value = Spectre.Console.Markup.Escape($"{symbol} {sector.Time}");
-        if (NoColor)
-        {
-            return value;
-        }
-
-        string color = sector.Class switch
-        {
-            SectorTimingClass.OverallBest => "purple",
-            SectorTimingClass.PersonalBest => "green",
-            SectorTimingClass.Slower => "yellow",
-            _ => throw new ArgumentOutOfRangeException(nameof(sector))
-        };
-        return $"[{color}]{value}[/]";
     }
 
     public string Flag(RaceFlagState flag)

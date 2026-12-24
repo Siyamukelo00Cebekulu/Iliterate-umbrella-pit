@@ -1,32 +1,10 @@
 namespace PaddockMaster.Cli.RaceDisplay.Layouts;
 
-public enum PitWallLayoutMode
-{
-    Wide,
-    Standard,
-    Compact,
-    TooSmall
-}
-
+/// <summary>Both race views fit themselves to the terminal; this is the smallest they are drawn for.</summary>
 public static class PitWallLayoutSelector
 {
-    public static PitWallLayoutMode Select(int width, int height)
-    {
-        if (width >= 140 && height >= 42)
-        {
-            return PitWallLayoutMode.Wide;
-        }
+    public const int MinimumWidth = 80;
+    public const int MinimumHeight = 24;
 
-        if (width >= 110 && height >= 32)
-        {
-            return PitWallLayoutMode.Standard;
-        }
-
-        if (width >= 80 && height >= 24)
-        {
-            return PitWallLayoutMode.Compact;
-        }
-
-        return PitWallLayoutMode.TooSmall;
-    }
+    public static bool Fits(int width, int height) => width >= MinimumWidth && height >= MinimumHeight;
 }

@@ -10,20 +10,13 @@ namespace PaddockMaster.Tests.RaceDisplay;
 public sealed class PitWallSkeletonTests
 {
     [Theory]
-    [InlineData(140, 42, PitWallLayoutMode.Wide)]
-    [InlineData(110, 32, PitWallLayoutMode.Standard)]
-    [InlineData(109, 42, PitWallLayoutMode.Compact)]
-    [InlineData(140, 31, PitWallLayoutMode.Compact)]
-    [InlineData(120, 30, PitWallLayoutMode.Compact)]
-    [InlineData(80, 24, PitWallLayoutMode.Compact)]
-    [InlineData(79, 24, PitWallLayoutMode.TooSmall)]
-    [InlineData(80, 23, PitWallLayoutMode.TooSmall)]
-    public void LayoutSelectorUsesTheSpecifiedTerminalBreakpoints(
-        int width,
-        int height,
-        PitWallLayoutMode expected)
+    [InlineData(160, 45, true)]
+    [InlineData(80, 24, true)]
+    [InlineData(79, 24, false)]
+    [InlineData(80, 23, false)]
+    public void TheRaceNeeds80ColumnsBy24Rows(int width, int height, bool fits)
     {
-        Assert.Equal(expected, PitWallLayoutSelector.Select(width, height));
+        Assert.Equal(fits, PitWallLayoutSelector.Fits(width, height));
     }
 
     [Fact]
@@ -68,9 +61,6 @@ public sealed class PitWallSkeletonTests
                     null,
                     "1:31.482",
                     "1:30.998",
-                    new SectorTiming("31.102", SectorTimingClass.OverallBest),
-                    new SectorTiming("30.810", SectorTimingClass.PersonalBest),
-                    new SectorTiming("29.500", SectorTimingClass.Slower),
                     "M",
                     14,
                     1,
@@ -91,10 +81,10 @@ public sealed class PitWallSkeletonTests
 
         host.RenderOnce();
 
-        Assert.Contains("RAY", console.Output);
+        Assert.Contains("Raya Driver", console.Output);
         Assert.Contains("NST", console.Output);
         Assert.Contains("1:31.482", console.Output);
-        Assert.Contains("31.102", console.Output);
+        Assert.Contains("1:30.998", console.Output);
         Assert.Contains("►1", console.Output);
         Assert.Contains("--", console.Output);
     }
@@ -142,7 +132,7 @@ public sealed class PitWallSkeletonTests
     }
 
     [Fact]
-    public void StandardLayoutRendersWithCondensedPanels()
+    public void TheAsciiPitWallNamesEveryPanelEvenWithNoData()
     {
         var console = new TestConsole()
             .Width(120)
@@ -156,11 +146,12 @@ public sealed class PitWallSkeletonTests
 
         host.RenderOnce();
 
-        Assert.Contains("PADDOCK MASTER", console.Output);
-        Assert.Contains("CAR", console.Output);
-        Assert.Contains("WEATHER", console.Output);
-        Assert.Contains("COMMENTARY", console.Output);
-        Assert.DoesNotContain("BATTLE", console.Output);
+        foreach (string panel in new[] { "TIMING", "TELEMETRY", "RADIO", "CARS", "STRATEGY", "BATTLE", "WEATHER" })
+        {
+            Assert.Contains($"-{panel}", console.Output);
+        }
+
+        Assert.All(console.Output, character => Assert.True(character < 128, $"{character}"));
     }
 
     [Fact]
@@ -237,7 +228,7 @@ public sealed class PitWallSkeletonTests
         }
     }
 
-    /// <summary>The race opens on the map; these tests are about the pit wall (F4).</summary>
+    /// <summary>The race opens on the map; these tests are about the pit wall (F2).</summary>
     private static void OpenPitWall(PitWallScreenHost host) =>
-        Assert.True(host.HandleFocusHotkey(new ConsoleKeyInfo('\0', ConsoleKey.F4, false, false, false)));
+        Assert.True(host.HandleFocusHotkey(new ConsoleKeyInfo('\0', ConsoleKey.F2, false, false, false)));
 }

@@ -89,6 +89,17 @@ public sealed partial class RaceSimulation
         public double LapStartFuel { get; set; } = 100;
         public bool PitRequested { get; set; }
         public TyreCompound? PitRequestedTyre { get; set; }
+
+        /// <summary>Race time at the end of each completed lap, stops included. Read by the pit wall only.</summary>
+        public List<double> LapEndTimes { get; } = new();
+        public int LastPitLap { get; set; }
+
+        /// <summary>Sector times of the lap being driven, or of the last lap at the line.</summary>
+        public List<double> LapSectors { get; set; } = new();
+        public IReadOnlyList<double>? BestLapSectors { get; set; }
+
+        /// <summary>The best lap when the current lap began: what its sectors are compared with.</summary>
+        public IReadOnlyList<double>? ReferenceSectors { get; set; }
     }
 
     private readonly IReadOnlyList<RaceEntry> _entries;
@@ -210,6 +221,10 @@ public sealed partial class RaceSimulation
             ordered[index].StartingPosition = index + 1;
         }
 
+        _gridLaps = grid
+            .Where(slot => slot.DriverName is not null && slot.BestLap is not null)
+            .GroupBy(slot => slot.DriverName!, StringComparer.Ordinal)
+            .ToDictionary(slots => slots.Key, slots => slots.First().BestLap!.Value, StringComparer.Ordinal);
         Qualifying = ordered
             .Select((runtime, index) => new QualifyingResult(runtime.Entry.TeamName, ordered.Count - index))
             .ToArray();
@@ -369,6 +384,13 @@ public sealed partial class RaceSimulation
             runtime.TotalTime += sectorTime;
             runtime.CurrentLapTime += sectorTime;
             runtime.SectorsCompleted++;
+            if (sectorIndex == 0)
+            {
+                runtime.LapSectors = new List<double>();
+                runtime.ReferenceSectors = runtime.BestLapSectors;
+            }
+
+            runtime.LapSectors.Add(sectorTime);
             if (neutralised)
             {
                 runtime.SlowSectorsThisLap++;
@@ -395,6 +417,11 @@ public sealed partial class RaceSimulation
         ApplyOvertakes(lap);
         if (lapComplete)
         {
+            if (_runtime.Any(runtime => !runtime.Retired && runtime.SlowSectorsThisLap > 0))
+            {
+                _lastNeutralisedLap = lap;
+            }
+
             foreach (RuntimeEntry runtime in _runtime.Where(runtime => !runtime.Retired))
             {
                 CompleteLap(runtime);
@@ -445,6 +472,11 @@ public sealed partial class RaceSimulation
         double lapTime = runtime.CurrentLapTime;
         runtime.LapsCompleted++;
         runtime.LastLapTime = lapTime;
+        if (runtime.BestLapTime is not double previousBest || lapTime < previousBest)
+        {
+            runtime.BestLapSectors = runtime.LapSectors.ToArray();
+        }
+
         runtime.BestLapTime = runtime.BestLapTime is double bestLapTime
             ? Math.Min(bestLapTime, lapTime)
             : lapTime;
@@ -475,6 +507,7 @@ public sealed partial class RaceSimulation
             runtime.Fuel = 100;
             runtime.TotalTime += PitLoss() + runtime.Entry.PitStopDelta + PitMishaps(runtime);
             runtime.PitStops++;
+            runtime.LastPitLap = runtime.LapsCompleted;
             runtime.PitRequested = false;
             runtime.PitRequestedTyre = null;
             _events.Add(new PitCompletedEvent(
@@ -485,6 +518,7 @@ public sealed partial class RaceSimulation
 
         runtime.LapStartTotalTime = runtime.TotalTime;
         runtime.LapStartFuel = runtime.Fuel;
+        runtime.LapEndTimes.Add(runtime.TotalTime);
     }
 
     public void RunToEnd()
@@ -956,7 +990,7 @@ public sealed partial class RaceSimulation
 
     private IReadOnlyList<RaceCarSnapshot> CreateCarSnapshots(string? playerTeamName)
     {
-        RuntimeEntry[] ordered = OrderedRuntimes();
+        RuntimeEntry[] ordered = ShownOrder();
         RuntimeEntry? leader = ordered.FirstOrDefault(runtime => !runtime.Retired);
         var snapshots = new RaceCarSnapshot[ordered.Length];
         for (int index = 0; index < ordered.Length; index++)
@@ -1010,7 +1044,14 @@ public sealed partial class RaceSimulation
                 isPlayerCar ? Math.Round(runtime.Battery, 1) : null,
                 isPlayerCar ? runtime.BatteryMode : null,
                 isPlayerCar ? runtime.FuelMix : null,
-                isPlayerCar ? runtime.Stance : null);
+                isPlayerCar ? runtime.Stance : null,
+                runtime.StartingPosition,
+                runtime.Entry.DriverName is string name && _gridLaps.TryGetValue(name, out double gridLap)
+                    ? gridLap
+                    : null,
+                runtime.Retired ? null : IntervalTrend(runtime, ahead ?? ordered.ElementAtOrDefault(1)),
+                isPlayerCar ? runtime.LapSectors.ToArray() : null,
+                isPlayerCar ? runtime.ReferenceSectors : null);
         }
 
         return snapshots;
@@ -1393,20 +1434,7 @@ public sealed partial class RaceSimulation
             bool yielding = _letThroughUntilTick.TryGetValue(defender.Entry.TeamName, out int until) &&
                 _currentTick < until && !teamMates;
 
-            // Driver skill and straight-line speed both help a pass; the
-            // circuit decides how easy passing is at all. Battle calls and
-            // battery use tip the odds either way.
-            double paceDifference = challenger.Entry.DriverPace - defender.Entry.DriverPace +
-                (challenger.StraightScore - defender.StraightScore) / 2;
-            double battle =
-                (challenger.Stance == BattleStance.Attack ? 10 : 0) -
-                (defender.Stance == BattleStance.Defend ? 10 : 0) +
-                (challenger.LastDeploy > BatteryNeutralDeploy + 2 ? 5 : 0) -
-                (defender.LastDeploy > BatteryNeutralDeploy + 2 ? 5 : 0) +
-                (yielding ? 25 : 0);
-            int chance = (int)Math.Round(
-                Math.Max(1, (18 + Math.Clamp(paceDifference, -8, 12)) * _circuit.OvertakingEase + battle),
-                MidpointRounding.AwayFromZero);
+            int chance = OvertakeChancePerLap(challenger, defender, yielding);
             // The per-lap chance is spread across the lap's sectors.
             if (_random.NextInt(0, 100 * SectorsPerLap) >= chance)
             {
@@ -1428,11 +1456,36 @@ public sealed partial class RaceSimulation
         }
     }
 
+    /// <summary>
+    /// Percent chance a lap that a car within range gets past. Driver skill and
+    /// straight-line speed both help; the circuit decides how easy passing is
+    /// at all. Battle calls and battery use tip the odds either way.
+    /// </summary>
+    private int OvertakeChancePerLap(RuntimeEntry challenger, RuntimeEntry defender, bool yielding)
+    {
+        double paceDifference = challenger.Entry.DriverPace - defender.Entry.DriverPace +
+            (challenger.StraightScore - defender.StraightScore) / 2;
+        double battle =
+            (challenger.Stance == BattleStance.Attack ? 10 : 0) -
+            (defender.Stance == BattleStance.Defend ? 10 : 0) +
+            (challenger.LastDeploy > BatteryNeutralDeploy + 2 ? 5 : 0) -
+            (defender.LastDeploy > BatteryNeutralDeploy + 2 ? 5 : 0) +
+            (yielding ? 25 : 0);
+        return (int)Math.Round(
+            Math.Max(1, (18 + Math.Clamp(paceDifference, -8, 12)) * _circuit.OvertakingEase + battle),
+            MidpointRounding.AwayFromZero);
+    }
+
     private static void AdjustRaceTime(RuntimeEntry runtime, double delta)
     {
         runtime.TotalTime += delta;
         runtime.CurrentLapTime += delta;
     }
+
+    /// <summary>The order to show: the grid until the first sector is run, when every race time is still zero.</summary>
+    private RuntimeEntry[] ShownOrder() => _currentTick == 0
+        ? OrderedRuntimes().OrderBy(runtime => runtime.StartingPosition).ToArray()
+        : OrderedRuntimes();
 
     private RuntimeEntry[] OrderedRuntimes()
     {

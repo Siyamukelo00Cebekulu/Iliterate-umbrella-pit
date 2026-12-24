@@ -10,11 +10,9 @@ namespace PaddockMaster.Tests.RaceDisplay;
 public sealed class PitWallFocusAndClassificationTests
 {
     [Theory]
-    [InlineData(ConsoleKey.F2, PitWallScreenFocus.Timing, "SAM")]
-    [InlineData(ConsoleKey.F3, PitWallScreenFocus.Data, "SPEED TRACE")]
-    [InlineData(ConsoleKey.F3, PitWallScreenFocus.Data, "BATTLE")]
-    [InlineData(ConsoleKey.F3, PitWallScreenFocus.Data, "FORECAST L33-L33")]
-    [InlineData(ConsoleKey.F4, PitWallScreenFocus.PitWall, "COMMENTARY")]
+    [InlineData(ConsoleKey.F2, PitWallScreenFocus.PitWall, "SAM RACER")]
+    [InlineData(ConsoleKey.F2, PitWallScreenFocus.PitWall, "BATTLE")]
+    [InlineData(ConsoleKey.F2, PitWallScreenFocus.PitWall, "RAIN FORECAST L33-L33")]
     [InlineData(ConsoleKey.F1, PitWallScreenFocus.Map, "YOUR CARS")]
     public void FunctionKeysRenderTheirFocusedScreens(
         ConsoleKey key,
@@ -28,7 +26,6 @@ public sealed class PitWallFocusAndClassificationTests
         {
             Telemetry = new TelemetryView(
                 new TelemetrySampleView(287, 7, 11.4, 100, 0, 102, 81, 99),
-                new[] { new TelemetrySampleView(287, 7, 11.4, 100, 0, 102, 81, 99) },
                 null),
             Strategy = new RaceStrategyView(
                 null,
@@ -38,7 +35,7 @@ public sealed class PitWallFocusAndClassificationTests
                 null,
                 null,
                 null),
-            Battles = Array.Empty<BattleTargetView>(),
+            Battles = Array.Empty<BattleView>(),
             Weather = new WeatherView(
                 21,
                 34,
@@ -62,56 +59,31 @@ public sealed class PitWallFocusAndClassificationTests
         host.RenderOnce();
 
         Assert.Equal(expectedFocus, host.Focus);
-        Assert.Contains(expectedContent, console.Output);
+        Assert.Contains(expectedContent, console.Output, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void FocusHotkeysSwitchScreensAndTabCyclesThroughFocuses()
+    public void TheRaceHasTwoScreensAndTabSwitchesBetweenThem()
     {
-        var console = new TestConsole()
-            .Width(220)
-            .Height(70);
-        var session = new FakeRaceSession(CreateRaceView() with
-        {
-            Telemetry = new TelemetryView(
-                new TelemetrySampleView(287, 7, 11.4, 100, 0, 102, 81, 99),
-                new[]
-                {
-                    new TelemetrySampleView(200, 6, 10.1, 90, 10, 100, 80, 95),
-                    new TelemetrySampleView(287, 7, 11.4, 100, 0, 102, 81, 99)
-                },
-                null)
-        });
         var host = new PitWallScreenHost(
-            console,
-            session,
+            new TestConsole().Width(220).Height(70),
+            new FakeRaceSession(CreateRaceView()),
             Guid.NewGuid(),
             new Theme(noColor: true));
-
-        Assert.Equal(PitWallScreenFocus.Map, host.Focus);
-        Assert.True(host.HandleFocusHotkey(CreateFunctionKey(ConsoleKey.F3)));
-        Assert.Equal(PitWallScreenFocus.Data, host.Focus);
-        host.RenderOnce();
-        Assert.Contains("SPEED TRACE", console.Output);
-        Assert.Contains("BATTLE", console.Output);
-        Assert.DoesNotContain("COMMENTARY", console.Output);
-
-        // Tab steps map, timing, data, pit wall and back to the map.
-        Assert.True(host.HandleFocusHotkey(CreateFunctionKey(ConsoleKey.F1)));
-        Assert.Equal(PitWallScreenFocus.Map, host.Focus);
         var tab = new ConsoleKeyInfo('\t', ConsoleKey.Tab, false, false, false);
-        PitWallScreenFocus[] order = Enumerable.Range(0, 4)
-            .Select(_ =>
-            {
-                Assert.True(host.HandleFocusHotkey(tab));
-                return host.Focus;
-            })
-            .ToArray();
-        Assert.Equal(
-            new[] { PitWallScreenFocus.Timing, PitWallScreenFocus.Data, PitWallScreenFocus.PitWall, PitWallScreenFocus.Map },
-            order);
-        Assert.False(host.HandleFocusHotkey(
-            new ConsoleKeyInfo('x', ConsoleKey.X, false, false, false)));
+
+        Assert.Equal(PitWallScreenFocus.Map, host.Focus);
+        Assert.True(host.HandleFocusHotkey(tab));
+        Assert.Equal(PitWallScreenFocus.PitWall, host.Focus);
+        Assert.True(host.HandleFocusHotkey(tab));
+        Assert.Equal(PitWallScreenFocus.Map, host.Focus);
+
+        // The old data and classic screens' keys do nothing.
+        foreach (ConsoleKey key in new[] { ConsoleKey.F3, ConsoleKey.F4 })
+        {
+            Assert.False(host.HandleFocusHotkey(CreateFunctionKey(key)));
+            Assert.Equal(PitWallScreenFocus.Map, host.Focus);
+        }
     }
 
     [Fact]
@@ -247,9 +219,6 @@ public sealed class PitWallFocusAndClassificationTests
                     "SAM",
                     "Sam Racer",
                     "Northstar Racing",
-                    null,
-                    null,
-                    null,
                     null,
                     null,
                     null,

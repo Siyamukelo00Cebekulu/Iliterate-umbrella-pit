@@ -44,9 +44,10 @@ public sealed class PitWallLeverTests
 
         OwnCarView car = session.GetView(TeamId, 1).OwnCars!.First();
         Assert.Equal("Rich", car.FuelMix);
-        Assert.StartsWith("Attack (Attack", car.BatteryDeploymentMode);
+        Assert.Equal("Attack", car.BatteryDeploymentMode);
         Assert.True(car.BatteryChargePercent < 100);
-        Assert.True(car.TyreWearPercent!.FrontLeft > 0);
+        Assert.Equal("attack", car.Orders);
+        Assert.True(car.TyreWearPercent > 0);
     }
 
     private static RaceSimulationSession CreateSession()

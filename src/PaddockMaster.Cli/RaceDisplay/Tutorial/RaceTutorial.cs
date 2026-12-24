@@ -180,7 +180,7 @@ public sealed class RaceTutorial
     public static IReadOnlyList<TutorialStep> DefaultSteps() => new[]
     {
         new TutorialStep(
-            "THE PIT WALL",
+            "THE RACE",
             new[]
             {
                 "{MAP} shows every car on the circuit, with {YOUR CARS} below it.",
@@ -207,29 +207,20 @@ public sealed class RaceTutorial
             "Press `+` or `-` to change the selected car's pace.",
             (_, now) => now.PaceChanges > 0),
         new TutorialStep(
-            "TIMING SCREEN",
+            "THE PIT WALL SCREEN",
             new[]
             {
-                "`F1` to `F4` switch screens. `F2` shows the whole field with every column:",
-                "interval, last and best lap, pit stops and team."
+                "The race has two screens. `F2` is the pit wall: the numbers behind the",
+                "race, with telemetry, pit plans, battles and the rain forecast."
             },
             "Press `F2`.",
-            (_, now) => now.Focus == PitWallScreenFocus.Timing),
+            (_, now) => now.Focus == PitWallScreenFocus.PitWall),
         new TutorialStep(
-            "RACE DATA",
+            "BACK TO THE RACE",
             new[]
             {
-                "`F3` puts strategy, battles, telemetry and the weather on one screen.",
-                "`F4` is the classic pit wall, with the full car panel and commentary."
-            },
-            "Press `F3`.",
-            (_, now) => now.Focus == PitWallScreenFocus.Data),
-        new TutorialStep(
-            "BACK TO THE MAP",
-            new[]
-            {
-                "The map is home: {MAP}, {TIMING}, {STRATEGY}, {RADIO}, {YOUR CARS}.",
-                "`Tab` also steps through the screens in turn."
+                "{STRATEGY} ranks your pit plans, best first. {BATTLE} shows who you can",
+                "pass, {WEATHER} when rain is due. `Tab` also switches screens."
             },
             "Press `F1`.",
             (_, now) => now.Focus == PitWallScreenFocus.Map),
@@ -247,7 +238,7 @@ public sealed class RaceTutorial
             new[]
             {
                 "The race runs at 1x, 2x, 4x or 8x. `SPACE` pauses it at any time,",
-                "and the pit wall still takes commands while it is paused."
+                "and your commands still work while it is paused."
             },
             "Type `speed 4` and press `ENTER`.",
             (_, now) => now.SpeedOrders > 0),

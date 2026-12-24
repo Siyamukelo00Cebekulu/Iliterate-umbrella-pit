@@ -140,9 +140,9 @@ public sealed class PitWallInputTests
                 $"Driver {number}",
                 TyreCompound.Medium,
                 1,
-                null, null, 100, 30, 3, null, null, null,
+                null, 100, 30, null, null, null, null,
                 pace,
-                null, null, null, null, null, null, null, null, null, null, null, null,
+                null,
                 CarNumber: number);
         }
     }

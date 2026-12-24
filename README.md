@@ -452,81 +452,103 @@ PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● G
 
 </details>
 
+`F2` is the pit wall: every number behind the race on one screen. This is lap 9
+at 120x40:
+
 <details>
-<summary>Show the data screen (F3): strategy, battles, telemetry and weather</summary>
+<summary>Show the pit wall (F2) during the race</summary>
 
 ```text
-╔═PADDOCK MASTER - PIT WALL══════════════════════════════════════════════════════════════════════════════════╗
-║ LAP 14/20 S2 [#######---]  00:20:24  ● GREEN  AIR 24.0° TRK 38.0° RAIN 9%  RACING  PIT LANE OPEN  SPEED 1x ║
-║                                                                                                            ║
-╚════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
-╭─STRATEGY────────────────────────────────────────────╮╭─BATTLE──────────────────────────────────────────────╮
-│ WINDOW No stop  NEXT --  STOPS 0  PIT DELTA +2.6s   ││ AHEAD Oscar Berg  INT +1.298s  CLOSING --  CATCH -- │
-│ REJOIN P20  TRAFFIC Clear                           ││ CHANCE --                                           │
-│ ENGINEER Stay out; the best one-stop plan is 2.6s   ││ BEHIND Ruben Okafor  INT +0.828s  CLOSING --        │
-│ slower. Best modeled pace: Push.                    ││ CATCH --  CHANCE --                                 │
-│ Oscar Berg  UNDERCUT -1.3s  OVERCUT -4.5s           ││ AHEAD Niko Costa  INT +1.134s  CLOSING --  CATCH -- │
-│ Ruben Okafor  UNDERCUT +5.7s  OVERCUT +2.3s         ││ CHANCE --                                           │
-│ Kai Nakamura  UNDERCUT -5.8s  OVERCUT -9.0s         ││ BEHIND Oscar Berg  INT +2.077s  CLOSING --          │
-│ Positive UNDERCUT or OVERCUT favours your car.      ││                                                     │
-│                                                     ││                                                     │
-╰─────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯
-╭─TELEMETRY───────────────────────────────────────────╮╭─WEATHER─────────────────────────────────────────────╮
-│ SPD 226.3 km/h  GEAR 7  RPM 6.4k  THR ███████░ 84%  ││ AIR 24.0°C  TRACK 38.0°C  WIND -- --  HUM 45%       │
-│ BRK ░░░░░░░░ 4%                                     ││ WET DRY  GRIP 1.0  RAIN 9%                          │
-│ TEMP ENG 93.0°C  BRK 124.4°C  TYRE 90.2°C           ││ FORECAST L14-L20 ░░░░▒░░  CONFIDENCE MEDIUM         │
-│ SPEED TRACE ▄                                       ││ ADVICE Dry. No rain expected.                       │
-│ S1 AVG 226.3 km/h  TOP 226.3 km/h  MIN 226.3 km/h   ││ RACE CONTROL                                        │
-│ S2 AVG -- TOP -- MIN --                             ││ No race control events.                             │
-│ S3 AVG -- TOP -- MIN --                             ││                                                     │
-│ Model estimates, not sensor data.                   ││                                                     │
-│                                                     ││                                                     │
-│                                                     ││                                                     │
-│                                                     ││                                                     │
-╰─────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯
-╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ F1 MAP  F2 TIMING  F3 DATA  F4 WALL  TAB  ? HELP                                                           │
-╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+LAP 9/20 S2 [####------]  00:12:40  SPEED 1x  ● GREEN   F1 RACE ▸F2 WALL  SILVERSTONE · DRY · RAIN LIKELY FROM L16
+╭─TIMING───────────────────────────────────────────────────╮╭─CARS─────────────────────────────────────────────────────╮
+│   P DRIVER               GAP    INT TYR      LAST TREND  ││       ►CAR 1 · WHITFIELD  P13  CAR 2 · SATO  P9          │
+│   1 Lina Laurent      LEADER        M  8 1:32.125 ▁▂▃▄▅█ ││ TYRES M 8L 37% worn            M 8L 37% worn             │
+│   2 Zara Kovac          +6.3   +6.3 M  8 1:34.124 ▁▂▃▄▅█ ││ FUEL  76.4 kg · +43.4 spare    76.4 kg · +43.4 spare     │
+│   3 Ruben Jensen        +7.2   +0.9 M  8 1:32.229 ▃▁▅▄█▄ ││ ERS   ████████ 100% Balanced   ████████ 100% Balanced    │
+│   4 Rafael Fischer      +8.3   +1.0 M  8 1:32.726 █▅▄▄▁▂ ││ PACE  STD · last 1:32.285      STD · last 1:32.529       │
+│   5 Lina Tanaka         +8.4   +0.1 M  8 1:33.182 █▇▃▃▃▁ ││ ORDER none                     none                      │
+│   6 Lina Walker         +9.1   +0.7 M  8 1:31.541 ▁▂▅▆█▄ │╰──────────────────────────────────────────────────────────╯
+│   7 Niko Berg          +10.4   +1.4 M  8 1:31.387 ▆▄█▁▂▁ │╭─STRATEGY · PLANS FOR CAR 1───────────────────────────────╮
+│   8 Niko Rossi         +10.7   +0.3 M  8 1:33.397 █▅▆▃▁▃ ││ WINDOW No stop  PIT LOSS 19.5s  REJOIN P20               │
+│  ►9 Liam Sato          +13.1   +2.4 M  8 1:32.529 ▇▁▂██▅ ││ DEG M +0.20s/lap  H +0.10s/lap                           │
+│  10 Niko Okafor        +15.8   +2.7 M  8 1:34.657 ▄▁▄▂▁█ ││                                                          │
+│  11 Niko Costa         +16.6   +0.8 M  8 1:34.519 ▁▅█▇▄▄ ││   PLAN                 1 5 ▼  15  FINISH                 │
+│  12 Zara Jensen        +17.4   +0.8 M  8 1:34.030 ▃█▂▁▅▁ ││ A no stop, stay out    ░░░░██████ P12     +0.0s ★ pick   │
+│ ►13 Jonas Whitfield    +18.3   +0.9 M  8 1:32.285 ▄█▃▃▆▁ ││ B 1 stop L16, inters   ░░░░███▼██ --     -39.5s if rain  │
+│  14 Theo Kovac         +18.6   +0.3 M  8 1:34.819 ██▁▂▃▁ ││ C stop now, softs      ░░░░▼█████ P13     +2.5s          │
+│  15 Pablo Hughes       +19.9   +1.4 M  8 1:33.773 ▄▅█▇▅▁ ││                                                          │
+│  16 Emil Tanaka        +20.1   +0.2 M  8 1:33.967 ▁▁█▅▆▇ ││ UNDERCUT Jensen +2.3s  Kovac +9.0s  Costa -6.6s          │
+│  17 Sven Jansen        +22.4   +2.3 M  8 1:34.804 ▁▂▄█▄▆ ││ ENGINEER Stay out to the flag: no stop wins time back.   │
+│  18 Felix Duval        +23.6   +1.2 M  8 1:33.627 ▂█▄▃▇▁ ││ Rain likely from L16: be ready for inters.               │
+│  19 Ruben Kovac        +28.5   +4.8 M  8 1:35.266 ▁▂▅▅▆█ ││                                                          │
+│  20 Elias Berg         +31.8   +3.3 M  8 1:35.952 ▇▁▃▆▆█ ││                                                          │
+╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
+╭─TELEMETRY · CAR 1────────────────────────────────────────╮╭─BATTLE───────────────────────────────────────────────────╮
+│ SPD 306 km/h  GEAR 7  THR 100%  BRK 0%  RPM 11.6k        ││ 1 P13 ◀ Kovac P14  0.28s  pass 63%  ▂█▆▇▁▁▂▁             │
+│ 300 ⠴⠿⡄ ⣠⣴⠶⣀    ⢀⣠⣴⠶⠾⠟⠛⡄ ⢀⣤⢄    ⣠⠴⢆ ⢀⣠⡄    ⢀⣤⠴⠶⠚⡄    ⣠⡤⠶ ││   in passing range  tyres M 8L vs M 8L                   │
+│ 200   ⠳⠋⠁  ⠉⡷⠛⢱⠔⠉    ┊ ⠸⠖⠁ ⠘⣄⠔⡴⠋  ⠈⠖⠉ ⠘⣄⢀⡰⠛⠁    ⢣⡴⣄⢠⠊    ││   pass chance by L11 ██████░░░░ 63%  ▶ defend            │
+│ 100                  ┊      ⠁          ⠁⠉         ⠁⠁     ││                                                          │
+│ DELTA +1.607 to best lap  S1 +1.61  S2 ..  S3 ..         ││ 2 P9 ▶ Rossi P8  2.38s  ▃▁▇▁▂██▅                         │
+│ TYRES 88°C  BRAKES 124°C  ENGINE 93°C                    ││   not in passing range  tyres M 8L vs M 8L               │
+╰──────────────────────────────────────────────────────────╯│   pass chance by L11 ░░░░░░░░░░ 0%  ▶ hold pace          │
+╭─RADIO · 0 UNREAD · radio <n>─────────────────────────────╮╰──────────────────────────────────────────────────────────╯
+│ L0 ENG > Jonas Whitfield [reply]                         │╭─WEATHER · RAIN FORECAST L9-L18───────────────────────────╮
+│ Stay out; the best one-stop plan is 1.4s slower. Best m… ││ SURFACE dry · grip 1.00  rain in 8 laps                  │
+│ 1 Set Push pace  2 Stay out                              ││ ADVICE Rain likely around L16.                           │
+╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ CAR 1 >   ? help  1/2 car  +/- pace  Space pause  pit now hard                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
 </details>
 
+Before the start it shows what is known on the grid instead of empty panels:
+
 <details>
-<summary>Show the classic pit wall (F4) at 110x32</summary>
+<summary>Show the pit wall on the grid</summary>
 
 ```text
-PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN
-╭─TIMING · 17 OF 20──────────────────────────────────────────╮╭─CAR──────────────────────────────────────────╮
-│   P DRIVER                    GAP TYR       INT     LAST   ││ ► CAR 1 · Idris Hassan P12                   │
-│   1 Lina Laurent           LEADER M13        -- 1:32.048   ││ TYRE M 13L  PACE STD                         │
-│   3 Ruben Laurent            +4.6 M13      +3.3 1:31.074   ││ WEAR FL 62.1% FR 62.1% RL 62.1% RR 62.1%     │
-│   4 Zara Costa               +7.8 M13      +3.2 1:35.199   ││ TEMP FL -- FR -- RL -- RR --  CLIFF --       │
-│   5 Luca Costa               +9.4 M13      +1.6 1:33.134   ││ FUEL 62.2 kg / 22.0 laps  BURN 2.8 kg/lap    │
-│   6 Sofia Okafor            +11.6 M13      +2.2 1:33.789   ││ MIX Standard  FUEL MARGIN --                 │
-│   7 Elias Tanaka            +11.9 M13      +0.4 1:33.393   ││ BATTERY ██████████ 100% Balanced  ENG --     │
-│   8 Quinn Foster            +12.1 M13      +0.1 1:34.311   ││ BRK --  GBX --  DAMAGE --                    │
-│   9 Niko Costa              +18.2 M13      +6.1 1:36.093   ││ TEMPS ENG 93.0°C BRK 124.4°C GBX --          │
-│ ►10 Kai Nakamura            +19.4 M13      +1.1 1:36.005   │╰──────────────────────────────────────────────╯
-│  11 Oscar Berg              +21.4 M13      +2.1 1:34.397   │╭─STRATEGY─────────────────────────────────────╮
-│ ►12 Idris Hassan            +22.7 M13      +1.3 1:34.851   ││ WINDOW No stop  NEXT --  STOPS 0             │
-│  13 Ruben Okafor            +23.6 M13      +0.8 1:34.105   │╰──────────────────────────────────────────────╯
-│  14 Lina Tanaka             +24.4 M13      +0.9 1:35.206   │╭─RADIO · 0 UNREAD · radio <n>─────────────────╮
-│  15 Zara Moreau             +24.9 M13      +0.5 1:34.572   ││ L0 ENG > Idris Hassan [reply]                │
-│  16 Rafael Torres           +26.1 M13      +1.2 1:35.706   ││ Stay out; the best one-stop plan is 0.8s…    │
-│  17 Daniel Costa            +29.6 M13      +3.5 1:34.905   ││ 1 Set Push pace                              │
-│  18 Elena Sato              +34.6 M13      +5.0 1:33.681   ││ 2 Stay out                                   │
-╰────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────╯
-╭─WEATHER─────────────────────────────────────────────╮╭─COMMENTARY──────────────────────────────────────────╮
-│ AIR 24.0°C  TRACK 38.0°C  WIND -- --  HUM 45%       ││ L12 Position change: Eclipse Motorsport ahead of    │
-│ WET DRY  GRIP 1.0  RAIN 9%                          ││ Northstar Racing, lap 12.                           │
-│ FORECAST L14-L20 ░░░░▒░░  CONFIDENCE MEDIUM         ││ L12 Elena Sato gets past teammate Ruben Tanaka on   │
-│ ADVICE Dry. No rain expected.                       ││ lap 12.                                             │
-│ RACE CONTROL                                        ││ L12 End of lap 12. Granite Racing is at the front.  │
-│ No race control events.                             ││ L13 Bluebird Racing passes Comet Grand Prix on lap  │
-╰─────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯
-╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ > pit in 3 hard    ? help  1/2 car  +/- pace  Space pause  pit now hard                                    │
-╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+LAP 0/20 GRID [----------]  00:00:00  SPEED 1x  ● GREEN   F1 RACE ▸F2 WALL  SILVERSTONE · DRY
+╭─TIMING · STARTING GRID───────────────────────────────────╮╭─CARS─────────────────────────────────────────────────────╮
+│   P DRIVER               TYR   NOTE             TEAM     ││       ►1 WHITFIELD GRID 12     CAR 2 · SATO  GRID 9      │
+│   1 Lina Laurent         M new pole             ■ GRA    ││ TYRES M new                    M new                     │
+│   2 Niko Berg            M new                  ■ GRA    ││ FUEL  100.0 kg · 35.3 laps     100.0 kg · 35.3 laps      │
+│   3 Ruben Jensen         M new                  ■ JUN    ││ ERS   ████████ 100% Balanced   ████████ 100% Balanced    │
+│   4 Rafael Fischer       M new                  ■ BOR    ││ PACE  STD                      STD                       │
+│   5 Lina Walker          M new                  ■ ECH    ││ ORDER none                     none                      │
+│   6 Zara Kovac           M new                  ■ JUN    │╰──────────────────────────────────────────────────────────╯
+│   7 Lina Tanaka          M new                  ■ COR    │╭─STRATEGY · PLANS FOR CAR 1───────────────────────────────╮
+│   8 Niko Costa           M new                  ■ COR    ││ WINDOW No stop  PIT LOSS 19.5s                           │
+│  ►9 Liam Sato            M new                  ■ NOR    ││ DEG M +0.20s/lap  H +0.10s/lap                           │
+│  10 Niko Okafor          M new                  ■ BOR    ││                                                          │
+│  11 Niko Rossi           M new                  ■ ECH    ││   PLAN                 ▼ 5 10 15  FINISH                 │
+│ ►12 Jonas Whitfield      M new                  ■ NOR    ││ A no stop, stay out    ██████████ P12-13  +0.0s ★ pick   │
+│  13 Pablo Hughes         M new                  ■ DEL    ││ B 1 stop L11, softs    █████▼████ P12-14  +1.4s          │
+│  14 Sven Jansen          M new                  ■ KES    ││ C 2 stops L7, L13      ███▼██▼███ P14-18 +12.3s risky    │
+│  15 Theo Kovac           M new                  ■ KES    ││                                                          │
+│  16 Felix Duval          M new                  ■ HEL    ││ Before the start, places are ranges and times estimates. │
+│  17 Zara Jensen          M new                  ■ DEL    ││ ENGINEER Stay out to the flag: no stop wins time back.   │
+│  18 Emil Tanaka          M new                  ■ APE    ││                                                          │
+│  19 Ruben Kovac          M new                  ■ APE    ││                                                          │
+│  20 Elias Berg           M new                  ■ HEL    ││                                                          │
+╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
+╭─TELEMETRY · CAR 1 · ON THE GRID──────────────────────────╮╭─BATTLE · THE START───────────────────────────────────────╮
+│ ON THE GRID  SPD 0 km/h  GEAR N                          ││ 1 P12  ahead Rossi P11  on M                             │
+│ 300 ⠚⠛⡄ ⣠⠴⠶⣀    ⢀⣤⠴⠶⠚⠛⠛⡄ ⢀⣤⢄    ⣠⠴⢆ ⢀⣠⡄    ⢀⣤⠴⠖⠛⡄    ⣠⡤⠶ ││ 2 P9  ahead Costa P8  on M                               │
+│ 200 ┊ ⠑⠋   ⠁⠗⠑⢱⠔⠁      ⠸⠖⠁ ⠘⣄⠔⡴⠋  ⠈⠖⠉ ⠘⣄⢀⡰⠛⠁    ⢣⡴⣄⡤⠊    ││                                                          │
+│ 100 ┊                       ⠁          ⠁⠉         ⠁      ││ Gaps show from lap 1, closing rates and pass chances ... │
+│ DELTA starts once a lap is complete                      ││                                                          │
+│ Temperatures show once the car is running.               ││                                                          │
+╰──────────────────────────────────────────────────────────╯│                                                          │
+╭─RADIO · 2 UNREAD · radio <n>─────────────────────────────╮╰──────────────────────────────────────────────────────────╯
+│ L0 ENG > Jonas Whitfield [reply]                         │╭─WEATHER · RAIN FORECAST L1-L10───────────────────────────╮
+│ Stay out; the best one-stop plan is 1.4s slower. Best m… ││ SURFACE dry · grip 1.00  rain 9%                         │
+│ 1 Set Push pace  2 Stay out                              ││ ADVICE Dry. No rain expected.                            │
+╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ CAR 1 >   ? help  1/2 car  +/- pace  Space pause  pit now hard                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
 </details>
@@ -802,12 +824,10 @@ accident. These keys work at any time:
 
 | Key | Action |
 |---|---|
-| `F1` | Map: the circuit, timing, strategy, radio and your cars (the race opens here) |
-| `F2` | Timing: the whole field with every column |
-| `F3` | Data: strategy, battles, telemetry and weather |
-| `F4` | The classic pit wall, with the full car panel and commentary |
+| `F1` | The race: the circuit, timing, strategy, radio and your cars (the race opens here) |
+| `F2` | The pit wall: timing, telemetry, radio, both cars, pit plans, battles and weather |
 | `F6` | Pause or resume the race |
-| `Tab` | Next screen |
+| `Tab` | Switch between the two screens |
 | `Up` / `Down` | Recall previous commands |
 | `Esc` | Clear typed command |
 
@@ -835,19 +855,13 @@ call cannot be cancelled.
 
 Every race screen fits any terminal from 80x24 up. A bigger terminal gives
 the map a bigger circuit and more timing rows; from 140x42 the whole field
-fits beside it. The classic pit wall (F4) picks a layout from the terminal
-size:
-
-| Size | Layout |
-|---|---|
-| 140x42 and larger | Wide: every panel, including battles and telemetry |
-| 110x32 and larger | Standard: timing, car, strategy, radio, weather, commentary |
-| 80x24 and larger | Compact: status bar, timing, selected car, strategy, radio, command line |
-| Smaller than 80x24 | A message asking you to resize |
+fits beside it. The pit wall (F2) keeps the same seven panels at every size:
+a short panel shows its most important lines, and a bigger terminal adds the
+speed trace, the plan bars, the rain chart and more timing columns. At about
+120x40 the whole field fits. Below 80x24 a message asks you to resize.
 
 When the field does not fit, the timing table always shows the leader and
-your cars, then the cars nearest yours. F2 gives the full timing and F3 the
-strategy, battle, telemetry and weather panels at any size.
+your cars, then the cars nearest yours.
 
 ### Help
 

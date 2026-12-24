@@ -1,6 +1,7 @@
 using System.Globalization;
 using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Commentary;
+using PaddockMaster.Cli.Screens;
 using PaddockMaster.Core;
 using CorePaceMode = PaddockMaster.Core.PaceMode;
 
@@ -31,6 +32,9 @@ public sealed class RaceSimulationSession : IRaceSession
     private readonly List<RadioHistoryEntry> _radioHistory = new();
     private readonly HashSet<int> _fuelAdviceActiveCars = new();
     private readonly List<RaceControlMessageView> _raceControlMessages = new();
+    private readonly IReadOnlyDictionary<string, (string Code, int Colour)> _teams;
+    private readonly TrackShape _track;
+    private IReadOnlyList<double>? _speedProfile;
     private int _flagChanges;
     private int _drainedEventCount;
     private int _processedEventCount;
@@ -62,6 +66,10 @@ public sealed class RaceSimulationSession : IRaceSession
             .LapCount;
         _commentaryService = commentaryService;
         _circuitCode = circuitCode;
+        _track = TrackMaps.For(circuitCode);
+        _teams = TeamCodes(
+            simulation.GetSnapshot().Cars!.Select(car => car.TeamName),
+            playerTeamName);
         _commentaryContext = new CommentaryContext(
             new HashSet<string>(new[] { playerTeamName }, StringComparer.OrdinalIgnoreCase));
         ProcessRaceProgress();
@@ -118,8 +126,11 @@ public sealed class RaceSimulationSession : IRaceSession
                         projection.DriverName,
                         selectedCar.DriverName,
                         StringComparison.Ordinal));
+            IReadOnlyList<PitWallCarProjection> pitWall = _simulation.GetPitWallProjections(_playerTeamName);
+            PitWallCarProjection? selectedProjection = pitWall.FirstOrDefault(item => item.DriverName == selectedCar?.DriverName);
+            double? pole = cars.FirstOrDefault(car => car.StartingPosition == 1)?.QualifyingLapSeconds;
             IReadOnlyList<RaceTimingRow> timingRows = cars
-                .Select(ToTimingRow)
+                .Select(car => ToTimingRow(car, pole))
                 .ToArray();
             IReadOnlyList<RaceClassificationRow>? classification =
                 snapshot.Status == RaceStatus.Finished
@@ -160,10 +171,9 @@ public sealed class RaceSimulationSession : IRaceSession
                 RaceControl: new RaceControlLogView(_raceControlMessages.ToArray()),
                 TimingRows: timingRows,
                 OwnCars: ownCars
-                    .Select(car => ToOwnCarView(car) with
-                    {
-                        CarNumber = CarNumberOrNull(car.DriverName)
-                    })
+                    .Select(car => ToOwnCarView(
+                        car,
+                        pitWall.FirstOrDefault(item => item.DriverName == car.DriverName)))
                     .ToArray(),
                 Telemetry: CreateTelemetryView(selectedCar),
                 Strategy: ToStrategyView(
@@ -174,7 +184,8 @@ public sealed class RaceSimulationSession : IRaceSession
                             string.Equals(
                                 advice.DriverName,
                                 strategyProjection.DriverName,
-                                StringComparison.Ordinal))?.Message) with
+                                StringComparison.Ordinal))?.Message,
+                    selectedProjection) with
                 {
                     SafetyCarPitTimeSaved = flag switch
                     {
@@ -183,13 +194,14 @@ public sealed class RaceSimulationSession : IRaceSession
                         _ => null
                     }
                 },
-                Battles: BuildBattles(cars, ownCars),
+                Battles: BuildBattles(ownCars, pitWall),
                 Commentary: _commentaryService?.History,
                 Radio: BuildRadioPanel(_simulation.CurrentTick),
                 Classification: classification,
                 CurrentSector: snapshot.NextSector,
                 CircuitCode: _circuitCode,
-                MapCars: BuildMapCars(cars, snapshot.CurrentTick));
+                MapCars: BuildMapCars(cars, snapshot.CurrentTick),
+                OnGrid: snapshot.CurrentTick == 0);
         }
     }
 
@@ -351,8 +363,9 @@ public sealed class RaceSimulationSession : IRaceSession
         }
     }
 
-    private static RaceTimingRow ToTimingRow(RaceCarSnapshot car)
+    private RaceTimingRow ToTimingRow(RaceCarSnapshot car, double? pole)
     {
+        (string code, int colour) = _teams[car.TeamName];
         return new RaceTimingRow(
             Position: car.Position,
             CarNumber: null,
@@ -363,9 +376,6 @@ public sealed class RaceSimulationSession : IRaceSession
             IntervalToAhead: FormatTimeDelta(car.IntervalToAheadSeconds),
             LastLap: FormatLapTime(car.LastLapTimeSeconds),
             BestLap: FormatLapTime(car.BestLapTimeSeconds),
-            Sector1: null,
-            Sector2: null,
-            Sector3: null,
             Tyre: TyreCode(car.Tyre),
             TyreAge: car.TyreAgeLaps,
             PitStops: car.PitStops,
@@ -376,58 +386,61 @@ public sealed class RaceSimulationSession : IRaceSession
                 : null,
             PaceMode: car.PaceMode?.ToString(),
             IsPlayerCar: car.PaceMode.HasValue,
-            TotalTime: FormatLapTime(car.TotalTimeSeconds));
+            TeamCode: code,
+            TotalTime: FormatLapTime(car.TotalTimeSeconds),
+            TeamColour: colour,
+            IntervalTrend: car.IntervalTrend,
+            QualifyingLap: FormatLapTime(car.QualifyingLapSeconds),
+            GapToPole: car.StartingPosition == 1 ? "POLE" : FormatTimeDelta(car.QualifyingLapSeconds - pole)?.TrimEnd('s'),
+            GridNote: car.StartingPosition == 1
+                ? "pole"
+                : car.Tyre switch
+                {
+                    TyreCompound.Hard => "long first stint",
+                    TyreCompound.Soft => "early stop",
+                    _ => null
+                });
     }
 
-    private static OwnCarView ToOwnCarView(RaceCarSnapshot car)
+    private OwnCarView ToOwnCarView(RaceCarSnapshot car, PitWallCarProjection? projection)
     {
-        RaceTelemetrySample? latestTelemetry = car.TelemetrySamples?.LastOrDefault();
+        int? boxLap = _pendingPitCalls
+            .Where(call => call.Command is PitCommand pit && (pit.DriverName ?? car.DriverName) == car.DriverName)
+            .Select(call => (int?)LapOfTick(call.ApplyAtTick))
+            .FirstOrDefault();
+        string? stance = car.Stance is BattleStance.Attack or BattleStance.Defend
+            ? car.Stance.Value.ToString().ToLowerInvariant()
+            : null;
         return new OwnCarView(
-        DriverName: car.DriverName ?? "Unknown driver",
-        TyreCompound: car.Tyre,
-        TyreAgeLaps: car.TyreAgeLaps,
-        TyreWearPercent: car.TyreWearPercent is double wear
-            ? new CornerValues(wear, wear, wear, wear)
-            : null,
-        TyreTemperatureCelsius: null,
-        FuelMassKg: car.FuelMassKg,
-        FuelLapsRemaining: car.FuelLapsRemaining,
-        FuelBurnKgPerLap: car.FuelBurnKgPerLap,
-        FuelMix: car.FuelMix?.ToString(),
-        BatteryChargePercent: car.BatteryPercent is double charge
-            ? (int)Math.Round(charge, MidpointRounding.AwayFromZero)
-            : null,
-        BatteryDeploymentMode: car.Stance is BattleStance stance && stance != BattleStance.None
-            ? $"{car.BatteryMode} ({stance} {RaceSimulation.BattleStanceLaps}L)"
-            : car.BatteryMode?.ToString(),
-        PaceMode: car.PaceMode?.ToString(),
-        EngineHealthPercent: null,
-        BrakeHealthPercent: null,
-        GearboxHealthPercent: null,
-        EngineTemperatureCelsius: latestTelemetry?.EngineTemperatureCelsius,
-        BrakeTemperatureCelsius: latestTelemetry?.BrakeTemperatureCelsius,
-        GearboxTemperatureCelsius: null,
-        DamagePercent: null,
-        CurrentStintPlan: null,
-        ObedienceHint: null,
-        MoodHint: null,
-        TyreCliffWindow: null,
-        FuelMarginToFinish: null);
+            DriverName: car.DriverName ?? "Unknown driver",
+            TyreCompound: car.Tyre,
+            TyreAgeLaps: car.TyreAgeLaps,
+            TyreWearPercent: car.TyreWearPercent,
+            FuelMassKg: car.FuelMassKg,
+            FuelLapsRemaining: car.FuelLapsRemaining,
+            FuelSpareKg: projection?.FuelSpareKg,
+            FuelMix: car.FuelMix?.ToString(),
+            BatteryChargePercent: car.BatteryPercent is double charge
+                ? (int)Math.Round(charge, MidpointRounding.AwayFromZero)
+                : null,
+            BatteryDeploymentMode: car.BatteryMode?.ToString(),
+            PaceMode: car.PaceMode?.ToString(),
+            Orders: car.Retired
+                ? "out of the race"
+                : string.Join(", ", new[] { stance, boxLap is int lap ? $"box L{lap}" : null }.Where(order => order is not null)),
+            CarNumber: CarNumberOrNull(car.DriverName),
+            GridPosition: car.StartingPosition);
     }
 
-    private static TelemetryView CreateTelemetryView(RaceCarSnapshot? selectedCar)
+    private TelemetryView CreateTelemetryView(RaceCarSnapshot? car)
     {
-        RaceTelemetrySample[] allTelemetry = selectedCar?.TelemetrySamples?.ToArray() ??
-            Array.Empty<RaceTelemetrySample>();
-        if (allTelemetry.Length == 0)
+        if (car is null)
         {
-            return new TelemetryView(null, Array.Empty<TelemetrySampleView>(), null);
+            return new TelemetryView(null);
         }
 
-        int latestLap = allTelemetry[^1].Lap;
-        TelemetrySampleView[] samples = allTelemetry
-            .Where(sample => sample.Lap == latestLap)
-            .Select(sample => new TelemetrySampleView(
+        TelemetrySampleView? latest = car.TelemetrySamples?.LastOrDefault() is RaceTelemetrySample sample
+            ? new TelemetrySampleView(
                 sample.SpeedKph,
                 sample.Gear,
                 sample.RpmThousands,
@@ -437,31 +450,33 @@ public sealed class RaceSimulationSession : IRaceSession
                 sample.BrakeTemperatureCelsius,
                 sample.TyreTemperatureCelsius,
                 sample.LapTimeSeconds,
-                sample.Sector))
-            .ToArray();
-        RaceTelemetrySample[] latestLapSamples = allTelemetry
-            .Where(sample => sample.Lap == latestLap)
-            .ToArray();
-        SectorSpeedAggregate? Aggregate(int sector)
-        {
-            double[] speeds = latestLapSamples
-                .Where(sample => sample.Sector == sector)
-                .Select(sample => sample.SpeedKph)
-                .ToArray();
-            return speeds.Length == 0
-                ? null
-                : new SectorSpeedAggregate(speeds.Average(), speeds.Max(), speeds.Min());
-        }
-
+                sample.Sector)
+            : null;
+        IReadOnlyList<double> sectors = car.LapSectorSeconds ?? Array.Empty<double>();
+        IReadOnlyList<double>? best = car.ReferenceSectorSeconds;
+        (string name, double seconds) = best is not null
+            ? ("best lap", best.Sum())
+            : car.QualifyingLapSeconds is double qualifying
+                ? ("qualifying", qualifying)
+                : ("expected lap", _simulation.ReferenceLapSeconds);
+        double metres = _simulation.Circuit.LengthKm * 1000;
+        _speedProfile ??= SpeedTrace.Profile(
+            _track.Coordinates.Select((value, index) => index % 2 == 0 ? value * _track.Aspect : value).ToArray(),
+            metres);
+        double[] shares = _simulation.Circuit.Sectors.Select(sector => sector.Share).ToArray();
         return new TelemetryView(
-            samples[^1],
-            samples,
-            new SectorTelemetryView(Aggregate(1), Aggregate(2), Aggregate(3)));
+            latest,
+            SpeedTrace.Lap(_speedProfile, metres, seconds, shares, sectors, best),
+            SpeedTrace.Lap(_speedProfile, metres, seconds, shares),
+            best is null ? null : sectors.Select((time, index) => time - best[index]).ToArray(),
+            name,
+            seconds);
     }
 
     private static RaceStrategyView ToStrategyView(
         RaceStrategyProjectionSnapshot? projection,
-        string? fuelAdvice)
+        string? fuelAdvice,
+        PitWallCarProjection? pitWall)
     {
         if (projection is null)
         {
@@ -470,8 +485,8 @@ public sealed class RaceSimulationSession : IRaceSession
                 Recommendation: fuelAdvice);
         }
 
-        string pitWindow = projection.PitWindowStartLap is int start &&
-            projection.PitWindowEndLap is int end
+        string pitWindow = (pitWall?.WindowStartLap ?? projection.PitWindowStartLap) is int start &&
+            (pitWall?.WindowEndLap ?? projection.PitWindowEndLap) is int end
                 ? start == end ? $"L{start}" : $"L{start}-L{end}"
                 : "No stop";
         string timeDelta = SignedSeconds(projection.TimeDeltaPittingNextLapSeconds);
@@ -484,8 +499,8 @@ public sealed class RaceSimulationSession : IRaceSession
 
         return new RaceStrategyView(
             new EstimatedValueView(pitWindow, null, null, IsExact: true),
-            projection.RecommendedTyre,
-            projection.PlannedStops,
+            pitWall?.Plans[0].Stints.ElementAtOrDefault(1)?.Tyre ?? projection.RecommendedTyre,
+            pitWall is null ? projection.PlannedStops : pitWall.Plans[0].Stints.Count - 1,
             rejoin is null
                 ? null
                 : new EstimatedValueView(rejoin, null, null, IsExact: true),
@@ -505,7 +520,12 @@ public sealed class RaceSimulationSession : IRaceSession
                         null,
                         IsExact: true)))
                 .ToArray(),
-            Recommendation: fuelAdvice ?? projection.Recommendation);
+            Recommendation: pitWall?.EngineerCall ?? fuelAdvice ?? projection.Recommendation,
+            Plans: pitWall?.Plans,
+            Tyres: pitWall?.Tyres,
+            PitLossSeconds: pitWall?.PitLossSeconds,
+            WindowStartLap: pitWall?.WindowStartLap,
+            WindowEndLap: pitWall?.WindowEndLap);
     }
 
     private void EnsureRadioAdvice(
@@ -687,43 +707,43 @@ public sealed class RaceSimulationSession : IRaceSession
         };
     }
 
-    private static IReadOnlyList<BattleTargetView> BuildBattles(
-        IReadOnlyList<RaceCarSnapshot> cars,
-        IReadOnlyList<RaceCarSnapshot> ownCars)
-    {
-        var battles = new List<BattleTargetView>();
-        foreach (RaceCarSnapshot ownCar in ownCars)
-        {
-            RaceCarSnapshot? ahead = cars.FirstOrDefault(car =>
-                car.Position == ownCar.Position - 1 &&
-                car.TeamName != ownCar.TeamName);
-            if (ahead is not null && ownCar.IntervalToAheadSeconds is double aheadGap)
-            {
-                battles.Add(new BattleTargetView(
-                    BattleTargetRelation.Ahead,
-                    ahead.DriverName ?? ahead.TeamName,
-                    FormatTimeDelta(aheadGap),
-                    null,
-                    null,
-                    null));
-            }
+    private IReadOnlyList<BattleView> BuildBattles(
+        IReadOnlyList<RaceCarSnapshot> ownCars,
+        IReadOnlyList<PitWallCarProjection> projections) => ownCars
+        .Select(car => (Car: car, projections.FirstOrDefault(item => item.DriverName == car.DriverName)?.Battle))
+        .Where(item => item.Battle is not null)
+        .Select(item => new BattleView(
+            CarNumberOrNull(item.Car.DriverName) ?? 0,
+            item.Car.DriverName ?? item.Car.TeamName,
+            item.Car.Tyre,
+            item.Car.TyreAgeLaps,
+            item.Battle!))
+        .ToArray();
 
-            RaceCarSnapshot? behind = cars.FirstOrDefault(car =>
-                car.Position == ownCar.Position + 1 &&
-                car.TeamName != ownCar.TeamName);
-            if (behind is not null && behind.IntervalToAheadSeconds is double behindGap)
-            {
-                battles.Add(new BattleTargetView(
-                    BattleTargetRelation.Behind,
-                    behind.DriverName ?? behind.TeamName,
-                    FormatTimeDelta(behindGap),
-                    null,
-                    null,
-                    null));
-            }
+    /// <summary>
+    /// A three-letter code for each team, unique in the race, and its place in
+    /// the colour list: the player's team first, the others by name.
+    /// </summary>
+    public static IReadOnlyDictionary<string, (string Code, int Colour)> TeamCodes(
+        IEnumerable<string> teamNames,
+        string playerTeamName)
+    {
+        var codes = new Dictionary<string, (string Code, int Colour)>(StringComparer.Ordinal);
+        foreach (string team in teamNames
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name == playerTeamName ? 0 : 1)
+            .ThenBy(name => name, StringComparer.Ordinal))
+        {
+            string letters = new string(team.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant().PadRight(3, 'X');
+            // "Apex" is APE; if that is taken, keep two letters and try the later ones, then numbers.
+            string code = Enumerable.Range(2, letters.Length - 2)
+                .Select(index => $"{letters[..2]}{letters[index]}")
+                .Concat(Enumerable.Range(0, 100).Select(number => $"{letters[0]}{number:00}"))
+                .First(candidate => codes.Values.All(used => used.Code != candidate));
+            codes[team] = (code, codes.Count);
         }
 
-        return battles;
+        return codes;
     }
 
     private RaceCommandSubmission SubmitPace(SetPaceCommand command)
@@ -1444,7 +1464,10 @@ public sealed class RaceSimulationSession : IRaceSession
             rainNow,
             forecast,
             forecast.Length == 0 ? null : EstimateConfidence.Medium,
-            WeatherAdvice(conditions, selectedCar, forecast));
+            WeatherAdvice(conditions, selectedCar, forecast),
+            raining
+                ? null
+                : forecast.FirstOrDefault(point => point.RainProbabilityPercent >= RaceSimulation.RainLikelyPercent)?.Lap);
     }
 
     private static string WeatherAdvice(

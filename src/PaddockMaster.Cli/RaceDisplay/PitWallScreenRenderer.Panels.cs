@@ -1,15 +1,16 @@
 using System.Globalization;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
+using PaddockMaster.Cli.Screens;
+using PaddockMaster.Core;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 
 namespace PaddockMaster.Cli.RaceDisplay;
 
 /// <summary>
-/// Compact pit wall for terminals from 80x24 up to the standard layout. It keeps
-/// five regions: a one-line status bar, timing, the selected car, strategy,
-/// radio, and the command line. Every line is cut to its panel width so nothing
-/// wraps out of a fixed-height region.
+/// What both race views share (the status line, the command line, fitting text)
+/// and the small timing, strategy and radio panels beside the map. Every line
+/// is cut to its panel width so nothing wraps out of a fixed-height region.
 /// </summary>
 public sealed partial class PitWallScreenRenderer
 {
@@ -17,86 +18,70 @@ public sealed partial class PitWallScreenRenderer
     private const int StatusBarHeight = 1;
     private const int PanelChrome = 4;
 
-    private IRenderable BuildCompactLayout(RaceView view, int width, int height, int speedMultiplier)
+    /// <summary>
+    /// Lap, clock, speed and flag, which view is open, then the circuit, the
+    /// surface and any rain on the way while they fit.
+    /// </summary>
+    private IRenderable BuildStatusLine(RaceView view, int speedMultiplier, int width, PitWallScreenFocus focus)
     {
-        int mainHeight = Math.Max(6, height - StatusBarHeight - CommandLineHeight);
-        int sideWidth = Math.Clamp(width * 9 / 20, 34, 52);
-        int sideInner = sideWidth - PanelChrome;
-        int sideHeight = mainHeight;
-        int carHeight = 6;
-        int strategyHeight = 5;
-        int radioHeight = Math.Max(3, sideHeight - carHeight - strategyHeight);
-
-        var root = new Layout("Root").SplitRows(
-            new Layout("Status").Size(StatusBarHeight),
-            new Layout("Main").Size(mainHeight),
-            new Layout("CommandLine").Size(CommandLineHeight));
-        root["Main"].SplitColumns(
-            new Layout("Timing"),
-            new Layout("Side").Size(sideWidth));
-        root["Side"].SplitRows(
-            new Layout("Car").Size(carHeight),
-            new Layout("Strategy").Size(strategyHeight),
-            new Layout("Radio"));
-
-        root["Status"].Update(BuildStatusBar(view, speedMultiplier, width));
-        root["Timing"].Update(Fill(
-            BuildCompactTimingPanel(
-                view.TimingRows ?? Array.Empty<RaceTimingRow>(),
-                width - sideWidth,
-                mainHeight),
-            mainHeight));
-        root["Car"].Update(Fill(BuildCompactCarPanel(view, sideInner), carHeight));
-        root["Strategy"].Update(Fill(
-            BuildCompactStrategyPanel(view.Strategy, sideInner, strategyHeight - 2),
-            strategyHeight));
-        root["Radio"].Update(Fill(
-            BuildCompactRadioPanel(view, sideInner, radioHeight - 2),
-            radioHeight));
-        root["CommandLine"].Update(Fill(
-            BuildCompactCommandLine(view, width - PanelChrome),
-            CommandLineHeight));
-        return root;
-    }
-
-    private IRenderable BuildCompactFocusScreen(
-        RaceView view,
-        int width,
-        int height,
-        int speedMultiplier,
-        PitWallScreenFocus focus)
-    {
-        int contentHeight = Math.Max(6, height - StatusBarHeight - CommandLineHeight);
-        var root = new Layout("Root").SplitRows(
-            new Layout("Status").Size(StatusBarHeight),
-            new Layout("Content").Size(contentHeight),
-            new Layout("Footer").Size(CommandLineHeight));
-        root["Status"].Update(BuildStatusBar(view, speedMultiplier, width));
-        root["Footer"].Update(Fill(BuildFocusFooter(), CommandLineHeight));
-        root["Content"].Update(focus switch
-        {
-            PitWallScreenFocus.Timing => Fill(BuildCompactTimingPanel(
-                view.TimingRows ?? Array.Empty<RaceTimingRow>(),
-                width,
-                contentHeight), contentHeight),
-            PitWallScreenFocus.Data => BuildDataGrid(view, width, contentHeight),
-            _ => throw new ArgumentOutOfRangeException(nameof(focus), focus, null)
-        });
-        return root;
-    }
-
-    private IRenderable BuildStatusBar(RaceView view, int speedMultiplier, int width)
-    {
-        string lap = view.CurrentSector > 0
-            ? $"LAP {Math.Min(view.CurrentLap + 1, view.TotalLaps)}/{view.TotalLaps} S{view.CurrentSector}"
-            : $"LAP {view.CurrentLap}/{view.TotalLaps}";
-        string time = view.RaceTime?.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture) ??
-            "--:--:--";
+        string lap = view.OnGrid
+            ? $"LAP 0/{view.TotalLaps} GRID"
+            : view.CurrentSector > 0
+                ? $"LAP {Math.Min(view.CurrentLap + 1, view.TotalLaps)}/{view.TotalLaps} S{view.CurrentSector}"
+                : $"LAP {view.CurrentLap}/{view.TotalLaps}";
+        string time = view.RaceTime?.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture) ?? "--:--:--";
         string speed = view.IsPaused ? "PAUSED" : $"SPEED {speedMultiplier}x";
-        string plain = $"{lap} {BuildProgressBar(view.CurrentLap, view.TotalLaps)}  {time}  {speed}";
-        return new Markup(
-            $"{_theme.Header(Fit(plain, Math.Max(10, width - 16)))}  {_theme.Flag(view.Flag)}");
+        string marker = _theme.Ascii ? ">" : "▸";
+        string Tab(PitWallScreenFocus tab, string text) =>
+            tab == focus ? _theme.Header($"{marker}{text}") : _theme.Muted($" {text}");
+        var conditions = new List<string>();
+        if (TrackMaps.HasOutline(view.CircuitCode))
+        {
+            conditions.Add(CircuitName(view));
+        }
+
+        if (view.Weather is { } weather)
+        {
+            conditions.Add(_theme.Wetness(weather.Wetness));
+            if (weather.RainLikelyLap is int rain)
+            {
+                conditions.Add($"RAIN LIKELY FROM L{rain}");
+            }
+        }
+
+        return new Markup(OneLine(
+            width - 1,
+            _theme.Header($"{lap} {BuildProgressBar(view.CurrentLap, view.TotalLaps)}  {time}  {speed}"),
+            _theme.Flag(view.Flag),
+            Tab(PitWallScreenFocus.Map, "F1 RACE") + " " + Tab(PitWallScreenFocus.PitWall, "F2 WALL"),
+            conditions.Count == 0 ? string.Empty : _theme.Muted(string.Join(Dot, conditions))));
     }
+
+    /// <summary>A separating dot, or a dash in ASCII.</summary>
+    private string Dot => _theme.Ascii ? " - " : " · ";
+
+    private static string CircuitName(RaceView view) =>
+        SeasonCalendar.Circuits.FirstOrDefault(circuit => circuit.Code == view.CircuitCode)?.Name.ToUpperInvariant() ?? "MAP";
+
+    /// <summary>Joins the markup fields that fit in <paramref name="inner"/> with two spaces, leaving out those that do not.</summary>
+    private static string OneLine(int inner, params string[] fields)
+    {
+        string line = string.Empty;
+        int used = 0;
+        foreach (string field in fields.Where(field => field.Length > 0))
+        {
+            int width = VisibleWidth(field) + (used > 0 ? 2 : 0);
+            if (used + width <= inner)
+            {
+                line += (used > 0 ? "  " : string.Empty) + field;
+                used += width;
+            }
+        }
+
+        return line;
+    }
+
+    private static int VisibleWidth(string markup) => Markup.Remove(markup + "|").Length - 1;
 
     private Panel BuildCompactTimingPanel(
         IReadOnlyList<RaceTimingRow> rows,
@@ -127,7 +112,7 @@ public sealed partial class PitWallScreenRenderer
                 : row.Position.ToString(CultureInfo.InvariantCulture);
             // A name too long for the column is shortened to "R. Torres" first.
             string name = row.DriverCode ?? row.DriverName;
-            string driver = Fit(name.Length <= driverWidth ? name : Screens.SessionScreenRenderer.ShortName(name), driverWidth);
+            string driver = Fit(name.Length <= driverWidth ? name : SessionScreenRenderer.ShortName(name), driverWidth);
             string gap = row.PitStatus == "Retired"
                 ? "OUT"
                 : row.Position == 1
@@ -196,44 +181,6 @@ public sealed partial class PitWallScreenRenderer
         return chosen.OrderBy(index => index).Select(index => ordered[index]).ToArray();
     }
 
-    private Panel BuildCompactCarPanel(RaceView view, int innerWidth)
-    {
-        IReadOnlyList<OwnCarView>? cars = view.OwnCars;
-        if (cars is null || cars.Count == 0)
-        {
-            return BuildPanel("CAR", "No car data.");
-        }
-
-        OwnCarView selected = cars.FirstOrDefault(car => car.CarNumber == view.SelectedCar) ??
-            cars[0];
-        string separator = _theme.Ascii ? "-" : "·";
-        var lines = new List<string>
-        {
-            $"{_theme.Header(_theme.OwnCarMarker)} " +
-                _theme.Section(Fit(CarLabel(selected, separator), innerWidth - 2)),
-            Markup.Escape(Fit(
-                $"PACE {PlainPace(selected.PaceMode)}  TYRE {TyreLetter(selected)} " +
-                $"{FormatNumberWithSuffix(selected.TyreAgeLaps, "L")}",
-                innerWidth)),
-            Markup.Escape(Fit(
-                $"FUEL {FormatDouble(selected.FuelMassKg, "kg")}  " +
-                $"{FormatDouble(selected.FuelLapsRemaining, " laps")}",
-                innerWidth))
-        };
-
-        foreach (OwnCarView other in cars.Where(car => !ReferenceEquals(car, selected)))
-        {
-            RaceTimingRow? row = view.TimingRows?.FirstOrDefault(timing =>
-                timing.IsPlayerCar && timing.DriverName == other.DriverName);
-            string position = row is null ? string.Empty : $" P{row.Position}";
-            lines.Add(_theme.Muted(Fit(
-                $"  {CarLabel(other, separator)}{position} {PlainPace(other.PaceMode)}",
-                innerWidth)));
-        }
-
-        return BuildMarkupPanel("CAR", string.Join(Environment.NewLine, lines));
-    }
-
     /// <summary>Pit window and next tyre, the cost of stopping now, then traffic, as many as <paramref name="lineCount"/> allows.</summary>
     private Panel BuildCompactStrategyPanel(RaceStrategyView? strategy, int innerWidth, int lineCount)
     {
@@ -257,7 +204,7 @@ public sealed partial class PitWallScreenRenderer
         return BuildPanel("STRATEGY", string.Join(Environment.NewLine, lines.Take(Math.Max(1, lineCount))));
     }
 
-    private Panel BuildCompactRadioPanel(RaceView view, int innerWidth, int innerHeight, bool countUnread = false)
+    private Panel BuildCompactRadioPanel(RaceView view, int innerWidth, int innerHeight)
     {
         RadioPanelView? radio = view.Radio;
         if (radio is null || radio.Messages.Count == 0)
@@ -265,17 +212,9 @@ public sealed partial class PitWallScreenRenderer
             return BuildPanel("RADIO", "Radio quiet.");
         }
 
-        // A call waiting for a reply is shown first with its numbered options,
-        // preferring the selected car's; the newest other messages fill the rest.
-        string? selectedDriver = view.OwnCars?
-            .FirstOrDefault(car => car.CarNumber == view.SelectedCar)?.DriverName;
-        RadioMessageView? pending =
-            radio.Messages.LastOrDefault(message =>
-                message.NeedsReply && message.Recipient == selectedDriver) ??
-            radio.Messages.LastOrDefault(message => message.NeedsReply);
-        int? pendingCar = pending is null
-            ? null
-            : view.OwnCars?.FirstOrDefault(car => car.DriverName == pending.Recipient)?.CarNumber;
+        // A call waiting for a reply is shown first with its numbered options;
+        // the newest other messages fill the rest.
+        RadioMessageView? pending = PendingCall(view);
         var lines = new List<string>();
         if (pending is not null)
         {
@@ -317,18 +256,33 @@ public sealed partial class PitWallScreenRenderer
             lines.Add(Markup.Escape(Fit(message.Text, innerWidth)));
         }
 
-        string title = countUnread
-            ? $"RADIO{(_theme.Ascii ? " | " : " · ")}{radio.UnreadCount} UNREAD"
-            : radio.UnreadCount > 0 ? $"RADIO {radio.UnreadCount} NEW" : "RADIO";
-        if (pending is not null)
+        string title = radio.UnreadCount > 0 ? $"RADIO {radio.UnreadCount} NEW" : "RADIO";
+        title += ReplyHint(view, pending);
+        return BuildMarkupPanel(title, string.Join(Environment.NewLine, lines.Take(innerHeight)));
+    }
+
+    /// <summary>The call waiting for a reply, preferring the selected car's.</summary>
+    private static RadioMessageView? PendingCall(RaceView view)
+    {
+        string? selectedDriver = view.OwnCars?
+            .FirstOrDefault(car => car.CarNumber == view.SelectedCar)?.DriverName;
+        return view.Radio?.Messages.LastOrDefault(message =>
+                message.NeedsReply && message.Recipient == selectedDriver) ??
+            view.Radio?.Messages.LastOrDefault(message => message.NeedsReply);
+    }
+
+    /// <summary>How to answer: replies go to the selected car, so another car's call says which to pick.</summary>
+    private string ReplyHint(RaceView view, RadioMessageView? pending)
+    {
+        if (pending is null)
         {
-            // Replies go to the selected car: point at the other car's key when the call is theirs.
-            title += $" {(_theme.Ascii ? "-" : "·")} " + (pendingCar is int car && car != view.SelectedCar
-                ? $"pick car {car.ToString(CultureInfo.InvariantCulture)}"
-                : "radio <n>");
+            return string.Empty;
         }
 
-        return BuildMarkupPanel(title, string.Join(Environment.NewLine, lines.Take(innerHeight)));
+        int? car = view.OwnCars?.FirstOrDefault(own => own.DriverName == pending.Recipient)?.CarNumber;
+        return $" {(_theme.Ascii ? "-" : "·")} " + (car is int number && number != view.SelectedCar
+            ? $"pick car {number.ToString(CultureInfo.InvariantCulture)}"
+            : "radio <n>");
     }
 
     private string RadioHeading(RadioMessageView message, int innerWidth)
@@ -376,13 +330,6 @@ public sealed partial class PitWallScreenRenderer
         return panel;
     }
 
-    private static string CarLabel(OwnCarView car, string separator)
-    {
-        return car.CarNumber is int number
-            ? $"CAR {number} {separator} {car.DriverName}"
-            : car.DriverName;
-    }
-
     private static string PlainPace(string? paceMode)
     {
         return paceMode switch
@@ -395,17 +342,15 @@ public sealed partial class PitWallScreenRenderer
         };
     }
 
-    private static string TyreLetter(OwnCarView car) => TyreLetter(car.TyreCompound);
-
-    private static string TyreLetter(Core.TyreCompound? compound)
+    private static string TyreLetter(TyreCompound? compound)
     {
         return compound switch
         {
-            Core.TyreCompound.Soft => "S",
-            Core.TyreCompound.Medium => "M",
-            Core.TyreCompound.Hard => "H",
-            Core.TyreCompound.Intermediate => "I",
-            Core.TyreCompound.Wet => "W",
+            TyreCompound.Soft => "S",
+            TyreCompound.Medium => "M",
+            TyreCompound.Hard => "H",
+            TyreCompound.Intermediate => "I",
+            TyreCompound.Wet => "W",
             _ => "-"
         };
     }

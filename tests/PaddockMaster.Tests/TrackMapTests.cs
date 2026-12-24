@@ -127,7 +127,7 @@ public sealed class TrackMapTests
         Assert.Contains("MAP · SILVERSTONE", console.Output);
 
         Assert.True(host.HandleFocusHotkey(new ConsoleKeyInfo('\t', ConsoleKey.Tab, false, false, false)));
-        Assert.Equal(PitWallScreenFocus.Timing, host.Focus);
+        Assert.Equal(PitWallScreenFocus.PitWall, host.Focus);
         Assert.True(host.HandleFocusHotkey(new ConsoleKeyInfo('\0', ConsoleKey.F1, false, false, false)));
         Assert.Equal(PitWallScreenFocus.Map, host.Focus);
     }

@@ -233,7 +233,12 @@ public sealed record RaceCarSnapshot(
     double? BatteryPercent = null,
     BatteryMode? BatteryMode = null,
     FuelMix? FuelMix = null,
-    BattleStance? Stance = null);
+    BattleStance? Stance = null,
+    int StartingPosition = 0,
+    double? QualifyingLapSeconds = null,
+    IReadOnlyList<double>? IntervalTrend = null,
+    IReadOnlyList<double>? LapSectorSeconds = null,
+    IReadOnlyList<double>? ReferenceSectorSeconds = null);
 
 public sealed record RaceTelemetrySample(
     int Lap,

@@ -222,7 +222,7 @@ public static partial class TrackMaps
     }
 
     /// <summary>Braille dot numbering: columns of 1-2-3-7 and 4-5-6-8.</summary>
-    private static int BrailleBit(int dx, int dy) => (dx, dy) switch
+    internal static int BrailleBit(int dx, int dy) => (dx, dy) switch
     {
         (0, 0) => 0x01,
         (0, 1) => 0x02,

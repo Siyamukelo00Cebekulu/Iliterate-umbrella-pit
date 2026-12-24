@@ -42,7 +42,10 @@ public sealed class RaceSimulationSessionTests
         Assert.Equal("Neutral", ownCar.PaceMode);
         Assert.True(initial.Strategy!.PitWindow!.IsExact);
         Assert.NotNull(initial.Strategy.TimeLostIfPittingNow);
-        Assert.Contains("Best modeled pace", initial.Strategy.Recommendation);
+        Assert.False(string.IsNullOrWhiteSpace(initial.Strategy.Recommendation));
+        Assert.True(initial.OnGrid);
+        Assert.NotEmpty(initial.Strategy.Plans!);
+        Assert.Null(initial.Telemetry!.SectorDeltas);
         Assert.Null(initialRows.First(row => !row.IsPlayerCar).PaceMode);
         Assert.NotNull(initialRows.First(row => !row.IsPlayerCar).TotalTime);
         RaceCarSnapshot rivalSnapshot = simulation
@@ -60,10 +63,8 @@ public sealed class RaceSimulationSessionTests
         Assert.NotNull(ownRow.LastLap);
         Assert.NotNull(ownRow.BestLap);
         Assert.NotNull(oneLap.Telemetry!.LatestSample!.LapTimeSeconds);
-        Assert.Equal(3, oneLap.Telemetry.LastLapSamples!.Count);
-        Assert.All(oneLap.Telemetry.LastLapSamples, sample =>
-            Assert.NotNull(sample.SpeedKph));
-        Assert.NotNull(oneLap.Telemetry.LastLapSectors!.Sector1);
+        Assert.False(oneLap.OnGrid);
+        Assert.NotEmpty(oneLap.Telemetry.Lap!);
 
         StepLap(session);
         RaceView finished = session.GetView(playerTeamId);
@@ -157,13 +158,13 @@ public sealed class RaceSimulationSessionTests
 
         RadioMessageView message = Assert.Single(initial.Radio!.Messages);
         Assert.Equal(RadioMessageType.Engineer, message.Type);
-        Assert.Contains("Fuel range", message.Text);
+        Assert.Contains("Fuel range", message.Text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(
             message.QuickOptions!,
             option => option.StartsWith("Box this lap", StringComparison.Ordinal));
         Assert.Contains("Set Conserve pace", message.QuickOptions!);
         Assert.Contains("Stay out", message.QuickOptions!);
-        Assert.Contains("Fuel range", initial.Strategy!.Recommendation);
+        Assert.Contains("the fuel will not last", initial.Strategy!.Recommendation);
 
         RaceCommandSubmission submission = session.Submit(
             new ReplyToRadioCommand(1, 2));

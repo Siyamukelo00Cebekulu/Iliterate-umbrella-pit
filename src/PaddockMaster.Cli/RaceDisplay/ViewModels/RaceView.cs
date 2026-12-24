@@ -32,7 +32,7 @@ public sealed record RaceView(
     IReadOnlyList<RaceTimingRow>? TimingRows = null,
     IReadOnlyList<OwnCarView>? OwnCars = null,
     RaceStrategyView? Strategy = null,
-    IReadOnlyList<BattleTargetView>? Battles = null,
+    IReadOnlyList<BattleView>? Battles = null,
     string? CommandStatus = null,
     string? PendingPitCall = null,
     IReadOnlyList<CommentaryLine>? Commentary = null,
@@ -47,7 +47,8 @@ public sealed record RaceView(
     int SelectedCar = 0,
     string? CircuitCode = null,
     IReadOnlyList<MapCarView>? MapCars = null,
-    double SectorFraction = 0);
+    double SectorFraction = 0,
+    bool OnGrid = false);
 
 /// <summary>A running car on the track map: <see cref="Laps"/> is how far it has gone (only the fraction is drawn).</summary>
 public sealed record MapCarView(
@@ -75,9 +76,6 @@ public sealed record RaceTimingRow(
     string? IntervalToAhead,
     string? LastLap,
     string? BestLap,
-    SectorTiming? Sector1,
-    SectorTiming? Sector2,
-    SectorTiming? Sector3,
     string? Tyre,
     int? TyreAge,
     int? PitStops,
@@ -87,13 +85,9 @@ public sealed record RaceTimingRow(
     string? PaceMode,
     bool IsPlayerCar,
     string? TeamCode = null,
-    string? TotalTime = null);
-
-public sealed record SectorTiming(string Time, SectorTimingClass Class);
-
-public enum SectorTimingClass
-{
-    OverallBest,
-    PersonalBest,
-    Slower
-}
+    string? TotalTime = null,
+    int TeamColour = 0,
+    IReadOnlyList<double>? IntervalTrend = null,
+    string? QualifyingLap = null,
+    string? GapToPole = null,
+    string? GridNote = null);

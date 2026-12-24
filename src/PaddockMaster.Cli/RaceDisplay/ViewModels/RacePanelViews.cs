@@ -2,40 +2,27 @@ using PaddockMaster.Core;
 
 namespace PaddockMaster.Cli.RaceDisplay;
 
-// TODO(core): Expose per-corner tyre wear, battery, power-unit health, damage, and driver-state telemetry.
+/// <summary>
+/// One of the player's cars. A null value is one the race has not given yet.
+/// <see cref="FuelSpareKg"/> is what would be left at the next planned stop, or the flag.
+/// </summary>
 public sealed record OwnCarView(
     string DriverName,
     TyreCompound? TyreCompound,
     int? TyreAgeLaps,
-    CornerValues? TyreWearPercent,
-    CornerValues? TyreTemperatureCelsius,
+    double? TyreWearPercent,
     double? FuelMassKg,
     double? FuelLapsRemaining,
-    double? FuelBurnKgPerLap,
+    double? FuelSpareKg,
     string? FuelMix,
     int? BatteryChargePercent,
     string? BatteryDeploymentMode,
     string? PaceMode,
-    int? EngineHealthPercent,
-    int? BrakeHealthPercent,
-    int? GearboxHealthPercent,
-    double? EngineTemperatureCelsius,
-    double? BrakeTemperatureCelsius,
-    double? GearboxTemperatureCelsius,
-    double? DamagePercent,
-    string? CurrentStintPlan,
-    string? ObedienceHint,
-    string? MoodHint,
-    EstimatedValueView? TyreCliffWindow,
-    EstimatedValueView? FuelMarginToFinish,
-    int? CarNumber = null);
+    string? Orders,
+    int? CarNumber = null,
+    int? GridPosition = null);
 
-public sealed record CornerValues(
-    double? FrontLeft,
-    double? FrontRight,
-    double? RearLeft,
-    double? RearRight);
-
+/// <summary>Strategy for the selected car.</summary>
 public sealed record RaceStrategyView(
     EstimatedValueView? PitWindow,
     TyreCompound? NextTyre,
@@ -45,27 +32,25 @@ public sealed record RaceStrategyView(
     EstimatedValueView? TimeLostIfPittingNow,
     IReadOnlyList<RivalPitProjectionView>? RivalProjections,
     EstimatedValueView? SafetyCarPitTimeSaved = null,
-    string? Recommendation = null);
+    string? Recommendation = null,
+    IReadOnlyList<RacePlan>? Plans = null,
+    IReadOnlyList<TyreLifeEstimate>? Tyres = null,
+    double? PitLossSeconds = null,
+    int? WindowStartLap = null,
+    int? WindowEndLap = null);
 
 public sealed record RivalPitProjectionView(
     string DriverName,
     EstimatedValueView? Undercut,
     EstimatedValueView? Overcut);
 
-// TODO(core): Expose battle closing rates, catch projections, and pass/defend probabilities.
-public sealed record BattleTargetView(
-    BattleTargetRelation Relation,
+/// <summary>The fight one of the player's cars is in.</summary>
+public sealed record BattleView(
+    int CarNumber,
     string DriverName,
-    string? IntervalSeconds,
-    string? ClosingRateSecondsPerLap,
-    EstimatedValueView? LapsToCatch,
-    EstimatedValueView? Probability);
-
-public enum BattleTargetRelation
-{
-    Ahead,
-    Behind
-}
+    TyreCompound Tyre,
+    int TyreAge,
+    BattleProjection Battle);
 
 public sealed record EstimatedValueView(
     string? Value,
@@ -102,7 +87,6 @@ public enum RadioMessageType
     RaceControl
 }
 
-// TODO(core): Provide weather state, rain probabilities, per-lap forecasts, and forecast confidence.
 public sealed record WeatherView(
     double? AirTemperatureCelsius,
     double? TrackTemperatureCelsius,
@@ -114,7 +98,8 @@ public sealed record WeatherView(
     int? RainProbabilityPercent,
     IReadOnlyList<WeatherForecastPoint>? Forecast,
     EstimateConfidence? ForecastConfidence,
-    string? EngineerAdvice);
+    string? EngineerAdvice,
+    int? RainLikelyLap = null);
 
 public sealed record WeatherForecastPoint(
     int Lap,
@@ -128,10 +113,18 @@ public enum TrackWetness
     Wet
 }
 
+/// <summary>
+/// The selected car round the lap. <see cref="Lap"/> and <see cref="Reference"/>
+/// are modelled speed traces at evenly spaced points; <see cref="SectorDeltas"/>
+/// has one entry for each sector run, against the reference lap.
+/// </summary>
 public sealed record TelemetryView(
     TelemetrySampleView? LatestSample,
-    IReadOnlyList<TelemetrySampleView>? LastLapSamples,
-    SectorTelemetryView? LastLapSectors);
+    IReadOnlyList<SpeedPoint>? Lap = null,
+    IReadOnlyList<SpeedPoint>? Reference = null,
+    IReadOnlyList<double>? SectorDeltas = null,
+    string? ReferenceName = null,
+    double? ReferenceSeconds = null);
 
 public sealed record TelemetrySampleView(
     double? SpeedKph,
@@ -145,17 +138,6 @@ public sealed record TelemetrySampleView(
     double? LapTimeSeconds = null,
     int? Sector = null);
 
-public sealed record SectorTelemetryView(
-    SectorSpeedAggregate? Sector1,
-    SectorSpeedAggregate? Sector2,
-    SectorSpeedAggregate? Sector3);
-
-public sealed record SectorSpeedAggregate(
-    double? AverageSpeedKph,
-    double? TopSpeedKph,
-    double? MinimumSpeedKph);
-
-// TODO(core): Emit filtered incidents, safety-car, flag, and weather-change events.
 public sealed record RaceControlLogView(
     IReadOnlyList<RaceControlMessageView> Messages);
 

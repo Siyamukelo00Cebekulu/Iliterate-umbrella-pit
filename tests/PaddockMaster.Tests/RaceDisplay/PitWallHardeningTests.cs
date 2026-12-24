@@ -53,9 +53,6 @@ public sealed class PitWallHardeningTests
                     null,
                     "1:30.000",
                     "1:29.000",
-                    new SectorTiming("30.000", SectorTimingClass.OverallBest),
-                    null,
-                    null,
                     "M",
                     4,
                     0,
@@ -102,12 +99,7 @@ public sealed class PitWallHardeningTests
                 null),
             Telemetry: new TelemetryView(
                 new TelemetrySampleView(280, 7, 11, 90, 0, 100, 80, 90),
-                new[]
-                {
-                    new TelemetrySampleView(220, 6, 10, 90, 0, 100, 80, 90),
-                    new TelemetrySampleView(280, 7, 11, 90, 0, 100, 80, 90)
-                },
-                null));
+                Enumerable.Range(0, 60).Select(at => new SpeedPoint(120 + at * 3, 7, 11, 100, 0)).ToArray()));
 
         console.Write(new PitWallScreenRenderer(new Theme(noColor: true, ascii: true)).Build(
             view,
@@ -116,8 +108,8 @@ public sealed class PitWallHardeningTests
 
         Assert.Contains("DELTA", console.Output);
         Assert.Contains("AIR 20.0C", console.Output);
-        Assert.Contains("RADIO | 1 UNREAD", console.Output);
-        Assert.Contains("+/-1 lap", console.Output);
+        Assert.Contains("RADIO - 1 UNREAD", console.Output);
+        Assert.All(console.Output, character => Assert.True(character < 128, $"{character}"));
         Assert.DoesNotContain("Δ", console.Output);
         Assert.DoesNotContain("°", console.Output);
         Assert.DoesNotContain("·", console.Output);

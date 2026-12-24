@@ -21,7 +21,7 @@ public sealed class PitWallScreenHost
     private readonly IRaceKeyInput _keyInput;
     private readonly PitWallCommandController _commandController;
     private const int CommandHistoryLimit = 20;
-    private const int MapFrameMs = 200;
+    private const int AnimationFrameMs = 200;
     private readonly StringBuilder _commandBuffer = new();
     private readonly List<string> _commandHistory = new();
     private int _historyIndex;
@@ -131,8 +131,6 @@ public sealed class PitWallScreenHost
         PitWallScreenFocus? focus = action switch
         {
             RaceHotkeyAction.FocusMap => PitWallScreenFocus.Map,
-            RaceHotkeyAction.FocusTiming => PitWallScreenFocus.Timing,
-            RaceHotkeyAction.FocusData => PitWallScreenFocus.Data,
             RaceHotkeyAction.FocusPitWall => PitWallScreenFocus.PitWall,
             RaceHotkeyAction.SwitchFocus => GetNextFocus(),
             _ => null
@@ -165,7 +163,7 @@ public sealed class PitWallScreenHost
                 input.Writer,
                 runCancellation.Token);
             int refreshRequested = 0;
-            long lastMapFrame = 0;
+            long lastAnimationFrame = 0;
             Task raceTask = _pacer.RunAsync(
                 _raceSession,
                 () => _commandController.SpeedMultiplier,
@@ -189,11 +187,11 @@ public sealed class PitWallScreenHost
                     }
 
                     bool refresh = Interlocked.Exchange(ref refreshRequested, 0) != 0;
-                    // The map moves the cars between ticks, a few times a second.
-                    if (_focus == PitWallScreenFocus.Map && !_commandController.IsPaused &&
-                        Environment.TickCount64 - lastMapFrame >= MapFrameMs)
+                    // Cars on the map and the telemetry move between ticks, a few times a second.
+                    if (!_commandController.IsPaused &&
+                        Environment.TickCount64 - lastAnimationFrame >= AnimationFrameMs)
                     {
-                        lastMapFrame = Environment.TickCount64;
+                        lastAnimationFrame = Environment.TickCount64;
                         refresh = true;
                     }
 
@@ -337,7 +335,7 @@ public sealed class PitWallScreenHost
         }
 
         TutorialStep? step = _tutorial?.Current;
-        if (step is not null && PitWallLayoutSelector.Select(_console.Profile.Width, _console.Profile.Height) != PitWallLayoutMode.TooSmall)
+        if (step is not null && PitWallLayoutSelector.Fits(_console.Profile.Width, _console.Profile.Height))
         {
             var screen = new Layout("Tutorial").SplitRows(
                 new Layout("Wall"),
