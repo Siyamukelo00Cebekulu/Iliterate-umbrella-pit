@@ -291,7 +291,7 @@ public sealed partial class GameSession
 
     internal static GameSession Restore(GameState state, NamePools namePools)
     {
-        var session = new GameSession(WithFullStaff(state), namePools);
+        var session = new GameSession(WithFullStaff(WithPersonNames(state)), namePools);
         if (session.ReviewFinishedSeason() is not null)
         {
             session.State = session.State with { RandomState = session._random.State };
@@ -544,7 +544,7 @@ public sealed partial class GameSession
         {
             new Staff(
                 _random.NextGuid(),
-                $"{leagueTeam.Name} Chief Engineer",
+                StaffRules.PersonName($"{leagueTeam.Name} Chief Engineer"),
                 "Chief Engineer",
                 engineerRating,
                 engineerRating,
@@ -552,7 +552,7 @@ public sealed partial class GameSession
                 Math.Max(0, engineerRating - 5)),
             new Staff(
                 _random.NextGuid(),
-                $"{leagueTeam.Name} Race Strategist",
+                StaffRules.PersonName($"{leagueTeam.Name} Race Strategist"),
                 "Race Strategist",
                 strategistRating,
                 Math.Max(0, strategistRating - 10),

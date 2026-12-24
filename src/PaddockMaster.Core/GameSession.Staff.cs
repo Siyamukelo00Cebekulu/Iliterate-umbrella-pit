@@ -32,6 +32,18 @@ public sealed partial class GameSession
         return state with { PlayerTeam = player, AiTeams = rivals, StaffMarket = market };
     }
 
+    /// <summary>Staff named after a team in an older save get a person's name; nothing else about them changes.</summary>
+    private static GameState WithPersonNames(GameState state)
+    {
+        static Team Rename(Team team) => team with { Staff = team.Staff.Select(StaffRules.WithPersonName).ToArray() };
+        return state with
+        {
+            PlayerTeam = state.PlayerTeam is null ? null : Rename(state.PlayerTeam),
+            AiTeams = state.AiTeams?.Select(Rename).ToArray(),
+            StaffMarket = state.StaffMarket?.Select(StaffRules.WithPersonName).ToArray()
+        };
+    }
+
     private int CurrentRound => State.Season is null ? 0 : State.Season.CurrentEventIndex + 1;
 
     private CommandResult ExecuteHireStaff(HireStaffCommand command)
