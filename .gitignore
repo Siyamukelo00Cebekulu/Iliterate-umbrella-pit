@@ -17,3 +17,4 @@ tests/PaddockMaster.Tests/BalanceProbe*.cs
 # Personal Claude Code settings
 .claude/settings.local.json
 docs/learning-guide.md
+docs/change-summary.md
