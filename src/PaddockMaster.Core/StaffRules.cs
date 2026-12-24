@@ -307,6 +307,31 @@ public static class StaffRules
         return Seats.Count;
     }
 
+    /// <summary>A person's name that is always the same for the same key, without using the game's dice.</summary>
+    internal static string PersonName(string key)
+    {
+        var random = new SeededRandom(StableHash($"name:{key}"));
+        return $"{FirstNames[random.NextInt(0, FirstNames.Length)]} {LastNames[random.NextInt(0, LastNames.Length)]}";
+    }
+
+    /// <summary>
+    /// Gives staff from older saves a person's name: rivals' senior staff were
+    /// called after their team ("Ion Racing Chief Engineer"), and one surname
+    /// was a real team's.
+    /// </summary>
+    internal static Staff WithPersonName(Staff member)
+    {
+        if (member.Name.EndsWith(" Chief Engineer", StringComparison.Ordinal) ||
+            member.Name.EndsWith(" Race Strategist", StringComparison.Ordinal))
+        {
+            return member with { Name = PersonName(member.Name) };
+        }
+
+        return member.Name.EndsWith(" Haas", StringComparison.Ordinal)
+            ? member with { Name = member.Name[..^"Haas".Length] + "Vogel" }
+            : member;
+    }
+
     /// <summary>A new member of staff with a generated name, age and contract.</summary>
     public static Staff Generate(SeededRandom random, string role, int seat, int rating)
     {
@@ -485,7 +510,7 @@ public static class StaffRules
 
     private static readonly string[] LastNames =
     {
-        "Moreau", "Haas", "Sato", "Brandt", "Ncube", "Diaz", "Ivanova", "Okoro", "Lund", "Mensah",
+        "Moreau", "Vogel", "Sato", "Brandt", "Ncube", "Diaz", "Ivanova", "Okoro", "Lund", "Mensah",
         "Albers", "Ferreira", "Tanaka", "Osei", "Lindqvist", "Mahlangu", "Rossi", "Novak", "Kowalski", "Dubois",
         "Nakamura", "Petrov", "Silva", "Jansen", "Kruger", "Bianchi", "Holm", "Achebe", "Varga", "Castillo"
     };
