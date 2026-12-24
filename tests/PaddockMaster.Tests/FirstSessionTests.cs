@@ -1,5 +1,6 @@
 ﻿using PaddockMaster.Cli;
 using PaddockMaster.Cli.RaceDisplay;
+using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Cli.RaceDisplay.Tutorial;
 using PaddockMaster.Cli.Screens;
 using PaddockMaster.Cli.Title;
@@ -31,10 +32,12 @@ public sealed class FirstSessionTests : IDisposable
     {
         var tutorial = new FirstSessionTutorial(new TutorialProgress(Started: true));
 
-        // A screen out of turn changes nothing and shows no card.
+        // A screen out of turn changes nothing; its card points back to Team HQ.
         tutorial.Visit(TutorialStop.Staff);
         Assert.Equal(TutorialStop.Hq, tutorial.Current);
-        Assert.Null(tutorial.TipFor("STAFF"));
+        FirstSessionTip back = tutorial.TipFor("STAFF")!;
+        Assert.Equal("NEXT: TEAM HQ", back.Title);
+        Assert.Contains("`ESC`", back.Task);
 
         tutorial.Visit(TutorialStop.Parts);
         Assert.Equal(TutorialStop.Parts, tutorial.Current);
@@ -133,6 +136,79 @@ public sealed class FirstSessionTests : IDisposable
 
         Assert.False(File.Exists(store.Path));
         Assert.Null(store.Load());
+    }
+
+    [Fact]
+    public void AfterEachKeyTheScreenThePlayerLandsOnSaysTheNextKey()
+    {
+        var tutorial = new FirstSessionTutorial(new TutorialProgress(Started: true, Done: new[] { 1 }));
+        string Task(string screen) => tutorial.TipFor(screen, new())!.Task;
+
+        Assert.Contains("`D`", Task("CAR & PARTS · NO-01"));
+        tutorial.VisitDevelopment(projectRunning: false);
+        Assert.Contains("`ENTER`", Task("DEVELOPMENT · FLOOR"));
+
+        // The project starts: the card moves on with the player, one key at a time.
+        Assert.False(tutorial.Complete(TutorialStop.Development));
+        Assert.Equal("NEXT: STAFF", tutorial.TipFor("DEVELOPMENT · FLOOR")!.Title);
+        Assert.Contains("`ESC`", Task("DEVELOPMENT · FLOOR"));
+        Assert.Contains("`ESC`", Task("CAR & PARTS · NO-01"));
+        Assert.Contains("`S`", Task("TEAM HQ"));
+
+        tutorial.Visit(TutorialStop.Staff);
+        Assert.Contains("`V`", Task("STAFF"));
+    }
+
+    [Fact]
+    public void AProjectStartedBeforeTheDevelopmentCardCountsAsThatStepDone()
+    {
+        var waiting = new FirstSessionTutorial(new TutorialProgress(Started: true, Done: new[] { 1, 2 }));
+        waiting.VisitDevelopment(projectRunning: false);
+        Assert.Equal(TutorialStop.Development, waiting.Current);
+
+        // Slots full or the part already building: the card can't ask for another.
+        var started = new FirstSessionTutorial(new TutorialProgress(Started: true, Done: new[] { 1, 2 }));
+        started.VisitDevelopment(projectRunning: true);
+        Assert.Equal(TutorialStop.Staff, started.Current);
+
+        // Opening the upgrades from Car & parts finishes that step first.
+        var fromParts = new FirstSessionTutorial(new TutorialProgress(Started: true, Done: new[] { 1 }));
+        fromParts.VisitDevelopment(projectRunning: true);
+        Assert.Equal(TutorialStop.Staff, fromParts.Current);
+    }
+
+    [Fact]
+    public void EveryPointerAsksForOneKeyAndFitsTheCard()
+    {
+        const int inner = 76;
+        string[] screens = { "TEAM HQ", "CAR & PARTS · NO-01", "DEVELOPMENT · FLOOR", "STAFF", "TEAM VIEW", "CIRCUIT GUIDE · SPA" };
+        var contexts = new FirstSessionTutorial.HqContext[] { new(), new(CarOpen: false) };
+        foreach (TutorialStop current in Enum.GetValues<TutorialStop>())
+        {
+            var tutorial = new FirstSessionTutorial(
+                new TutorialProgress(Started: true, Done: Enumerable.Range(1, (int)current - 1).ToArray()));
+            foreach (string screen in screens)
+            {
+                foreach (FirstSessionTutorial.HqContext hq in contexts)
+                {
+                    FirstSessionTip tip = tutorial.TipFor(screen, hq)!;
+                    Assert.NotNull(tip);
+                    Assert.All(tip.Lines, line => Assert.True(TutorialCard.Plain(line).Length <= inner, line));
+                    Assert.True(TutorialCard.Plain(tip.Task).Length <= inner - 2, tip.Task);
+                    if (tip.Title.StartsWith("NEXT:", StringComparison.Ordinal))
+                    {
+                        Assert.True(tip.Task.Count(character => character == '`') == 2, $"{screen} → {current}: {tip.Task}");
+                    }
+                }
+            }
+        }
+
+        // The steps whose cards used to chain keys now ask for one.
+        foreach (TutorialStop stop in new[] { TutorialStop.Parts, TutorialStop.Development, TutorialStop.Practice })
+        {
+            string task = FirstSessionTutorial.Tip(stop, new()).Task;
+            Assert.True(task.Count(character => character == '`') == 2, task);
+        }
     }
 
     [Fact]
@@ -363,8 +439,8 @@ public sealed class FirstSessionTests : IDisposable
     }
 
     [Theory]
-    [InlineData(SessionKind.Practice, "TUTORIAL · 1/5 · PRACTICE")]
-    [InlineData(SessionKind.Qualifying, "TUTORIAL · 1/4 · QUALIFYING")]
+    [InlineData(SessionKind.Practice, "TUTORIAL · 1/7 · PRACTICE")]
+    [InlineData(SessionKind.Qualifying, "TUTORIAL · 1/5 · QUALIFYING")]
     public void TheRehearsalSessionShowsItsCardUnderTheSessionAtEightyByTwentyFour(SessionKind kind, string heading)
     {
         GameSession session = CreateSession(startSeason: true);
@@ -393,10 +469,134 @@ public sealed class FirstSessionTests : IDisposable
         Assert.Contains(heading, text);
         Assert.Contains("Press SPACE to start the clock.", text);
         Assert.Contains("YOUR CARS", text);
-        Assert.Contains("New S", text);
-        Assert.Contains(SessionScreenRenderer.Hints, text);
+        Assert.Contains("MAP · SPA", text);
+        Assert.Contains(kind == SessionKind.Practice ? "SETUP car 1" : "DROP ZONE", text);
+        Assert.Contains("? help  1/2 car  run soft", text);
         Assert.Contains("Nothing in it counts for your career.", text);
         Assert.DoesNotContain("...", text);
+    }
+
+    [Theory]
+    [InlineData(SessionKind.Practice, "long run", "PACE")]
+    [InlineData(SessionKind.Qualifying, "run soft", "READ THE LAP")]
+    public void CarsSentOutBeforeTheirCardsAreNotAskedForAgain(SessionKind kind, string run, string next)
+    {
+        GameSession session = CreateSession(startSeason: true);
+        GameSession rehearsal = session.CreateRehearsal();
+        TrackSession track = rehearsal.CreateTrackSession(kind, simulate: false);
+        IReadOnlyList<TutorialStep> steps = kind == SessionKind.Practice
+            ? FirstSessionTutorial.PracticeSteps()
+            : FirstSessionTutorial.QualifyingSteps();
+        var host = new SessionScreenHost(
+            new TestConsole(),
+            track,
+            "Northstar",
+            "Spa",
+            new Theme(),
+            // From the step after SPACE: those are the cards that ask for a run.
+            tutorial: new RaceTutorial(steps.Skip(1).ToArray()));
+
+        // Both cars go out first; once on track, a car refuses another run,
+        // so a card asking for one again could never be done.
+        host.Submit("2");
+        host.Submit(run);
+        host.Submit("1");
+        host.Submit(run);
+        track.Step();
+        Assert.Contains("already on track", Rejected(host, run));
+        host.StepTutorial();
+
+        Assert.Equal(next, host.Tutorial!.Current!.Title);
+    }
+
+    [Theory]
+    [InlineData(SessionKind.Practice)]
+    [InlineData(SessionKind.Qualifying)]
+    public async Task APlayerWhoDoesWhatEachCardAsksReachesTheEnd(SessionKind kind)
+    {
+        TrackSession track = CreateSession(startSeason: true).CreateRehearsal().CreateTrackSession(kind, simulate: false);
+        IReadOnlyList<TutorialStep> steps = kind == SessionKind.Practice
+            ? FirstSessionTutorial.PracticeSteps()
+            : FirstSessionTutorial.QualifyingSteps();
+        var tutorial = new RaceTutorial(steps);
+        var player = new CardFollower(tutorial, track);
+        var host = new SessionScreenHost(
+            new TestConsole().Width(80).Height(24),
+            track,
+            "Northstar",
+            "Spa",
+            new Theme(),
+            PaddockMaster.Cli.Help.HelpContent.Load(Path.Combine(AppContext.BaseDirectory, "content", "help.json")),
+            // A slice every few ms, slow enough for the player to answer each card.
+            new RacePacer((_, token) => Task.Delay(TimeSpan.FromMilliseconds(1), token)),
+            player,
+            (_, token) => Task.Delay(TimeSpan.FromMilliseconds(1), token),
+            tutorial);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+
+        await host.RunAsync(8, timeout.Token);
+
+        Assert.True(tutorial.IsFinished, $"Stuck on {tutorial.Current?.Title}.");
+        Assert.Equal(steps.Select(step => step.Title), player.Seen);
+        Assert.Equal(2, track.CommandHistory.Select(item => item.Command).OfType<SessionRunCommand>().Select(run => run.DriverName).Distinct().Count());
+        Assert.Equal(kind == SessionKind.Practice, track.CommandHistory.Any(item => item.Command is SessionSetupCommand));
+    }
+
+    /// <summary>Types exactly the keys the card on screen marks in its task, again if the card is still there later.</summary>
+    private sealed class CardFollower(RaceTutorial tutorial, TrackSession track) : IRaceKeyInput
+    {
+        public List<string> Seen { get; } = new();
+
+        public async Task ReadKeysAsync(System.Threading.Channels.ChannelWriter<ConsoleKeyInfo> writer, CancellationToken cancellationToken)
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                TutorialStep? step = tutorial.Current;
+                if (step is not null)
+                {
+                    if (Seen.LastOrDefault() != step.Title)
+                    {
+                        Seen.Add(step.Title);
+                    }
+
+                    foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(step.Task, "`([^`]+)`"))
+                    {
+                        // A card that only mentions an order does not ask for it.
+                        if (step.Title != "READ THE LAP")
+                        {
+                            Type(writer, match.Groups[1].Value);
+                        }
+                    }
+                }
+                else if (track.IsFinished)
+                {
+                    Type(writer, "ENTER");
+                }
+
+                await Task.Delay(40, cancellationToken);
+            }
+        }
+
+        private static void Type(System.Threading.Channels.ChannelWriter<ConsoleKeyInfo> writer, string keys)
+        {
+            IEnumerable<ConsoleKeyInfo> pressed = keys switch
+            {
+                "SPACE" => new[] { new ConsoleKeyInfo(' ', ConsoleKey.Spacebar, false, false, false) },
+                "ENTER" => new[] { new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false) },
+                "ESC" => new[] { new ConsoleKeyInfo('\u001b', ConsoleKey.Escape, false, false, false) },
+                _ => keys.Select(character => new ConsoleKeyInfo(character, ConsoleKey.A, false, false, false))
+            };
+            foreach (ConsoleKeyInfo key in pressed)
+            {
+                writer.TryWrite(key);
+            }
+        }
+    }
+
+    private static string Rejected(SessionScreenHost host, string run)
+    {
+        host.Submit(run);
+        return host.Feedback ?? string.Empty;
     }
 
     public void Dispose()

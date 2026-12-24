@@ -398,8 +398,8 @@ public sealed partial class RaceSimulation
         int? flagLaps = _flag == TrackFlag.Green
             ? null
             : (int)Math.Ceiling(Math.Max(0, _flagUntilTick - _currentTick) / (double)SectorsPerLap);
-        double air = Math.Round(12 + 12 * _circuit.Heat - 6 * _rain, 1);
-        double track = Math.Round(air + 14 * _circuit.Heat * (1 - _wetness), 1);
+        double air = RaceWeather.AirTemperature(_circuit.Heat, _rain);
+        double track = RaceWeather.TrackTemperature(air, _circuit.Heat, _wetness);
         return new RaceConditionsSnapshot(
             _flag,
             flagLaps,

@@ -2,7 +2,15 @@ using PaddockMaster.Cli.RaceDisplay.Layouts;
 
 namespace PaddockMaster.Cli.RaceDisplay.Tutorial;
 
-/// <summary>What the tutorial can see of the pit wall at one moment.</summary>
+/// <summary>
+/// What the tutorial can see of the pit wall at one moment. The counts run
+/// from the start of the session, so an order given before its step still
+/// counts: <see cref="PitCalls"/> is pit calls (or practice and qualifying
+/// runs) for either car, <see cref="SecondCarCalls"/> those for car 2,
+/// <see cref="SetupOrders"/> setup changes in practice, and
+/// <see cref="SpeedOrders"/> every accepted <c>speed</c> order, even one that
+/// keeps the speed it had.
+/// </summary>
 public sealed record TutorialSignals(
     int Ticks,
     bool Paused,
@@ -12,14 +20,19 @@ public sealed record TutorialSignals(
     int Speed,
     int PaceChanges,
     int PitCalls,
-    int HelpOpens);
+    int HelpOpens,
+    int SpeedOrders = 0,
+    int SecondCarCalls = 0,
+    int SetupOrders = 0);
 
 /// <summary>
 /// One lesson: what to read, what to do, and how to tell it was done.
 /// In <see cref="Lines"/> and <see cref="Task"/>, <c>{TIMING}</c> marks a place
 /// on screen to look at and <c>`F2`</c> marks a key or command to use; the card
 /// colours them so the player's eye goes to the right spot.
-/// <see cref="Done"/> compares the signals from when the step appeared with now.
+/// <see cref="Done"/> gets the signals from when the step appeared and now.
+/// A task is done whenever the player did it, before the step too, so it is
+/// judged on the session's counts; only a step that just waits uses the first.
 /// </summary>
 public sealed record TutorialStep(
     string Title,
@@ -38,8 +51,11 @@ public enum TutorialRequest
 /// <summary>
 /// The guided race. Each step appears a lap after the last one was done: the
 /// race pauses, a card explains one thing and asks the player to try it, and
-/// the race carries on once they have. The pacer asks <see cref="HoldsAt"/>
-/// before every tick, so a step never slips past while the screen catches up.
+/// the race carries on once they have. A step the player has already done
+/// (they found the key before the card asked) is passed over, so the
+/// tutorial never waits for an order the race would refuse a second time.
+/// The pacer asks <see cref="HoldsAt"/> before every tick, so a step never
+/// slips past while the screen catches up.
 /// </summary>
 public sealed class RaceTutorial
 {
@@ -125,16 +141,23 @@ public sealed class RaceTutorial
                     return TutorialRequest.None;
                 }
 
-                _index++;
-                if (_index >= _steps.Count)
+                while (++_index < _steps.Count)
                 {
-                    _finished = true;
-                    return TutorialRequest.None;
+                    TutorialStep next = _steps[_index];
+                    // Judge it as the card would show it: a pausing step stops the race.
+                    TutorialSignals shown = next.PausesRace ? now with { Paused = true } : now;
+                    if (next.Done(shown, shown))
+                    {
+                        continue;
+                    }
+
+                    _presenting = true;
+                    _start = now;
+                    return next.PausesRace ? TutorialRequest.Pause : TutorialRequest.None;
                 }
 
-                _presenting = true;
-                _start = now;
-                return _steps[_index].PausesRace ? TutorialRequest.Pause : TutorialRequest.None;
+                _finished = true;
+                return TutorialRequest.None;
             }
 
             TutorialStep step = _steps[_index];
@@ -182,7 +205,7 @@ public sealed class RaceTutorial
                 "opposite. STD sits between them. See it under {YOUR CARS}."
             },
             "Press `+` or `-` to change the selected car's pace.",
-            (start, now) => now.PaceChanges > start.PaceChanges),
+            (_, now) => now.PaceChanges > 0),
         new TutorialStep(
             "TIMING SCREEN",
             new[]
@@ -218,7 +241,7 @@ public sealed class RaceTutorial
                 "selected car. A pit call waits for the pit entry; `pit cancel` undoes it."
             },
             "Type `pit now hard` and press `ENTER`.",
-            (start, now) => now.PitCalls > start.PitCalls),
+            (_, now) => now.PitCalls > 0),
         new TutorialStep(
             "RACE SPEED",
             new[]
@@ -227,7 +250,7 @@ public sealed class RaceTutorial
                 "and the pit wall still takes commands while it is paused."
             },
             "Type `speed 4` and press `ENTER`.",
-            (start, now) => now.Speed != start.Speed),
+            (_, now) => now.SpeedOrders > 0),
         new TutorialStep(
             "HELP",
             new[]
@@ -236,7 +259,7 @@ public sealed class RaceTutorial
                 "race pauses while it is open."
             },
             "Press `?` to open the help, then `ESC` to close it.",
-            (start, now) => now.HelpOpens > start.HelpOpens && !now.HelpOpen),
+            (_, now) => now.HelpOpens > 0 && !now.HelpOpen),
         new TutorialStep(
             "YOU'RE READY",
             new[]

@@ -37,8 +37,10 @@ public sealed record TutorialProgress(bool Started = false, bool Skipped = false
 /// rehearsal weekend (practice, qualifying and a race on a copy of the
 /// career, so none of it counts) before the season's real weekend opens.
 /// A step is done when the player reaches the next step's screen or does
-/// what the card asks; a screen's card shows only while it is the current
-/// step. The CLI only reads this; nothing here touches the career.
+/// what the card asks. Each card asks for one key: a screen shows its own
+/// card while it is the current step, and every other tutorial screen shows
+/// the next key on the way there, so nothing has to be remembered.
+/// The CLI only reads this; nothing here touches the career.
 /// </summary>
 public sealed class FirstSessionTutorial
 {
@@ -96,6 +98,20 @@ public sealed class FirstSessionTutorial
         }
     }
 
+    /// <summary>
+    /// The player opened a part's upgrades. A project already running counts
+    /// as the Development step done: the player started one before the card
+    /// asked, and the slots may not take another.
+    /// </summary>
+    public void VisitDevelopment(bool projectRunning)
+    {
+        Visit(TutorialStop.Development);
+        if (projectRunning)
+        {
+            Complete(TutorialStop.Development);
+        }
+    }
+
     /// <summary>The player did what <paramref name="stop"/>'s card asked. Returns true when that finished the tutorial.</summary>
     public bool Complete(TutorialStop stop)
     {
@@ -121,8 +137,8 @@ public sealed class FirstSessionTutorial
             return Tip(stop, hq ?? new HqContext());
         }
 
-        // Team HQ always points the way to the current step.
-        return stop == TutorialStop.Hq ? Pointer(current, hq ?? new HqContext()) : null;
+        // Every other tutorial screen points the way to the current step.
+        return Pointer(current, stop, hq ?? new HqContext());
     }
 
     /// <summary>Which stop a framed screen belongs to.</summary>
@@ -165,19 +181,19 @@ public sealed class FirstSessionTutorial
             },
             hq.CarOpen
                 ? "Press `C` for Car & parts, or `ENTER` on it"
-                : "Press `ENTER` on the green bar to set up the team, then `C`"),
+                : "Press `ENTER` on the green bar to set up the team"),
         TutorialStop.Parts => new(2, "CAR & PARTS", new[]
             {
                 "Every part wears. {LEFT} is races until it fails; {RISK} is the chance.",
-                "The car on the right lights up the part you have selected."
+                "The car lights up the selected part; `ENTER` does what the green bar says."
             },
-            "`ENTER` on the green bar acts on the part; `D` opens its upgrades"),
+            "Press `D` for the selected part's upgrades"),
         TutorialStop.Development => new(3, "DEVELOPMENT", new[]
             {
                 "Each branch improves the part a different way, with the time it gains",
                 "at each track, the cost and the odds. Picking one locks the others."
             },
-            "`ENTER` starts a project; then `ESC` to Team HQ and `S` for staff"),
+            "Press `ENTER` on a branch to start a project"),
         TutorialStop.Staff => new(4, "STAFF", new[]
             {
                 "Your people. Better ratings build upgrades faster and fail less.",
@@ -195,7 +211,7 @@ public sealed class FirstSessionTutorial
                 "The {TRACK} corner by corner, what it asks of a car, and the weather.",
                 "Practice is where the team learns it: laps build the car's setup."
             },
-            $"`ESC`, then `ENTER` on {TryPractice} at Team HQ"),
+            $"Press `ESC`: {TryPractice} waits at Team HQ"),
         TutorialStop.Qualifying => new(7, "QUALIFYING", QualifyingWhy, $"`ENTER` on {TryQualifying} at Team HQ"),
         _ => new(8, "RACE", RaceWhy, $"`ENTER` on {TryRace} at Team HQ")
     };
@@ -218,11 +234,16 @@ public sealed class FirstSessionTutorial
         "When it ends, the season's own weekend unlocks and counts for points."
     };
 
-    /// <summary>Team HQ's card while the current step is on another screen.</summary>
-    private static FirstSessionTip Pointer(TutorialStop current, HqContext hq)
+    /// <summary>
+    /// The card on <paramref name="screen"/> while the current step is
+    /// somewhere else: why the next step matters and the one key that heads
+    /// there from this screen. The next screen then gives the key after that.
+    /// </summary>
+    private static FirstSessionTip Pointer(TutorialStop current, TutorialStop screen, HqContext hq)
     {
         IReadOnlyList<string> why = current switch
         {
+            TutorialStop.Hq => new[] { "Team HQ is home: everything between races starts there.", string.Empty },
             TutorialStop.Parts => new[] { "Condition, races left and risk for every part on the car.", string.Empty },
             TutorialStop.Development => new[] { "Every part has an upgrade tree: pick one path and the rest lock.", string.Empty },
             TutorialStop.Staff => new[] { "Good staff make projects faster and safer.", string.Empty },
@@ -231,17 +252,19 @@ public sealed class FirstSessionTutorial
             TutorialStop.Qualifying => QualifyingWhy,
             _ => RaceWhy
         };
-        string task = current switch
+        string task = (screen, current) switch
         {
-            TutorialStop.Parts or TutorialStop.Development when !hq.CarOpen =>
+            (TutorialStop.Hq, TutorialStop.Parts or TutorialStop.Development) when !hq.CarOpen =>
                 "Press `ENTER` on the green bar to set up the team first",
-            TutorialStop.Parts => "Press `C` for Car & parts",
-            TutorialStop.Development => "Press `C`, then `D` on any part",
-            TutorialStop.Staff => "Press `S` for staff",
-            TutorialStop.TeamView => "Press `V` for the team view",
-            TutorialStop.Practice => $"`ENTER` on {TryPractice}; nothing in it counts",
-            TutorialStop.Qualifying => $"`ENTER` on {TryQualifying}; nothing in it counts",
-            _ => $"`ENTER` on {TryRace}; nothing in it counts"
+            (TutorialStop.Hq, TutorialStop.Parts or TutorialStop.Development) => "Press `C` for Car & parts",
+            (TutorialStop.Hq, TutorialStop.Staff) => "Press `S` for staff",
+            (TutorialStop.Hq, TutorialStop.TeamView) => "Press `V` for the team view",
+            (TutorialStop.Hq, TutorialStop.Practice) => $"`ENTER` on {TryPractice}; nothing in it counts",
+            (TutorialStop.Hq, TutorialStop.Qualifying) => $"`ENTER` on {TryQualifying}; nothing in it counts",
+            (TutorialStop.Hq, _) => $"`ENTER` on {TryRace}; nothing in it counts",
+            (TutorialStop.Parts, TutorialStop.Development) => "Press `D` for the selected part's upgrades",
+            (TutorialStop.Staff, TutorialStop.TeamView) => "Press `V` for the team view",
+            _ => "Press `ESC` to head back to Team HQ"
         };
         return new((int)current, $"NEXT: {Name(current).ToUpperInvariant()}", why, task);
     }
@@ -253,8 +276,8 @@ public sealed class FirstSessionTutorial
             "PRACTICE",
             new[]
             {
-                "{TIMING} lists every car's best lap. {YOUR CARS} shows yours, in the",
-                "garage until you send them out; {SESSION} has the clock and the track."
+                "{MAP} shows every car on track and {TIMING} the best laps, like the race.",
+                "{YOUR CARS} wait in the garage until you send them out."
             },
             "Press `SPACE` to start the clock.",
             (_, now) => !now.Paused),
@@ -266,16 +289,25 @@ public sealed class FirstSessionTutorial
                 "`run soft 3` is three laps on softs. Laps build setup and teach tyres."
             },
             "Type `run soft 3` and press `ENTER`.",
-            (start, now) => now.PitCalls > start.PitCalls),
+            (_, now) => now.PitCalls > 0),
+        new TutorialStep(
+            "PACE",
+            new[]
+            {
+                "PUSH is quicker but wears the tyres and risks mistakes; SAVE does the",
+                "opposite. `-` steps down again. See it under {YOUR CARS}."
+            },
+            "Press `+` to push.",
+            (_, now) => now.PaceChanges > 0),
         new TutorialStep(
             "THE SECOND CAR",
             new[]
             {
                 "`2` picks car 2 and `1` car 1; every order goes to the picked car.",
-                "`abort` calls the picked car back to the garage."
+                "`long run` is six laps on mediums, to learn how long they last."
             },
-            "Press `2`, type `run medium 3` and press `ENTER`.",
-            (start, now) => now.PitCalls > start.PitCalls),
+            "Press `2`, type `long run` and press `ENTER`.",
+            (_, now) => now.SecondCarCalls > 0),
         new TutorialStep(
             "SPEED AND SKIP",
             new[]
@@ -284,13 +316,24 @@ public sealed class FirstSessionTutorial
                 "and runs the rest at once, the same as Sim practice at Team HQ."
             },
             "Press `?` for every order, then `ESC` to close it.",
-            (start, now) => now.HelpOpens > start.HelpOpens && !now.HelpOpen),
+            (_, now) => now.HelpOpens > 0 && !now.HelpOpen),
+        // The car has to come back first, so the clock runs while this one waits.
+        new TutorialStep(
+            "SETUP",
+            new[]
+            {
+                "After a run the driver names the weakest part. When {YOUR CARS} says",
+                "car 1 is IN GARAGE, `setup` works on that part for four minutes."
+            },
+            "Press `1`, type `setup` and press `ENTER`.",
+            (_, now) => now.SetupOrders > 0,
+            PausesRace: false),
         new TutorialStep(
             "KEEP LAPPING",
             new[]
             {
-                "Watch the setup climb under {YOUR CARS} as the laps add up. When",
-                "the clock runs out, a key shows the timesheet."
+                "More laps and setup changes raise SETUP, worth up to +5 race pace.",
+                "When the clock runs out, a key shows the timesheet."
             },
             "Nothing in this session counts.",
             (start, now) => now.Ticks >= start.Ticks + 2 * RaceTutorial.TicksBetweenSteps,
@@ -313,11 +356,11 @@ public sealed class FirstSessionTutorial
             "SET A LAP",
             new[]
             {
-                "{TIMING} marks the drop zone: end a round below that line and you",
-                "are out. Soft tyres are the quickest over one lap."
+                "{TIMING} marks the drop zone in red: end a round below that line and",
+                "you are out. Soft tyres are the quickest over one lap."
             },
             "Type `run soft` and press `ENTER`.",
-            (start, now) => now.PitCalls > start.PitCalls),
+            (_, now) => now.PitCalls > 0),
         new TutorialStep(
             "BOTH CARS",
             new[]
@@ -326,7 +369,17 @@ public sealed class FirstSessionTutorial
                 "first: `2` on an empty line."
             },
             "Press `2`, type `run soft` and press `ENTER`.",
-            (start, now) => now.PitCalls > start.PitCalls),
+            (_, now) => now.SecondCarCalls > 0),
+        new TutorialStep(
+            "READ THE LAP",
+            new[]
+            {
+                "On a lap, {YOUR CARS} shows each sector and the place you are on for.",
+                "Sector colours: purple best of all, green your own best, yellow slower."
+            },
+            "Watch the sectors come in; `box` gives up a bad lap.",
+            (start, now) => now.Ticks >= start.Ticks + RaceTutorial.TicksBetweenSteps,
+            PausesRace: false),
         new TutorialStep(
             "EVERY ROUND",
             new[]

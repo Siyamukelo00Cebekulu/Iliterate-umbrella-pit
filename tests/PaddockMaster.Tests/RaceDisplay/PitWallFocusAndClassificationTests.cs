@@ -175,6 +175,56 @@ public sealed class PitWallFocusAndClassificationTests
         Assert.Contains("Sam Racer", console.Output);
     }
 
+    [Fact]
+    public async Task TheChequeredFlagStaysUpUntilTheNextKey()
+    {
+        var console = new TestConsole().Width(120).Height(40);
+        var session = new FakeRaceSession(CreateRaceView());
+        var keys = new HeldKeys();
+        int framesAtFlag = 0;
+        var host = new PitWallScreenHost(
+            console,
+            session,
+            Guid.NewGuid(),
+            new Theme(noColor: true),
+            new RacePacer((_, _) => Task.CompletedTask),
+            keys,
+            frameDelay: (_, token) =>
+            {
+                // A key pressed during the race must not skip the flag.
+                if (session.IsFinished && ++framesAtFlag == 5)
+                {
+                    keys.Press(' ');
+                }
+
+                return Task.Delay(1, token);
+            })
+        {
+            WaitAtFlag = true
+        };
+
+        await host.RunAsync(speedMultiplier: 8).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(framesAtFlag >= 5);
+        Assert.Contains("CHEQUERED FLAG - CLASSIFICATION · PRESS ANY KEY", console.Output);
+    }
+
+    /// <summary>Keys the test presses one at a time; never runs out on its own.</summary>
+    private sealed class HeldKeys : IRaceKeyInput
+    {
+        private System.Threading.Channels.ChannelWriter<ConsoleKeyInfo>? _writer;
+
+        public Task ReadKeysAsync(System.Threading.Channels.ChannelWriter<ConsoleKeyInfo> writer, CancellationToken cancellationToken)
+        {
+            _writer = writer;
+            // A key already waiting when the race ends is flushed, not taken as the answer.
+            writer.TryWrite(new ConsoleKeyInfo('x', ConsoleKey.X, false, false, false));
+            return Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+
+        public void Press(char key) => _writer!.TryWrite(new ConsoleKeyInfo(key, ConsoleKey.NoName, false, false, false));
+    }
+
     private static ConsoleKeyInfo CreateFunctionKey(ConsoleKey key)
     {
         return new ConsoleKeyInfo('\0', key, false, false, false);

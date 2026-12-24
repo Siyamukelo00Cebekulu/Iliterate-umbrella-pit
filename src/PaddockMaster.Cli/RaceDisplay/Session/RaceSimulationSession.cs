@@ -902,6 +902,12 @@ public sealed class RaceSimulationSession : IRaceSession
             return Reject("The requested pit lap is after the end of the race.");
         }
 
+        if (boxLap == _totalLaps)
+        {
+            // The stop would be served at the flag: the whole pit loss, nothing back.
+            return Reject("No stop on the last lap: the car would lose the pit time at the flag.");
+        }
+
         if (!TryQueue(
             new PitCommand(tyre, _playerTeamName, driverName),
             tick,
