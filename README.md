@@ -328,36 +328,38 @@ car, and two development slots for new parts.
 
 ### Qualifying
 
-Practice and qualifying run live on one timing screen. You send each car out with `run` and
-watch the laps come in; the red drop zone shows who is out of Q1 and Q2.
+Practice and qualifying run live on the same map screen as the race. You send each car out
+with `run`, set its pace with `+` and `-`, and watch the laps come in; the red drop zone
+shows who is out of Q1 and Q2. In practice the drivers say what is wrong with the car, and
+`setup` works on it. This is qualifying at 80x24; a larger terminal shows more.
 
 <details>
 <summary>Show qualifying</summary>
 
 ```text
- QUALIFYING Q1 · 03:36 LEFT · SUZUKA                        TRACK DRY  SPEED 1x
- ┌─ TIMING ─────────────────────────────────┐ ┌─ YOUR CARS ────────────────────┐
- │  P  DRIVER          BEST    GAP T STATUS │ │ ► 1 I. Hassan     P10 1:28.808 │
- │  1  L. Laurent  1:27.395     --   pit    │ │   in the garage                │
- │  2  Niko Berg   1:28.264 +0.869   pit    │ │   time for one lap: go now     │
- │  3  E. Tanaka   1:28.283 +0.888   pit    │ │   2 K. Nakamura   P20 -:--.--- │
- │  4  Niko Costa  1:28.429 +1.034   pit    │ │   in the garage                │
- │  5  Luca Costa  1:28.452 +1.057   pit    │ │   time for one lap: go now     │
- │  6  Zara Costa  1:28.486 +1.091   pit    │ └────────────────────────────────┘
- │  7  Oscar Berg  1:28.702 +1.307   pit    │ ┌─ SESSION ──────────────────────┐
- │                   ···                    │ │ Track   0% wet · rain none     │
- │ 10 ►I. Hassan   1:28.808 +1.413   pit    │ │ Rubber -0.3s a lap             │
- │                   ···                    │ │ New S3 M2 H2 I3 W2 +1 used     │
- │ 15  Elena Sato  1:29.506 +2.111 S S3     │ │ Cut P15 1:29.506               │
- │        ─ DROP ZONE: P16-P20 OUT ─        │ │                                │
- │ 16  R. Torres   1:29.668 +2.273 S S2     │ │                                │
- │                   ···                    │ │                                │
- │ 20 ►K. Nakamura -:--.---          pit    │ │                                │
- └──────────────────────────────────────────┘ └────────────────────────────────┘
-┌─ CAR 1 ──────────────────────────────────────────────────────────────────────┐
-│ > run soft 2_            1/2 car · run [tyre] [laps] · abort · skip · ? help │
-└──────────────────────────────────────────────────────────────────────────────┘
- 1 / 2 select a car · Space pause · speed 1|2|4|8 · skip hands the cars to the …
+Q1 [######----]   7:12 LEFT  SPEED 1x  ● GREEN   TRACK 35°C · DRY · RAIN NONE
+╭─MAP · SILVERSTONE────────────────────╮╭─TIMING · Q1──────────────────────────╮
+│                ⣠⠤⠤⠤▮⠒⠒⠲⣄             ││   P DRIVER           BEST    GAP STA │
+│              ⢀⡞⣡⣄⡀     ⢸⡀            ││   1 Lina Laurent 1:27.238   POLE GAR │
+│              ⠸⠤⠇ ⠙⢦⡀    ⡇            ││   2 Lina Tanaka  1:27.801 +0.563 GAR │
+│            STOWE   ⠙⢦⡀  ⡇            ││ ►12 Idris Hassan 1:29.527 +2.289 PSH │
+│                      ⠈⠳⡄⢸            ││ ►14 Kai Nakamura 1:29.632 +2.394 GAR │
+│          COPSE     ⣠1⠻⣤⠇⢾            ││  15 Zara Moreau  1:29.869 +2.631 OUT │
+│               ⣰⠋⠉⠉⠉⠁   ⢀⣨⠇           ││ ── DROP ZONE · P16-P20 OUT ───────── │
+│             ⢠⠞⠁       ⢠⠏             ││  16 Sofia Rossi  1:30.073 +2.835 GAR │
+│            ⡴⠋        ⣰⠋              ││ S1 -0.270  S2 -0.405  S3 ...         │
+│            ⠳⣤⢤⡀     ⣰⠃               ││ PREDICTED 1:29.014 → P10             │
+│    LUFFIELD   ⠳⣄   ⡰⠃                ││ CUT FOR Q2  P15 1:29.869             │
+│                ⠈⢧⣀⡼⠁                 ││ NEW TYRES S2 M2 H2 I3 W2 +2 used     │
+│ 1 2 you ● lap ○ out/in  GARAGE 16    ││ TRACK  rubbering in, -0.2s a lap     │
+╰──────────────────────────────────────╯╰──────────────────────────────────────╯
+╭─YOUR CARS────────────────────────────────────────────────────────────────────╮
+│ 1 I. HASSAN    P12 1:29.527 S  0L █████  4kg STD  PUSH LAP S2 -0.405 for P10 │
+│ 2 K. NAKAMURA  P14 1:29.632 -             -- STD  IN GARAGE                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ CAR 1 > _  ? help  1/2 car  run soft  abort lap  box  +/- pace  Space pause  │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 </details>

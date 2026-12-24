@@ -929,7 +929,7 @@ public sealed partial class RaceSimulation
             RaceWeather.WearMultiplier(runtime.Tyre, _wetness);
     }
 
-    private static double PaceWear(PaceMode paceMode)
+    internal static double PaceWear(PaceMode paceMode)
     {
         return paceMode switch
         {
@@ -1335,16 +1335,19 @@ public sealed partial class RaceSimulation
         return wear * rate + overLife * overLife * 0.08;
     }
 
+    /// <summary>Kilograms a lap at an average circuit, before the car and the mix.</summary>
+    internal static double BaseFuelBurn(PaceMode paceMode) => paceMode switch
+    {
+        PaceMode.Push => 3.6,
+        PaceMode.Conserve => 2.4,
+        PaceMode.TyreSave => 2.9,
+        PaceMode.FuelSave => 2.2,
+        _ => 3.0
+    };
+
     private static double FuelPerLap(RuntimeEntry runtime, PaceMode paceMode, FuelMix fuelMix)
     {
-        double baseBurn = paceMode switch
-        {
-            PaceMode.Push => 3.6,
-            PaceMode.Conserve => 2.4,
-            PaceMode.TyreSave => 2.9,
-            PaceMode.FuelSave => 2.2,
-            _ => 3.0
-        };
+        double baseBurn = BaseFuelBurn(paceMode);
         double mix = fuelMix switch
         {
             FuelMix.Lean => 0.88,

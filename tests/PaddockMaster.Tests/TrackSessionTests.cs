@@ -141,9 +141,9 @@ public sealed class TrackSessionTests
         }
     }
 
-    private static GameSession CreateRaceWeekendSession()
+    internal static GameSession CreateRaceWeekendSession(int seed = 2026)
     {
-        GameSession session = GameSession.Create(2026, CreateNamePools());
+        GameSession session = GameSession.Create(seed, CreateNamePools());
         Assert.True(session.Execute(new CreateTeamCommand("Northstar")).Succeeded);
         Assert.True(session.Execute(new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
         Assert.True(session.Execute(new StartSeasonCommand(12, 20)).Succeeded);

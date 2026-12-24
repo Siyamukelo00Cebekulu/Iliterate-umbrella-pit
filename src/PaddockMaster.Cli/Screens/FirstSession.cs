@@ -276,8 +276,8 @@ public sealed class FirstSessionTutorial
             "PRACTICE",
             new[]
             {
-                "{TIMING} lists every car's best lap. {YOUR CARS} shows yours, in the",
-                "garage until you send them out; {SESSION} has the clock and the track."
+                "{MAP} shows every car on track and {TIMING} the best laps, like the race.",
+                "{YOUR CARS} wait in the garage until you send them out."
             },
             "Press `SPACE` to start the clock.",
             (_, now) => !now.Paused),
@@ -291,13 +291,22 @@ public sealed class FirstSessionTutorial
             "Type `run soft 3` and press `ENTER`.",
             (_, now) => now.PitCalls > 0),
         new TutorialStep(
+            "PACE",
+            new[]
+            {
+                "PUSH is quicker but wears the tyres and risks mistakes; SAVE does the",
+                "opposite. `-` steps down again. See it under {YOUR CARS}."
+            },
+            "Press `+` to push.",
+            (_, now) => now.PaceChanges > 0),
+        new TutorialStep(
             "THE SECOND CAR",
             new[]
             {
                 "`2` picks car 2 and `1` car 1; every order goes to the picked car.",
-                "`abort` calls the picked car back to the garage."
+                "`long run` is six laps on mediums, to learn how long they last."
             },
-            "Press `2`, type `run medium 3` and press `ENTER`.",
+            "Press `2`, type `long run` and press `ENTER`.",
             (_, now) => now.SecondCarCalls > 0),
         new TutorialStep(
             "SPEED AND SKIP",
@@ -308,12 +317,23 @@ public sealed class FirstSessionTutorial
             },
             "Press `?` for every order, then `ESC` to close it.",
             (_, now) => now.HelpOpens > 0 && !now.HelpOpen),
+        // The car has to come back first, so the clock runs while this one waits.
+        new TutorialStep(
+            "SETUP",
+            new[]
+            {
+                "After a run the driver names the weakest part. When {YOUR CARS} says",
+                "car 1 is IN GARAGE, `setup` works on that part for four minutes."
+            },
+            "Press `1`, type `setup` and press `ENTER`.",
+            (_, now) => now.SetupOrders > 0,
+            PausesRace: false),
         new TutorialStep(
             "KEEP LAPPING",
             new[]
             {
-                "Watch the setup climb under {YOUR CARS} as the laps add up. When",
-                "the clock runs out, a key shows the timesheet."
+                "More laps and setup changes raise SETUP, worth up to +5 race pace.",
+                "When the clock runs out, a key shows the timesheet."
             },
             "Nothing in this session counts.",
             (start, now) => now.Ticks >= start.Ticks + 2 * RaceTutorial.TicksBetweenSteps,
@@ -336,8 +356,8 @@ public sealed class FirstSessionTutorial
             "SET A LAP",
             new[]
             {
-                "{TIMING} marks the drop zone: end a round below that line and you",
-                "are out. Soft tyres are the quickest over one lap."
+                "{TIMING} marks the drop zone in red: end a round below that line and",
+                "you are out. Soft tyres are the quickest over one lap."
             },
             "Type `run soft` and press `ENTER`.",
             (_, now) => now.PitCalls > 0),
@@ -350,6 +370,16 @@ public sealed class FirstSessionTutorial
             },
             "Press `2`, type `run soft` and press `ENTER`.",
             (_, now) => now.SecondCarCalls > 0),
+        new TutorialStep(
+            "READ THE LAP",
+            new[]
+            {
+                "On a lap, {YOUR CARS} shows each sector and the place you are on for.",
+                "Sector colours: purple best of all, green your own best, yellow slower."
+            },
+            "Watch the sectors come in; `box` gives up a bad lap.",
+            (start, now) => now.Ticks >= start.Ticks + RaceTutorial.TicksBetweenSteps,
+            PausesRace: false),
         new TutorialStep(
             "EVERY ROUND",
             new[]

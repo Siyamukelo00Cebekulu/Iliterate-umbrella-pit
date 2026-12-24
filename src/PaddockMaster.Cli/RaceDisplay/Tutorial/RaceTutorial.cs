@@ -6,7 +6,8 @@ namespace PaddockMaster.Cli.RaceDisplay.Tutorial;
 /// What the tutorial can see of the pit wall at one moment. The counts run
 /// from the start of the session, so an order given before its step still
 /// counts: <see cref="PitCalls"/> is pit calls (or practice and qualifying
-/// runs) for either car, <see cref="SecondCarCalls"/> those for car 2, and
+/// runs) for either car, <see cref="SecondCarCalls"/> those for car 2,
+/// <see cref="SetupOrders"/> setup changes in practice, and
 /// <see cref="SpeedOrders"/> every accepted <c>speed</c> order, even one that
 /// keeps the speed it had.
 /// </summary>
@@ -21,7 +22,8 @@ public sealed record TutorialSignals(
     int PitCalls,
     int HelpOpens,
     int SpeedOrders = 0,
-    int SecondCarCalls = 0);
+    int SecondCarCalls = 0,
+    int SetupOrders = 0);
 
 /// <summary>
 /// One lesson: what to read, what to do, and how to tell it was done.

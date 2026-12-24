@@ -136,6 +136,11 @@ public sealed class RaceWeather
         return Math.Max(target, wetness - drying);
     }
 
+    public static double AirTemperature(double heat, double rain) => Math.Round(12 + 12 * heat - 6 * rain, 1);
+
+    public static double TrackTemperature(double air, double heat, double wetness) =>
+        Math.Round(air + 14 * heat * (1 - wetness), 1);
+
     public static TyreCompound IdealTyre(double wetness) => wetness switch
     {
         < DampThreshold => TyreCompound.Medium,

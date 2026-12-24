@@ -20,7 +20,8 @@ public sealed record SessionInput(
     bool Skip = false,
     string? HelpTopic = null,
     bool Help = false,
-    string? Error = null);
+    string? Error = null,
+    int PaceStep = 0);
 
 /// <summary>
 /// Runs practice or qualifying live on the session screen. Time passes like a
@@ -31,6 +32,14 @@ public sealed record SessionInput(
 public sealed class SessionScreenHost
 {
     private const int MessageLimit = 12;
+
+    /// <summary>The map moves the cars between ticks, a few times a second.</summary>
+    private const int MapFrameMs = 250;
+
+    /// <summary>Ticks an answer stays on the command line before the hints return.</summary>
+    private const int FeedbackTicks = 2;
+
+    private static readonly PaceMode[] PaceLadder = { PaceMode.Conserve, PaceMode.Neutral, PaceMode.Push };
     private readonly IAnsiConsole _console;
     private readonly TrackSession _session;
     private readonly string _playerTeam;
@@ -48,6 +57,9 @@ public sealed class SessionScreenHost
     private int _secondCarRuns;
     private int _speedOrders;
     private int _helpOpens;
+    private int _paceChanges;
+    private int _setupOrders;
+    private int _feedbackTick;
     private readonly StringBuilder _buffer = new();
     private readonly List<string> _messages = new();
     private string? _feedback;
@@ -140,10 +152,43 @@ public sealed class SessionScreenHost
                 : new SessionInput(Error: "Pick car 1 or 2.");
         }
 
+        if (verb is "+" or "-")
+        {
+            return new SessionInput(PaceStep: verb == "+" ? 1 : -1);
+        }
+
+        if (verb == "pace")
+        {
+            PaceMode? pace = rest.Length != 1 ? null : rest[0] switch
+            {
+                "push" => PaceMode.Push,
+                "std" or "standard" or "neutral" => PaceMode.Neutral,
+                "save" or "conserve" => PaceMode.Conserve,
+                _ => null
+            };
+            return pace is PaceMode mode
+                ? new SessionInput(new SessionPaceCommand(drivers[selectedCar - 1], mode))
+                : new SessionInput(Error: "Pace is push, std or save.");
+        }
+
+        if (verb == "setup")
+        {
+            return rest.Length == 0
+                ? new SessionInput(new SessionSetupCommand(drivers[selectedCar - 1]))
+                : new SessionInput(Error: "Type setup on its own: the feedback says what changes.");
+        }
+
+        bool longRun = verb == "long";
+        if (longRun)
+        {
+            verb = "run";
+            rest = rest.Where(word => word != "run").ToArray();
+        }
+
         if (!"run".StartsWith(verb) && !"abort".StartsWith(verb) && !"box".StartsWith(verb) &&
             !"auto".StartsWith(verb) && verb != "go")
         {
-            return new SessionInput(Error: $"Unknown command '{verb}'. Try: {SessionScreenRenderer.Hints}");
+            return new SessionInput(Error: $"Unknown command '{verb}'. Try: run soft 3, long run, box, setup, pace push, speed 4, skip.");
         }
 
         int car = selectedCar;
@@ -194,7 +239,7 @@ public sealed class SessionScreenHost
 
         return "auto".StartsWith(verb)
             ? new SessionInput(new SessionAutoCommand(driver))
-            : new SessionInput(new SessionRunCommand(driver, tyre, laps ?? 1));
+            : new SessionInput(new SessionRunCommand(driver, tyre, laps ?? (longRun ? SetupRules.LongRunLaps : 1)));
     }
 
     private static TyreCompound? Tyre(string word) => word switch
@@ -213,6 +258,7 @@ public sealed class SessionScreenHost
         IReadOnlyList<string> drivers = _session.GetSnapshot().PlayerCars.Select(car => car.DriverName).ToArray();
         SessionInput parsed = Parse(input, SelectedCar, drivers);
         _feedback = parsed.Error;
+        _feedbackTick = Volatile.Read(ref _ticks);
         if (parsed.Help)
         {
             OpenHelp(parsed.HelpTopic);
@@ -235,26 +281,78 @@ public sealed class SessionScreenHost
         {
             SkipToEnd();
         }
+        else if (parsed.PaceStep != 0)
+        {
+            StepPace(parsed.PaceStep);
+        }
         else if (parsed.Command is SessionCommand command)
         {
             string? error = _session.Submit(command);
-            if (error is null && command is SessionRunCommand)
+            if (error is null)
             {
-                _runs++;
-                if (SelectedCar == 2)
-                {
-                    _secondCarRuns++;
-                }
+                CountOrder(command);
             }
 
             _feedback = error ?? command switch
             {
                 SessionRunCommand run => $"{SessionScreenRenderer.ShortName(run.DriverName)}: out you go, {run.Laps} lap{(run.Laps == 1 ? string.Empty : "s")}.",
+                SessionPaceCommand pace => $"{SessionScreenRenderer.ShortName(pace.DriverName)}: {PaceName(pace.Pace)} pace.",
+                SessionSetupCommand setup => $"{SessionScreenRenderer.ShortName(setup.DriverName)}: changing the setup.",
                 SessionAbortCommand abort => $"{SessionScreenRenderer.ShortName(abort.DriverName)}: box, box.",
                 _ => $"{SessionScreenRenderer.ShortName(command.DriverName)}: the team runs this car now."
             };
         }
     }
+
+    private void CountOrder(SessionCommand command)
+    {
+        switch (command)
+        {
+            case SessionRunCommand:
+                _runs++;
+                _secondCarRuns += SelectedCar == 2 ? 1 : 0;
+                break;
+            case SessionPaceCommand:
+                _paceChanges++;
+                break;
+            case SessionSetupCommand:
+                _setupOrders++;
+                break;
+        }
+    }
+
+    /// <summary>One step up or down the pace ladder for the selected car.</summary>
+    private void StepPace(int direction)
+    {
+        PlayerSessionCarSnapshot? car = _session.GetSnapshot().PlayerCars.FirstOrDefault(item => item.CarNumber == SelectedCar);
+        if (car is null)
+        {
+            return;
+        }
+
+        int current = Array.IndexOf(PaceLadder, car.Pace);
+        int next = Math.Clamp(current + direction, 0, PaceLadder.Length - 1);
+        string name = SessionScreenRenderer.ShortName(car.DriverName);
+        if (next == current)
+        {
+            _feedback = $"{name} is already on {PaceName(car.Pace)} pace.";
+            return;
+        }
+
+        var order = new SessionPaceCommand(car.DriverName, PaceLadder[next]);
+        _feedback = _session.Submit(order) ?? $"{name}: {PaceName(order.Pace)} pace.";
+        if (_feedback.EndsWith(" pace.", StringComparison.Ordinal))
+        {
+            CountOrder(order);
+        }
+    }
+
+    private static string PaceName(PaceMode pace) => pace switch
+    {
+        PaceMode.Push => "push",
+        PaceMode.Conserve => "save",
+        _ => "standard"
+    };
 
     /// <summary>Both cars to the team plan, and the rest of the session run at once.</summary>
     public void SkipToEnd()
@@ -283,6 +381,7 @@ public sealed class SessionScreenHost
             Channel<ConsoleKeyInfo> input = Channel.CreateUnbounded<ConsoleKeyInfo>();
             Task inputTask = _keyInput.ReadKeysAsync(input.Writer, run.Token);
             int ticked = 0;
+            long lastMapFrame = Environment.TickCount64;
             Task pacing = _pacer.RunAsync(
                 () => _session.IsFinished,
                 _session.Step,
@@ -302,6 +401,16 @@ public sealed class SessionScreenHost
                     if (refresh)
                     {
                         Drain();
+                        if (Volatile.Read(ref _ticks) - _feedbackTick >= FeedbackTicks)
+                        {
+                            _feedback = null;
+                        }
+                    }
+
+                    if (!_paused && Environment.TickCount64 - lastMapFrame >= MapFrameMs)
+                    {
+                        lastMapFrame = Environment.TickCount64;
+                        refresh = true;
                     }
 
                     while (input.Reader.TryRead(out ConsoleKeyInfo key))
@@ -372,7 +481,8 @@ public sealed class SessionScreenHost
         _feedback,
         _paused,
         _speed,
-        _messages);
+        _messages,
+        _pacer.SectorProgress);
 
     private IRenderable Frame()
     {
@@ -423,11 +533,12 @@ public sealed class SessionScreenHost
             PitWallScreenFocus.PitWall,
             _help?.IsOpen == true,
             _speed,
-            0,
+            _paceChanges,
             _runs,
             _helpOpens,
             _speedOrders,
-            _secondCarRuns));
+            _secondCarRuns,
+            _setupOrders));
         if (request == TutorialRequest.Pause)
         {
             _paused = true;
@@ -498,9 +609,9 @@ public sealed class SessionScreenHost
                 return;
         }
 
-        if (empty && key.KeyChar is '1' or '2' or '?')
+        if (empty && key.KeyChar is '1' or '2' or '?' or '+' or '=' or '-')
         {
-            Submit(key.KeyChar.ToString());
+            Submit(key.KeyChar == '=' ? "+" : key.KeyChar.ToString());
             return;
         }
 
