@@ -40,7 +40,8 @@ public sealed partial class GameSession
             Results = null,
             CommandHistory = null,
             Practice = null,
-            Weekend = null
+            Weekend = null,
+            Report = null
         };
         SeasonEvent[] calendar = season.Calendar.ToArray();
         calendar[index] = fresh;

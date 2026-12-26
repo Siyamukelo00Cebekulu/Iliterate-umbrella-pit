@@ -48,6 +48,7 @@ public sealed partial class RaceSimulation
         }
 
         public RaceEntry Entry { get; }
+        public CarLog Log { get; } = new();
         public CarAttributes Car { get; }
 
         /// <summary>Combined driver and car pace (0-90) through each sector of this circuit.</summary>
@@ -283,6 +284,10 @@ public sealed partial class RaceSimulation
         Status = RaceStatus.Racing;
         _events.Add(new RaceStartedEvent(_lapCount, _runtime.Length));
         ApplyWetStart();
+        foreach (RuntimeEntry runtime in _runtime)
+        {
+            runtime.Log.StartingTyre = runtime.Tyre;
+        }
     }
 
     /// <summary>
@@ -312,6 +317,8 @@ public sealed partial class RaceSimulation
         UpdateConditions(lap, sectorIndex);
         bool lapComplete = sectorIndex == SectorsPerLap - 1;
         TrackFlag flag = _flag;
+        LogOrders(lap, sectorIndex);
+        LogSector(flag);
         HashSet<RuntimeEntry> threatened = CarsUnderThreat();
         var sectorTimes = new Dictionary<RuntimeEntry, double>();
 
@@ -335,6 +342,7 @@ public sealed partial class RaceSimulation
             if (sectorIndex == 0 && HasMechanicalFailure(runtime))
             {
                 RetireOnTrack(runtime);
+                LogRetirement(runtime, lap, "mechanical failure");
                 _events.Add(new MechanicalFailureEvent(runtime.Entry.TeamName, lap));
                 OnCarStopped(runtime, lap, sectorIndex, crash: false);
                 continue;
@@ -343,6 +351,7 @@ public sealed partial class RaceSimulation
             if (runtime.Fuel <= 0)
             {
                 RetireOnTrack(runtime);
+                LogRetirement(runtime, lap, "out of fuel");
                 _events.Add(new OutOfFuelEvent(runtime.Entry.TeamName, lap, runtime.Entry.DriverName));
                 OnCarStopped(runtime, lap, sectorIndex, crash: false);
                 continue;
@@ -351,6 +360,7 @@ public sealed partial class RaceSimulation
             if (HasCrash(runtime, flag))
             {
                 RetireOnTrack(runtime);
+                LogRetirement(runtime, lap, "crash");
                 _events.Add(new IncidentEvent(
                     runtime.Entry.TeamName,
                     runtime.Entry.DriverName,
@@ -404,6 +414,7 @@ public sealed partial class RaceSimulation
                 sectorIndex,
                 sectorTime,
                 lapTime: null));
+            runtime.Log.TopSectorKph = Math.Max(runtime.Log.TopSectorKph, runtime.TelemetrySamples[^1].SpeedKph);
             if (runtime.TelemetrySamples.Count > 60)
             {
                 runtime.TelemetrySamples.RemoveRange(
@@ -427,6 +438,7 @@ public sealed partial class RaceSimulation
                 CompleteLap(runtime);
             }
 
+            LogLap();
             RunAiLevers();
         }
 
@@ -493,6 +505,7 @@ public sealed partial class RaceSimulation
         runtime.TyreWear += LapWear(runtime);
         runtime.SlowSectorsThisLap = 0;
         runtime.CurrentLapTime = 0;
+        LogBeforeStop(runtime);
         RunAiStrategy(runtime);
 
         if (runtime.PitRequested)
@@ -813,6 +826,7 @@ public sealed partial class RaceSimulation
                     foreach (RuntimeEntry runtime in Targets(retire.TeamName, retire.DriverName).ToArray())
                     {
                         RetireOnTrack(runtime);
+                        LogRetirement(runtime, retireLap, "retired by the team");
                         _events.Add(new CarRetiredEvent(
                             runtime.Entry.TeamName,
                             runtime.Entry.DriverName,

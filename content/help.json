@@ -617,11 +617,45 @@
         "the circuit map for that round, its length and laps, and once",
         "it is run, the winner and how your team did. Going up past",
         "round 1 moves into the season before, once you have played more",
-        "than one.",
+        "than one. ENTER on a race already run this season opens its",
+        "summary. help summary",
         "",
         "The strip at the top of the dashboard shows circuit codes and",
         "your best finish per round. Your season points are on the left.",
         "Before the season starts the calendar is a preview."
+      ]
+    },
+    {
+      "id": "summary",
+      "title": "Race summary",
+      "aliases": [
+        "debrief",
+        "results",
+        "report"
+      ],
+      "body": [
+        "Opens after every race. Later, choose Race summary at Team HQ for",
+        "the last race, or press ENTER on a race in the calendar. Summaries",
+        "are kept for the season in progress.",
+        "",
+        "  1 SUMMARY    The result, positions lap by lap, key moments and",
+        "               a verdict on each of your cars",
+        "  2 SETUPS     The setup you found, what your cars did on track,",
+        "               and how every car on the grid is built",
+        "  3 RIVALS     Every car's tyres and stops, which strategy paid,",
+        "               and what the best rivals did",
+        "  4 ORDERS     What every car was told to do, yours and theirs:",
+        "               pace, fuel mix, battery, attack and defend, with",
+        "               the fuel and tyre wear on every lap",
+        "",
+        "KEYS",
+        "  1-4, Left/Right   Change page",
+        "  Up / Down         Scroll; on ORDERS, pick a car",
+        "  PgUp / PgDn       Scroll a screen at a time",
+        "  Enter or Esc      Back",
+        "",
+        "On ORDERS, LOW KG is the least fuel a car had and END KG what was",
+        "left at the flag. A pit stop fills the tank to 100 kg."
       ]
     },
     {

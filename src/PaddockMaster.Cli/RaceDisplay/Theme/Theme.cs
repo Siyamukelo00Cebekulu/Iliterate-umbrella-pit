@@ -75,6 +75,20 @@ public sealed class Theme
     /// <summary>Text in the colour painted on a tyre's sidewall.</summary>
     public string OnTyre(TyreCompound compound, string text) => StyleText(TyreColour(compound), text);
 
+    /// <summary>A run on a set of tyres: black on the tyre's colour.</summary>
+    public string TyreBlock(TyreCompound compound, string text) => StyleText($"black on {TyreColour(compound)}", text);
+
+    /// <summary>The player's row in a table: markup on a dark amber bar.</summary>
+    public string OwnRow(string markup) => On(markup, 51, 39, 15);
+
+    /// <summary>Markup on a background, keeping its own colours.</summary>
+    public string On(string markup, int red, int green, int blue) =>
+        NoColor ? markup : $"[on rgb({red},{green},{blue})]{markup}[/]";
+
+    /// <summary>Text in one colour (r,g,b) on a background.</summary>
+    public string Band(string text, int red, int green, int blue, string colour) =>
+        StyleText($"rgb({colour}) on rgb({red},{green},{blue})", text);
+
     /// <summary>Dark amber: the car's outline in the x-ray.</summary>
     public string Shadow(string text) => StyleText("rgb(122,80,0)", text);
 

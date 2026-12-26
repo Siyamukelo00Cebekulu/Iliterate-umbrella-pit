@@ -21,8 +21,10 @@ public static class SaveMigrations
     ///     refuse to talk to the player for a number of races.
     /// 5 - same shape; the drivers' table drops released drivers who never
     ///     scored and lists those who did as free agents.
+    /// 6 - each race keeps a report for the race summary, and each car the
+    ///     setup found per part; races run before this have neither.
     /// </summary>
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
 
     public static JsonObject Upgrade(JsonObject save)
     {
@@ -52,6 +54,10 @@ public static class SaveMigrations
                     break;
                 case 4:
                     RepairDriverStandings(save);
+                    break;
+                case 5:
+                    // The laps of a race already run were never kept, so its
+                    // summary stays missing and the screens show the result.
                     break;
                 default:
                     throw new InvalidDataException(

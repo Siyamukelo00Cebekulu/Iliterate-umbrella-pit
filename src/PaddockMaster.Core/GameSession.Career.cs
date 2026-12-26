@@ -188,11 +188,11 @@ public sealed partial class GameSession
             };
 
         // The archive keeps results, standings and the review; the race
-        // replays and weekend details are dropped to keep saves small.
+        // replays, race summaries and weekend details are dropped to keep saves small.
         Season archived = finished with
         {
             Calendar = finished.Calendar
-                .Select(seasonEvent => seasonEvent with { CommandHistory = null, Weekend = null, Practice = null })
+                .Select(seasonEvent => seasonEvent with { CommandHistory = null, Weekend = null, Practice = null, Report = null })
                 .ToArray()
         };
 

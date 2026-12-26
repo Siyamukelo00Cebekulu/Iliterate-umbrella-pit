@@ -209,7 +209,8 @@ public sealed partial class GameSession
                                 seasonEvent.Practice.Focus,
                                 seasonEvent.Practice.RatingBonus),
                         seasonEvent.Results,
-                        seasonEvent.Weekend))
+                        seasonEvent.Weekend,
+                        seasonEvent.Report))
                     .ToArray(),
                 State.Season.CurrentEventIndex,
                 State.Season.DriverStandings
@@ -1984,6 +1985,7 @@ public sealed partial class GameSession
         {
             RaceCompleted = true,
             Results = results,
+            Report = race.GetReport(seasonEvent.Weekend),
             CommandHistory = scheduledCommands.Count > 0
                 ? SeasonEngine.ToRecords(scheduledCommands)
                 : SeasonEngine.ToRecords(commands)

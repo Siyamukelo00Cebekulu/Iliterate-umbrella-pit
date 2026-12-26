@@ -16,7 +16,7 @@ public sealed class CalendarView
     /// <summary>Width of the circuit panel on the right.</summary>
     public const int SideWidth = 34;
 
-    public const string Hints = "LEFT/RIGHT tab  UP/DOWN round  ESC back";
+    public const string Hints = "LEFT/RIGHT tab  UP/DOWN round  ENTER race summary  ESC back";
 
     private readonly Theme _theme;
 

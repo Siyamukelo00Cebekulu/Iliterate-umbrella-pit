@@ -6,8 +6,16 @@ public sealed record TyreSet(TyreCompound Compound, double Laps)
     public bool Fresh => Laps <= 0;
 }
 
-/// <summary>One of the player's cars over a race weekend: its setup and its tyre sets.</summary>
-public sealed record CarWeekend(string DriverName, int Setup, IReadOnlyList<TyreSet> Tyres);
+/// <summary>
+/// One of the player's cars over a race weekend: its setup and its tyre sets.
+/// <paramref name="Areas"/> is the setup found for each part, in
+/// <see cref="SetupRules.Areas"/> order; null before a session is run.
+/// </summary>
+public sealed record CarWeekend(
+    string DriverName,
+    int Setup,
+    IReadOnlyList<TyreSet> Tyres,
+    IReadOnlyList<double>? Areas = null);
 
 /// <summary>What practice taught the team about a compound at this circuit.</summary>
 public sealed record TyreReading(TyreCompound Compound, double PaceDelta, int? LapsOfLife);

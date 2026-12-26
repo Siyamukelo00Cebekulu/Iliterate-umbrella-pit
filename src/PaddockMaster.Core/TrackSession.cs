@@ -202,7 +202,15 @@ public sealed class TrackSession
                 Tyres = (own?.Tyres ?? WeekendRules.NewTyres()).ToList(),
                 Auto = !player || autoPlayer
             };
-            SetupRules.Learn(car.Areas, _setupWeights, (own?.Setup ?? 0) * car.Areas.Length);
+            if (own?.Areas is { } found && found.Count == car.Areas.Length)
+            {
+                found.ToArray().CopyTo(car.Areas, 0);
+            }
+            else
+            {
+                SetupRules.Learn(car.Areas, _setupWeights, (own?.Setup ?? 0) * car.Areas.Length);
+            }
+
             return car;
         }).ToList();
         Part = kind == SessionKind.Practice ? SessionPart.Practice : SessionPart.Q1;
@@ -928,7 +936,7 @@ public sealed class TrackSession
         CarWeekend[] cars = weekend.Cars.Select(own =>
         {
             Car? car = _cars.FirstOrDefault(item => item.CarNumber is not null && item.Entry.DriverName == own.DriverName);
-            return car is null ? own : own with { Setup = car.Setup, Tyres = car.Tyres.ToArray() };
+            return car is null ? own : own with { Setup = car.Setup, Tyres = car.Tyres.ToArray(), Areas = car.Areas.ToArray() };
         }).ToArray();
         return weekend with
         {

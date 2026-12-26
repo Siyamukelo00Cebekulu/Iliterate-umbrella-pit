@@ -65,6 +65,11 @@ public static class HomeMenu
             AddPhaseItems(items, state, season, current, raceOpen, nextName, locked);
         }
 
+        if (season?.Calendar.Any(seasonEvent => seasonEvent.Report is not null) == true)
+        {
+            items.Add(new("Race summary", MenuKind.Info, SeasonGroup));
+        }
+
         items.Add(new("Drivers", MenuKind.Info, Team));
         if (state.Phase != GamePhase.TeamCreation)
         {

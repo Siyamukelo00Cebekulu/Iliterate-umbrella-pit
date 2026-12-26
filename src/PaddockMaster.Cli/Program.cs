@@ -398,6 +398,11 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 }
 
                 break;
+            case "Race summary":
+                RaceSummary(
+                    session,
+                    session.State.Season!.Calendar.ToList().FindLastIndex(seasonEvent => seasonEvent.Report is not null));
+                break;
             case "Help":
                 HelpBrowser.Run(AnsiConsole.Console, new ConsoleKeyReader(), helpContent, theme);
                 break;
@@ -634,6 +639,9 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                     break;
                 case TeamTab.Car when key.Key == ConsoleKey.Enter:
                     DevelopSuggestion(car, selected);
+                    break;
+                case TeamTab.Calendar when key.Key == ConsoleKey.Enter:
+                    CalendarRace(selected);
                     break;
                 case TeamTab.Facilities when key.Key == ConsoleKey.Enter:
                     UpgradeFacility(selected);
@@ -1419,6 +1427,46 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         screen.ShowPage(title, SessionResultsRenderer.Build(track.GetSnapshot(), session.State.PlayerTeam!.Name, theme));
     }
 
+    // A race of the season in progress: what happened, the cars, the rivals and every order given.
+    void RaceSummary(GameSession target, int eventIndex)
+    {
+        GameSnapshot snapshot = target.GetSnapshot();
+        SeasonEventSnapshot raced = snapshot.Season!.Calendar[eventIndex];
+        string team = snapshot.Team!.Name;
+        if (raced.Report is RaceReport report)
+        {
+            RaceSummaryScreen.Run(
+                AnsiConsole.Console,
+                new ConsoleKeyReader(),
+                theme,
+                new RaceSummaryRenderer(theme, report, team, raced.Name));
+        }
+        else if (raced.Results is not null)
+        {
+            // Run before summaries were kept: the result is all there is.
+            screen.ShowPage($"Results · {raced.Name}", SeasonRaceResultsRenderer.Build(raced.Results, team, theme));
+        }
+    }
+
+    void CalendarRace(int selected)
+    {
+        GameSnapshot snapshot = session.GetSnapshot();
+        IReadOnlyList<CalendarSnapshot> seasons = CalendarView.Seasons(snapshot);
+        (int seasonIndex, int round) = CalendarView.Locate(seasons, selected);
+        if (seasons.Count == 0 || seasons[seasonIndex].Rows[round].Status != CalendarStatus.Done)
+        {
+            screen.SetStatus("That race has not been run yet.", StatusKind.Info);
+        }
+        else if (snapshot.Season is null || seasonIndex != seasons.Count - 1)
+        {
+            screen.SetStatus("Race summaries are kept for the season in progress only.", StatusKind.Info);
+        }
+        else
+        {
+            RaceSummary(session, round);
+        }
+    }
+
     // The race. With a rehearsal it is the tutorial's race: the pit-wall
     // lessons on screen, results shown but never recorded in the career.
     async Task RunSeasonRaceAsync(GameSession? rehearsal = null)
@@ -1503,9 +1551,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             screen.SetStatus(
                 "Tutorial complete. The season's own weekend is open: Practice, Qualifying, then the race.",
                 StatusKind.Good);
-            screen.ShowPage(
-                $"Tutorial results · {eventName}",
-                SeasonRaceResultsRenderer.Build(raceCompleted.Results, playerTeam.Name, theme));
+            RaceSummary(target, target.State.Season!.CurrentEventIndex);
             return;
         }
 
@@ -1513,9 +1559,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         if (retired)
         {
             screen.SetStatus($"You left {eventName}: both cars retired (DNF). Autosaved.", StatusKind.Warning);
-            screen.ShowPage(
-                $"Results · {eventName}",
-                SeasonRaceResultsRenderer.Build(raceCompleted.Results, playerTeam.Name, theme));
+            RaceSummary(target, target.State.Season!.CurrentEventIndex);
             return;
         }
 
@@ -1523,9 +1567,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             .Where(result => result.TeamName == playerTeam.Name)
             .Sum(result => SeasonEngine.GetPoints(result.Position));
         screen.SetStatus($"Chequered flag. {points} points for the team. Autosaved.", StatusKind.Good);
-        screen.ShowPage(
-            $"Results · {eventName}",
-            SeasonRaceResultsRenderer.Build(raceCompleted.Results, playerTeam.Name, theme));
+        RaceSummary(target, target.State.Season!.CurrentEventIndex);
         screen.SetStatus($"{eventName} done: {points} points. Autosaved.", StatusKind.Good);
     }
 }

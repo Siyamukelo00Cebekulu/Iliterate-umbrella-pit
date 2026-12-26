@@ -634,7 +634,7 @@ qualifying, the race, then the next round). The rest of the menu is grouped:
 
 | Group | Items |
 |---|---|
-| SEASON | The weekend one session at a time: practice, then qualifying, then the race sit on the green bar in turn, and beside it the team can run the same session for you (Sim practice, Sim qualifying). You cannot skip ahead. Also the tutorial race, Back to factory, and after the last round, Season review and Next season |
+| SEASON | The weekend one session at a time: practice, then qualifying, then the race sit on the green bar in turn, and beside it the team can run the same session for you (Sim practice, Sim qualifying). You cannot skip ahead. Also the tutorial race, Back to factory, Race summary once a race has been run, and after the last round, Season review and Next season |
 | TEAM | Drivers, Driver market, Staff, Staff market, Standings |
 | CAR | Car & parts, Facilities, Circuit guide |
 | OFFICE | Finances, Calendar, Help, Tutorial, Save game, Exit |
@@ -657,8 +657,19 @@ Drivers, Standings, Finances, Facilities and Calendar each open the Team view
 on that tab; Left/Right move between tabs. Long pages scroll with Up/Down and
 PageUp/PageDown.
 
-After a race the classification opens as a page with your drivers marked and
-the points each place scored, and the career is saved automatically.
+After a race the career is saved automatically and the **race summary** opens.
+It has four pages (`1`-`4` or Left/Right):
+
+| Page | Shows |
+|---|---|
+| SUMMARY | The result, positions lap by lap, key moments, and a verdict on each of your cars |
+| SETUPS | The setup you found part by part, what your cars did on track, and how every car is built |
+| RIVALS | Every car's tyres and stops, which strategy paid, and what the best rivals did |
+| ORDERS | What every car on the grid was told to do (pace, fuel mix, battery, attack or defend), with fuel and tyre wear for each lap. Up/Down picks a car |
+
+**Race summary** at Team HQ reopens the last one, and Enter on a finished round
+in the Calendar tab opens that race's. Summaries are kept for the season in
+progress.
 
 ### Seasons and the board
 

@@ -88,6 +88,26 @@ public sealed class SaveMigrationTests : IDisposable
             standings.Where(standing => standing.TeamName == "Northstar").Select(standing => standing.Name).Order());
     }
 
+    [Fact]
+    public void AVersionFiveSaveKeepsItsResultsWithoutARaceSummary()
+    {
+        var store = new SaveSlotStore(_directory);
+        store.Save("Northstar", RaceSummaryTests.RacedSession().State);
+        string path = store.PathFor("Northstar");
+        JsonObject json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        JsonObject raced = json["Season"]!["Calendar"]!.AsArray()[0]!.AsObject();
+        Assert.True(raced.Remove("Report"));
+        json["SaveVersion"] = 5;
+        File.WriteAllText(path, json.ToJsonString());
+
+        GameSession loaded = store.Load("Northstar", Pools());
+
+        Assert.Equal(SaveMigrations.CurrentVersion, loaded.State.SaveVersion);
+        SeasonEvent race = loaded.State.Season!.Calendar[0];
+        Assert.Equal(20, race.Results!.Count);
+        Assert.Null(race.Report);
+    }
+
     private static void RewriteVersion(string path, int? version)
     {
         JsonObject json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
