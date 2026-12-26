@@ -66,6 +66,9 @@ public sealed record RaceNote(int Lap, RaceNoteKind Kind, string Text, string? T
 /// top speed is its best average through any sector. Setup is known for the
 /// player's cars only.
 /// </summary>
+/// <param name="Dialled">The settings the car raced with; null in races run before cars had them.</param>
+/// <param name="Range">Where practice had put the best settings (player's cars only).</param>
+/// <param name="Best">The best settings, which a whole race makes plain (player's cars only).</param>
 public sealed record CarReport(
     int Position,
     string TeamName,
@@ -82,7 +85,10 @@ public sealed record CarReport(
     int? RetiredLap = null,
     string? RetiredReason = null,
     int? Setup = null,
-    IReadOnlyList<int>? SetupAreas = null)
+    IReadOnlyList<int>? SetupAreas = null,
+    CarSetup? Dialled = null,
+    SetupRange? Range = null,
+    CarSetup? Best = null)
 {
     [JsonIgnore]
     public bool Retired => RetiredLap is not null;

@@ -86,6 +86,19 @@ public sealed record ReplacePartCommand(CarPart Part) : GameCommand;
 /// </summary>
 public sealed record HireStaffCommand(Guid StaffId, int Seat = 0, int? SalaryPerRace = null) : GameCommand;
 
+/// <summary>
+/// Puts a setup on one of the player's cars for this race weekend, until
+/// qualifying starts. Null hands the car back to the crew.
+/// </summary>
+public sealed record SetCarSetupCommand(string DriverName, CarSetup? Setup) : GameCommand;
+
+/// <summary>
+/// Keeps a car's setup for the next visit to the circuit, replacing the one
+/// kept before. It is the setup on the car now or, with
+/// <paramref name="EventIndex"/>, the one it raced with in that round.
+/// </summary>
+public sealed record SaveCarSetupCommand(string DriverName, int? EventIndex = null) : GameCommand;
+
 /// <summary>Lets a member of staff go, paying up to three races of salary.</summary>
 public sealed record FireStaffCommand(Guid StaffId) : GameCommand;
 

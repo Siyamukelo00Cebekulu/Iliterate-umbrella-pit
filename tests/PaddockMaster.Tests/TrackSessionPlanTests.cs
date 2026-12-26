@@ -9,20 +9,49 @@ namespace PaddockMaster.Tests;
 public sealed class TrackSessionPlanTests
 {
     [Theory]
+    [InlineData(2026, SessionKind.Practice, "1A89058875A6")]
+    [InlineData(2026, SessionKind.Qualifying, "D9720FDF3DCD")]
+    [InlineData(77, SessionKind.Practice, "3C94A24DAB4B")]
+    [InlineData(77, SessionKind.Qualifying, "B17F96BC0749")]
+    [InlineData(5, SessionKind.Qualifying, "6110DAA60720")]
+    public void TeamRunSessionsKeepTheirLapTimes(int seed, SessionKind kind, string expected)
+    {
+        Assert.Equal(expected, Fingerprint(TrackSessionTests.CreateRaceWeekendSession(seed).CreateTrackSession(kind, simulate: true)));
+    }
+
+    /// <summary>The same sessions before cars had setups: a grid without them must still drive these laps.</summary>
+    [Theory]
     [InlineData(2026, SessionKind.Practice, "F8CADAC5095C")]
     [InlineData(2026, SessionKind.Qualifying, "704CF87CB6E6")]
     [InlineData(77, SessionKind.Practice, "9820BEFDDF0D")]
     [InlineData(77, SessionKind.Qualifying, "C90E2C283A1B")]
     [InlineData(5, SessionKind.Qualifying, "2504F3C68E89")]
-    public void TeamRunSessionsKeepTheirLapTimes(int seed, SessionKind kind, string expected)
+    public void CarsWithoutASetupKeepTheirOldLapTimes(int seed, SessionKind kind, string expected)
     {
-        TrackSession track = TrackSessionTests.CreateRaceWeekendSession(seed).CreateTrackSession(kind, simulate: true);
+        GameSession game = TrackSessionTests.CreateRaceWeekendSession(seed);
+        Team team = game.State.PlayerTeam!;
+        SeasonEvent round = game.State.Season!.Calendar[0];
+        IReadOnlyList<RaceEntry> grid = SeasonEngine.BuildGrid(
+            team, game.State.League!, new SeededRandom(round.Seed), round.Practice, game.State.AiTeams, 0, game.CurrentWeekend());
+        Assert.Equal(expected, Fingerprint(new TrackSession(
+            kind,
+            grid,
+            SeasonCalendar.Find(round.Name).Character,
+            unchecked(round.Seed * 31 + (kind == SessionKind.Practice ? 1 : 2)),
+            team.Name,
+            game.CurrentWeekend()!,
+            team.Drivers.Take(2).Select((driver, index) => (driver.Name, Gain: WeekendRules.SetupGain(team, index + 1)))
+                .ToDictionary(item => item.Name, item => item.Gain),
+            autoPlayer: true)));
+    }
+
+    private static string Fingerprint(TrackSession track)
+    {
         track.RunToEnd();
         string laps = string.Join('\n', track.Events.OfType<SessionLapEvent>().Select(lap =>
             string.Create(CultureInfo.InvariantCulture, $"{lap.Tick} {lap.DriverName} {lap.LapTime:0.000} {lap.Tyre}")));
         string setups = string.Join(' ', track.GetSnapshot().PlayerCars.Select(car => car.Setup));
-        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(laps + setups)))[..12];
-        Assert.Equal(expected, hash);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(laps + setups)))[..12];
     }
 
     [Fact]

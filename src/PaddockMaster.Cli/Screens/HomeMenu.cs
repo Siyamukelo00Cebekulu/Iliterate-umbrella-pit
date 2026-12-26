@@ -175,6 +175,13 @@ public static class HomeMenu
                     }
                 }
 
+                if (raceOpen && locked is null)
+                {
+                    items.Add(new(CarSetupScreen.MenuLabel, MenuKind.Action, "CAR", current!.Weekend?.Grid is null
+                        ? "wings, suspension, gears, brakes, tyres"
+                        : "parc ferme: look only"));
+                }
+
                 if (locked is null)
                 {
                     items.Add(new("Tutorial race", MenuKind.Race, SeasonGroup, "learn the pit wall · no career effect"));

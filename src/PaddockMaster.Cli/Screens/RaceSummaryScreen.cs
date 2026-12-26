@@ -1,5 +1,6 @@
 using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Cli.Title;
+using PaddockMaster.Core;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 
@@ -8,7 +9,7 @@ namespace PaddockMaster.Cli.Screens;
 /// <summary>
 /// Shows a race summary until the player leaves it. 1-4, LEFT/RIGHT and TAB
 /// change page; UP/DOWN scroll, or pick a car on the orders page, where
-/// PAGE UP/DOWN scroll instead.
+/// PAGE UP/DOWN scroll instead. S on the setups page keeps the better setup.
 /// </summary>
 public static class RaceSummaryScreen
 {
@@ -18,17 +19,20 @@ public static class RaceSummaryScreen
         Theme theme,
         RaceSummaryRenderer renderer,
         RaceSummaryPage page = RaceSummaryPage.Summary,
-        Action<TimeSpan>? sleep = null)
+        Action<TimeSpan>? sleep = null,
+        Func<DebriefCar, string>? saveSetup = null)
     {
         sleep ??= Thread.Sleep;
         int scroll = 0;
         int car = renderer.InitialCar;
+        DebriefCar? toSave = saveSetup is null ? null : renderer.SetupToSave;
+        string? saveKey = toSave is null ? null : $"save {toSave.ShortName}'s setup";
         (int Width, int Height) Size() => (Math.Max(60, console.Profile.Width), Math.Max(12, console.Profile.Height - 1));
         IRenderable Frame()
         {
             (int width, int height) = Size();
             return new AmberTint(
-                new Markup(string.Join('\n', renderer.Build(page, width, height, scroll, car))),
+                new Markup(string.Join('\n', renderer.Build(page, width, height, scroll, car, saveKey))),
                 !theme.NoColor);
         }
 
@@ -91,6 +95,9 @@ public static class RaceSummaryScreen
                         break;
                     case ConsoleKey.End:
                         scroll = limit;
+                        break;
+                    case ConsoleKey.S when page == RaceSummaryPage.Setups && toSave is not null:
+                        saveKey = saveSetup!(toSave);
                         break;
                     default:
                         if (key.KeyChar >= '1' && key.KeyChar < '1' + pages)

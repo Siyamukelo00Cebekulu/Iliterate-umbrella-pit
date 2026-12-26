@@ -164,4 +164,5 @@ public sealed record GameState(
     StaffOffer? StaffOffer = null,
     int SeasonNumber = 1,
     IReadOnlyList<Season>? CareerHistory = null,
-    IReadOnlyList<ContractTalks>? ContractTalks = null);
+    IReadOnlyList<ContractTalks>? ContractTalks = null,
+    IReadOnlyList<SavedSetup>? SavedSetups = null);

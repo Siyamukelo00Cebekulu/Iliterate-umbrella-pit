@@ -35,12 +35,15 @@ public sealed partial class RaceSimulation
             Entry = entry;
             Index = index;
             Car = entry.ResolveCar();
+            SetupTrim? trim = CarSetupRules.TrimOf(entry, circuit);
             SectorPace = circuit.Sectors
-                .Select(sector => entry.DriverPace * 0.45 + CarPerformance.SectorScore(Car, sector) * 0.45 + entry.Form)
+                .Select((sector, sectorIndex) => entry.DriverPace * 0.45 + CarPerformance.SectorScore(Car, sector) * 0.45 +
+                    entry.Form + (trim?.SectorPace[sectorIndex] ?? 0))
                 .ToArray();
-            StraightScore = CarPerformance.StraightScore(Car);
-            TyreWearFactor = circuit.TyreStress * (1.25 - Car.TyreManagement / 200d) * entry.TyreWearScale;
-            FuelBurnFactor = circuit.FuelDemand * (1.2 - Car.FuelEfficiency / 250d);
+            WetSetupSeconds = trim?.WetSeconds ?? 0;
+            StraightScore = CarPerformance.StraightScore(Car) + (trim?.StraightSpeed ?? 0);
+            TyreWearFactor = circuit.TyreStress * (1.25 - Car.TyreManagement / 200d) * entry.TyreWearScale * (trim?.WearScale ?? 1);
+            FuelBurnFactor = circuit.FuelDemand * (1.2 - Car.FuelEfficiency / 250d) * (trim?.FuelScale ?? 1);
             double heat = Math.Max(0.5, 1 + (circuit.Heat - 1) * 2 * (1.5 - Car.Cooling / 100d));
             // Worn parts add their own risk on top of the car's reliability.
             FailureChancePercent = (100 - Car.Reliability) * 0.08 * heat + entry.WornPartRisk;
@@ -55,6 +58,9 @@ public sealed partial class RaceSimulation
         public double[] SectorPace { get; }
         public double StraightScore { get; }
         public double TyreWearFactor { get; }
+
+        /// <summary>Seconds a lap the setup costs (or saves) on a soaked track.</summary>
+        public double WetSetupSeconds { get; }
         public double FuelBurnFactor { get; }
         public double FailureChancePercent { get; }
         public double HarvestPerSector { get; }
@@ -1328,7 +1334,7 @@ public sealed partial class RaceSimulation
         };
         // A wet track costs grip (most on the wrong tyre) and rewards driver skill.
         double weather = RaceWeather.GripPenalty(tyre, _wetness) -
-            (entry.DriverPace - 70) * 0.04 * _wetness;
+            (entry.DriverPace - 70) * 0.04 * _wetness + runtime.WetSetupSeconds * _wetness;
         double lapEquivalent = BaseLapSeconds - runtime.SectorPace[sectorIndex] * SecondsPerPacePoint +
             CompoundPace(tyre) + degradation + fuelPenalty + paceAdjustment + weather;
         return Math.Max(MinimumLapTimeSeconds, lapEquivalent) * fraction;
