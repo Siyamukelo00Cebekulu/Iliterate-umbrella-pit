@@ -783,7 +783,8 @@ public sealed class TrackSession
         RaceEntry entry = car.Entry;
         double push = Kind == SessionKind.Qualifying || car.RunLapsLeft == 1 ? -1.2 : -0.3;
         double fuel = Kind == SessionKind.Qualifying ? 0.3 : 1.2;
-        double weather = RaceWeather.GripPenalty(set.Compound, _wetness) - (entry.DriverPace - 70) * 0.04 * _wetness;
+        double weather = RaceWeather.GripPenalty(set.Compound, _wetness) - (entry.DriverPace - 70) * 0.04 * _wetness +
+            car.WetSetupSeconds * _wetness;
         double lap = RaceSimulation.BaseLapSeconds - car.SectorPace[sectorIndex] * RaceSimulation.SecondsPerPacePoint +
             RaceSimulation.CompoundPace(set.Compound) +
             RaceSimulation.TyreDegradation(set.Compound, set.Laps) +
@@ -1111,10 +1112,13 @@ public sealed class TrackSession
             Entry = entry;
             Index = index;
             CarAttributes attributes = entry.ResolveCar();
+            SetupTrim? trim = CarSetupRules.TrimOf(entry, circuit);
             SectorPace = circuit.Sectors
-                .Select(sector => entry.DriverPace * 0.45 + CarPerformance.SectorScore(attributes, sector) * 0.45 + entry.Form)
+                .Select((sector, sectorIndex) => entry.DriverPace * 0.45 + CarPerformance.SectorScore(attributes, sector) * 0.45 +
+                    entry.Form + (trim?.SectorPace[sectorIndex] ?? 0))
                 .ToArray();
-            WearFactor = circuit.TyreStress * (1.25 - attributes.TyreManagement / 200d) * entry.TyreWearScale;
+            WetSetupSeconds = trim?.WetSeconds ?? 0;
+            WearFactor = circuit.TyreStress * (1.25 - attributes.TyreManagement / 200d) * entry.TyreWearScale * (trim?.WearScale ?? 1);
         }
 
         public RaceEntry Entry { get; }
@@ -1124,6 +1128,9 @@ public sealed class TrackSession
         public double[] SectorPace { get; }
 
         public double WearFactor { get; }
+
+        /// <summary>Seconds a lap the setup costs (or saves) on a soaked track.</summary>
+        public double WetSetupSeconds { get; }
 
         public int? CarNumber { get; init; }
 

@@ -37,21 +37,26 @@ public sealed partial class GameSession
 
         SeasonEvent seasonEvent = season.Calendar[season.CurrentEventIndex];
         CircuitProfile circuit = SeasonCalendar.Find(seasonEvent.Name).Character;
-        static SessionForecast Read(string name, RaceWeather weather, int ticks)
-        {
-            double[] rain = Enumerable.Range(0, ticks).Select(weather.RainAt).ToArray();
-            return new SessionForecast(
-                name,
-                Math.Round(rain.Max(), 2),
-                Math.Round(rain.Count(value => value >= 0.2) / (double)rain.Length, 2));
-        }
-
         return new[]
         {
             Read("Practice", TrackSession.WeatherFor(SessionKind.Practice, circuit, unchecked(seasonEvent.Seed * 31 + 1)), TrackSession.PartTicks[SessionPart.Practice]),
             Read("Qualifying", TrackSession.WeatherFor(SessionKind.Qualifying, circuit, unchecked(seasonEvent.Seed * 31 + 2)), TrackSession.TotalTicks(SessionKind.Qualifying) - 6),
-            Read("Race", RaceWeather.Generate(circuit, seasonEvent.LapCount, seasonEvent.Seed), seasonEvent.LapCount * RaceSimulation.SectorsPerLap)
+            RaceForecast(seasonEvent)
         };
+    }
+
+    private static SessionForecast RaceForecast(SeasonEvent seasonEvent) => Read(
+        "Race",
+        RaceWeather.Generate(SeasonCalendar.Find(seasonEvent.Name).Character, seasonEvent.LapCount, seasonEvent.Seed),
+        seasonEvent.LapCount * RaceSimulation.SectorsPerLap);
+
+    private static SessionForecast Read(string name, RaceWeather weather, int ticks)
+    {
+        double[] rain = Enumerable.Range(0, ticks).Select(weather.RainAt).ToArray();
+        return new SessionForecast(
+            name,
+            Math.Round(rain.Max(), 2),
+            Math.Round(rain.Count(value => value >= 0.2) / (double)rain.Length, 2));
     }
 
     /// <summary>The player's weekend at the current event (a fresh one before any session).</summary>
@@ -111,7 +116,9 @@ public sealed partial class GameSession
             seasonEvent.Practice,
             State.AiTeams,
             season.CurrentEventIndex,
-            weekend);
+            weekend,
+            SeasonCalendar.Find(seasonEvent.Name).Character,
+            LooksWet(seasonEvent));
         var gain = team.Drivers.Take(2)
             .Select((driver, index) => (driver.Name, Gain: WeekendRules.SetupGain(team, index + 1)))
             .GroupBy(item => item.Name)

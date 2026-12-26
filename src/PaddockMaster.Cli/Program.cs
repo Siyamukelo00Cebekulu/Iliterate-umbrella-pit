@@ -398,6 +398,16 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 }
 
                 break;
+            case CarSetupScreen.MenuLabel:
+                GameState beforeSetup = session.State;
+                CarSetupScreen.Run(AnsiConsole.Console, new ConsoleKeyReader(), theme, session);
+                if (!ReferenceEquals(session.State, beforeSetup))
+                {
+                    SaveCareer();
+                    screen.SetStatus("Car setups set. Autosaved.", StatusKind.Good);
+                }
+
+                break;
             case "Race summary":
                 RaceSummary(
                     session,
@@ -1439,7 +1449,19 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 AnsiConsole.Console,
                 new ConsoleKeyReader(),
                 theme,
-                new RaceSummaryRenderer(theme, report, team, raced.Name));
+                new RaceSummaryRenderer(theme, report, team, raced.Name),
+                saveSetup: target != session
+                    ? null // The tutorial's copy of the career is thrown away.
+                    : car =>
+                    {
+                        CommandResult saved = session.Execute(new SaveCarSetupCommand(car.Car.DriverName, eventIndex));
+                        if (saved.Succeeded)
+                        {
+                            SaveCareer();
+                        }
+
+                        return saved.Succeeded ? $"saved for {raced.Name}" : saved.Error!;
+                    });
         }
         else if (raced.Results is not null)
         {

@@ -31,6 +31,7 @@ public sealed partial class RaceSummaryRenderer
 
     private readonly Theme _theme;
     private readonly RaceDebrief _debrief;
+    private readonly SetupDebrief? _setups;
     private readonly RaceReport _report;
     private readonly string _circuit;
     private readonly IReadOnlyDictionary<string, (string Code, int Colour)> _teams;
@@ -40,17 +41,23 @@ public sealed partial class RaceSummaryRenderer
         _theme = theme;
         _report = report;
         _debrief = RaceDebrief.Build(report, playerTeamName);
+        _setups = SetupDebrief.Build(_debrief);
         _circuit = circuit;
         _teams = RaceSimulationSession.TeamCodes(report.Cars.Select(car => car.TeamName), playerTeamName);
     }
 
     public int CarCount => _debrief.Cars.Count;
 
+    /// <summary>The player's car whose setup is worth keeping; null for a race run before cars had setups.</summary>
+    public DebriefCar? SetupToSave => _setups?.ToSave.Car;
+
     /// <summary>The car the orders page opens on: the player's best finisher.</summary>
     public int InitialCar => Math.Max(0, _debrief.Cars.ToList().FindIndex(car => car.Own));
 
     /// <summary>The whole screen, exactly <paramref name="height"/> lines.</summary>
-    public IReadOnlyList<string> Build(RaceSummaryPage page, int width, int height, int scroll = 0, int selectedCar = 0)
+    /// <param name="saveKey">What the setups page says about its S key; null when there is nothing to save.</param>
+    public IReadOnlyList<string> Build(
+        RaceSummaryPage page, int width, int height, int scroll = 0, int selectedCar = 0, string? saveKey = null)
     {
         IReadOnlyList<string> body = Page(page, width, height, selectedCar);
         int room = Math.Max(1, height - FixedRows);
@@ -64,7 +71,9 @@ public sealed partial class RaceSummaryRenderer
 
         string keys = page == RaceSummaryPage.Orders
             ? $"{_theme.Header("UP/DOWN")} {_theme.Muted("car")}  "
-            : string.Empty;
+            : page == RaceSummaryPage.Setups && saveKey is not null
+                ? $"{_theme.Header("S")} {_theme.Muted(TextBlocks.Fit(_theme, saveKey, width - 58))}  "
+                : string.Empty;
         string more = body.Count > room
             ? $"{_theme.Header(page == RaceSummaryPage.Orders ? "PGUP/PGDN" : "UP/DOWN")} {_theme.Muted($"scroll {first + 1}-{first + room}/{body.Count}")}  "
             : string.Empty;
@@ -207,7 +216,112 @@ public sealed partial class RaceSummaryRenderer
 
     // ---- Page 2: setups --------------------------------------------------------
 
-    private IReadOnlyList<string> SetupsPage(int width) => Columns(
+    private IReadOnlyList<string> SetupsPage(int width) => _setups is not SetupDebrief setups ? EarlierSetupsPage(width) : Columns(
+        width,
+        inner => new[]
+        {
+            ("YOUR SETUPS", Dialled(setups, inner)),
+            ("WHAT THEY DID ON TRACK", OnTrack(inner)),
+            ("WHAT THE SETUPS DID", SetupFindings(setups, inner)),
+            ($"NEXT TIME AT {_circuit.ToUpperInvariant()}", setups.NextTime.SelectMany(advice =>
+                Labelled(_theme.Ascii ? ">" : "▶", advice, inner, 2, Markup.Escape, _theme.Good)).ToArray())
+        },
+        inner => new[]
+        {
+            ($"THE OTHER {setups.Rivals.Count} CARS · ESTIMATED", RivalSetups(setups, inner)),
+            ("WHAT THE FIELD TELLS US", SetupNotes(setups, inner))
+        });
+
+    private IReadOnlyList<string> Dialled(SetupDebrief setups, int inner)
+    {
+        const int label = 14;
+        int column = (inner - label) / setups.Own.Count;
+        int slider = column >= 33 ? 19 : 10;
+        string Row(string name, Func<OwnSetup, string> cell) =>
+            name.PadRight(label) + string.Concat(setups.Own.Select(car => TextBlocks.PadMarkup(cell(car), column)));
+        var lines = new List<string>
+        {
+            _theme.Muted("SETTING".PadRight(label)) + string.Concat(setups.Own.Select(car =>
+                _theme.Header(TextBlocks.Pad(TextBlocks.Fit(_theme, car.Car.ShortName.ToUpperInvariant(), column - 1), column))))
+        };
+        lines.AddRange(CarSetup.Settings.Select(setting => Row(CarSetupRules.NameOf(setting), car =>
+            SetupSliders.Slider(_theme, car.Range, setting, car.Setup[setting], slider) + "  " +
+            SetupSliders.Value(_theme, car.Range, setting, car.Setup[setting]))));
+        lines.Add(string.Empty);
+        lines.Add(Row("In range", car => Tone(
+            car.InRange == CarSetup.Settings.Count ? DebriefTone.Good : DebriefTone.Bad, $"{car.InRange}/{CarSetup.Settings.Count}")));
+        lines.Add(Row("Practice", car =>
+            Markup.Escape($"{car.Car.Car.Setup ?? 0}%, +{WeekendRules.SetupBonus(car.Car.Car.Setup ?? 0)} race pace")));
+        lines.Add(Row("Start", car => $"{_theme.Tyre(car.Car.Car.StartingTyre)} tyres, 100 kg"));
+        lines.Add(SetupSliders.Legend(_theme));
+        return lines;
+    }
+
+    private IReadOnlyList<string> SetupFindings(SetupDebrief setups, int inner)
+    {
+        var lines = new List<string>();
+        foreach (OwnSetup car in setups.Own)
+        {
+            lines.Add(_theme.Header(car.Car.ShortName.ToUpperInvariant()));
+            foreach ((string text, DebriefTone tone) in car.Findings)
+            {
+                lines.AddRange(HelpContent.Wrap(text, inner - 2).Select(line => "  " + Tone(tone, line)));
+            }
+
+            lines.AddRange(HelpContent.Wrap($"\"{car.Quote}\"", inner - 2).Select(line => "  " + _theme.Muted(line)));
+        }
+
+        return lines;
+    }
+
+    private IReadOnlyList<string> RivalSetups(SetupDebrief setups, int inner)
+    {
+        // The driver's name gives way first; suspension goes on the narrowest.
+        int bar = inner >= 76 ? 10 : 5;
+        bool suspension = inner >= 64;
+        int name = Math.Clamp(inner - (4 + 7 + bar + 4 + 8 + (suspension ? 10 : 0) + 5 + 4), 10, 20);
+        string Sure(int sureness)
+        {
+            string dots = _theme.Ascii
+                ? new string('*', sureness) + new string('.', 3 - sureness)
+                : new string('●', sureness) + new string('○', 3 - sureness);
+            return sureness == 3 ? _theme.Good(dots) : sureness == 2 ? Markup.Escape(dots) : _theme.Bad(dots);
+        }
+
+        var lines = new List<string>
+        {
+            _theme.Muted("  P " + "DRIVER".PadRight(name) + "TEAM   " + "WING".PadRight(bar + 4) + "GEARS   " +
+                (suspension ? "SUSP.     " : string.Empty) + "KM/H SURE")
+        };
+        foreach (RivalSetup rival in setups.Rivals)
+        {
+            lines.Add(Markup.Escape(
+                    $" {rival.Car.Car.Position,2} " + TextBlocks.Pad(TextBlocks.Fit(_theme, rival.Car.Car.DriverName, name - 1), name)) +
+                TextBlocks.PadMarkup(Team(rival.Car.Car.TeamName), 7) +
+                Markup.Escape($"{_theme.PercentBar(rival.Wing * 10, bar)} {rival.Wing,-3}") +
+                CarSetupRules.GearingBand(rival.Gearing).PadRight(8) +
+                (!suspension ? string.Empty : rival.Suspension is int click
+                    ? CarSetupRules.SuspensionBand(click).PadRight(10)
+                    : _theme.Muted("not seen  ")) +
+                Invariant($"{rival.Car.Car.TopSectorKph,4:0} ") + Sure(rival.Sureness));
+        }
+
+        lines.Add(string.Empty);
+        lines.AddRange(HelpContent.Wrap(
+            "Estimates: wing and gears from speeds, suspension from onboard video. Three dots is sure, one a guess. KM/H is the best average through a sector.",
+            inner).Select(_theme.Muted));
+        return lines;
+    }
+
+    private IReadOnlyList<string> SetupNotes(SetupDebrief setups, int inner) => setups.Field
+        .SelectMany(note => note.Who.Length == 0
+            ? Labelled(note.Label, note.Text, inner, note.Label.Length + 2, Markup.Escape, _theme.Muted)
+            : HelpContent.Wrap(note.Text, inner - 2).Select(line => "  " + Markup.Escape(line)).Prepend(
+                $"{_theme.Muted(note.Label)}  {_theme.Header(TextBlocks.Fit(_theme, note.Who, inner - note.Label.Length - 2))}"))
+        .ToArray();
+
+    /// <summary>A race run before cars had setups: what practice found, and how the cars are built.</summary>
+    private IReadOnlyList<string> EarlierSetupsPage(int width) => Columns(
         width,
         inner => new[] { ("YOUR SETUPS", Setups(inner)), ("WHAT THEY DID ON TRACK", OnTrack(inner)), ("NEXT TIME HERE", SetupAdvice(inner)) },
         inner => new[] { ("ALL CARS · HOW THEY ARE BUILT", Builds(inner)), ("WHAT THE FIELD TELLS US", FieldNotes(inner)) });
@@ -306,17 +420,29 @@ public sealed partial class RaceSummaryRenderer
             }));
         }
 
+        string? Setup(string name, Func<OwnSetup, (string Text, DebriefTone Tone)> read) => _setups is null
+            ? null
+            : name.PadRight(label) + string.Concat(_setups.Own.Select(read).Select(item => Tone(item.Tone, item.Text.PadRight(column))));
+
         return new[]
         {
             _theme.Muted("MEASURED".PadRight(label)) + string.Concat(own.Select(car =>
                 _theme.Header(TextBlocks.Pad(TextBlocks.Fit(_theme, car.ShortName.ToUpperInvariant(), column - 1), column)))),
+            Setup("Corner balance", item => item.Effect.Balance switch
+            {
+                CornerBalance.RearSlides => ("rear slides", DebriefTone.Bad),
+                CornerBalance.FrontPushes => ("front pushes", DebriefTone.Bad),
+                _ => ("neutral", DebriefTone.Good)
+            }),
+            Setup("In the rain", item => item.Effect.WetSeconds >= 0.2 ? ("nervous", DebriefTone.Bad)
+                : item.Effect.WetSeconds <= -0.2 ? ("stable", DebriefTone.Good) : ("normal", DebriefTone.Plain)),
             Row("Quickest sector", car => car.Car.TopSectorKph, value => Invariant($"{value:0} km/h avg"), lowIsGood: false),
             Row("Best lap", car => car.BestLap, LapClock, lowIsGood: true),
             Row("Tyre wear a lap", car => WearPerLap(car.Car), value => Invariant($"{value:0.0}%"), lowIsGood: true),
             Row("Worst tyre wear", car => car.Car.Laps.Count == 0 ? null : car.Car.Laps.Max(lap => lap.WearPercent), value => Invariant($"{value:0}%"), lowIsGood: true),
             Row("Lowest fuel", car => car.LowestFuelKg, value => Invariant($"{value:0.0} kg"), lowIsGood: false),
             Row("Fuel at the flag", car => car.FuelAtFlagKg, value => Invariant($"{value:0.0} kg"), lowIsGood: false)
-        };
+        }.OfType<string>().ToArray();
     }
 
     /// <summary>Average wear a lap: each set's last reading over the laps it did.</summary>

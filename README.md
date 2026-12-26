@@ -636,7 +636,7 @@ qualifying, the race, then the next round). The rest of the menu is grouped:
 |---|---|
 | SEASON | The weekend one session at a time: practice, then qualifying, then the race sit on the green bar in turn, and beside it the team can run the same session for you (Sim practice, Sim qualifying). You cannot skip ahead. Also the tutorial race, Back to factory, Race summary once a race has been run, and after the last round, Season review and Next season |
 | TEAM | Drivers, Driver market, Staff, Staff market, Standings |
-| CAR | Car & parts, Facilities, Circuit guide |
+| CAR | Car & parts, Facilities, Circuit guide, and Car setup at a race weekend |
 | OFFICE | Finances, Calendar, Help, Tutorial, Save game, Exit |
 
 | Key | Action |
@@ -663,7 +663,7 @@ It has four pages (`1`-`4` or Left/Right):
 | Page | Shows |
 |---|---|
 | SUMMARY | The result, positions lap by lap, key moments, and a verdict on each of your cars |
-| SETUPS | The setup you found part by part, what your cars did on track, and how every car is built |
+| SETUPS | Your setups against the best range, what they did on track, what to change next time, and an estimate of every rival's setup. `S` keeps the better one for the circuit |
 | RIVALS | Every car's tyres and stops, which strategy paid, and what the best rivals did |
 | ORDERS | What every car on the grid was told to do (pace, fuel mix, battery, attack or defend), with fuel and tyre wear for each lap. Up/Down picks a car |
 
@@ -787,6 +787,11 @@ to the car picked with `1` or `2`; a number after `run` is the lap count.
 
 - **Practice** (60 minutes): every lap adds setup for that car, worth up to
   +5 race pace at 100%. A better race engineer learns faster.
+- **Car setup** (Team HQ, until qualifying): seven settings for each car, from
+  the wings to tyre pressure. Practice narrows the green range the best setting
+  is in. Within a click of the best costs nothing, so you can lean the car
+  towards top speed, tyre life or rain; further out it loses pace. Leave it
+  alone and the crew sets the car safely. Setups can be kept for a circuit.
 - **Qualifying**: Q1 18 minutes, Q2 15, Q3 12. The slowest five are out after
   Q1 and after Q2. A timed lap must start before the flag.
 - **Tyres**: each car has 4 soft, 2 medium, 2 hard, 3 intermediate and 2 wet
@@ -897,6 +902,7 @@ it fits an 80-column screen.
   career
 - A ten-round season at real circuits, each with its own track map and
   character
+- Car setups with real trade-offs between speed, tyre life and rain
 - Practice that builds car setup, and three-part qualifying with a drop zone
 - Live races with tyre wear, fuel, battery, weather, race control, failures
   and overtaking

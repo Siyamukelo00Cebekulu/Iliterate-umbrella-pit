@@ -108,6 +108,34 @@ public sealed class SaveMigrationTests : IDisposable
         Assert.Null(race.Report);
     }
 
+    [Fact]
+    public void AVersionSixSaveLeavesTheSetupsToTheCrew()
+    {
+        var store = new SaveSlotStore(_directory);
+        store.Save("Northstar", RaceSummaryTests.RacedSession().State);
+        string path = store.PathFor("Northstar");
+        JsonObject json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        foreach (JsonNode? car in json["Season"]!["Calendar"]!.AsArray()[0]!["Report"]!["Cars"]!.AsArray())
+        {
+            Assert.True(car!.AsObject().Remove("Dialled"));
+            car.AsObject().Remove("Range");
+            car.AsObject().Remove("Best");
+        }
+
+        json.Remove("SavedSetups");
+        json["SaveVersion"] = 6;
+        File.WriteAllText(path, json.ToJsonString());
+
+        GameSession loaded = store.Load("Northstar", Pools());
+
+        Assert.Equal(SaveMigrations.CurrentVersion, loaded.State.SaveVersion);
+        Assert.Null(loaded.State.SavedSetups);
+        RaceReport report = loaded.State.Season!.Calendar[0].Report!;
+        Assert.All(report.Cars, car => Assert.Null(car.Dialled));
+        // Its summary still opens, on the page it had before.
+        Assert.Null(SetupDebrief.Build(RaceDebrief.Build(report, "Northstar")));
+    }
+
     private static void RewriteVersion(string path, int? version)
     {
         JsonObject json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();

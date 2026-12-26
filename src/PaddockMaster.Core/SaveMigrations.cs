@@ -23,8 +23,10 @@ public static class SaveMigrations
     ///     scored and lists those who did as free agents.
     /// 6 - each race keeps a report for the race summary, and each car the
     ///     setup found per part; races run before this have neither.
+    /// 7 - the player's own car setups: one per car at a race weekend, kept in
+    ///     race reports, and saved by circuit. Older weekends run the crew's.
     /// </summary>
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
 
     public static JsonObject Upgrade(JsonObject save)
     {
@@ -58,6 +60,11 @@ public static class SaveMigrations
                 case 5:
                     // The laps of a race already run were never kept, so its
                     // summary stays missing and the screens show the result.
+                    break;
+                case 6:
+                    // Nobody had chosen a setup: the crew sets every car, and
+                    // races already run keep the summary they were saved with.
+                    save.Remove("SavedSetups");
                     break;
                 default:
                     throw new InvalidDataException(

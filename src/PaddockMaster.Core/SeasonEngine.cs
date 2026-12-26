@@ -85,6 +85,24 @@ public static class SeasonEngine
     private static int SetupBonus(WeekendState? weekend, string driverName) =>
         WeekendRules.SetupBonus(weekend?.Cars.FirstOrDefault(car => car.DriverName == driverName)?.Setup ?? 0);
 
+    /// <summary>The setup a car runs: the player's choice, the crew's, or a rival team's own.</summary>
+    private static CarSetup SetupOf(
+        RaceEntry entry,
+        string playerTeamName,
+        CircuitProfile circuit,
+        WeekendState? weekend,
+        bool wetRace)
+    {
+        string driver = entry.DriverName ?? entry.TeamName;
+        if (entry.TeamName != playerTeamName)
+        {
+            return CarSetupRules.Rival(circuit, entry.TeamName, driver, wetRace);
+        }
+
+        CarWeekend? own = weekend?.Cars.FirstOrDefault(car => car.DriverName == driver);
+        return own?.Dialled ?? CarSetupRules.Crew(circuit, driver, own?.Areas, wetRace);
+    }
+
     public static IReadOnlyList<RaceEntry> BuildGrid(
         Team playerTeam,
         League league,
@@ -92,7 +110,9 @@ public static class SeasonEngine
         PracticeResult? practice = null,
         IReadOnlyList<Team>? aiTeams = null,
         int eventIndex = 0,
-        WeekendState? weekend = null)
+        WeekendState? weekend = null,
+        CircuitProfile? circuit = null,
+        bool wetRace = false)
     {
         if (eventIndex < 0)
         {
@@ -216,7 +236,11 @@ public static class SeasonEngine
         int formSteps = (int)Math.Round(RaceEntry.MaximumForm * 10);
         return entries
             .Take(20)
-            .Select(entry => entry with { Form = form.NextInt(-formSteps, formSteps + 1) / 10d })
+            .Select(entry => entry with
+            {
+                Form = form.NextInt(-formSteps, formSteps + 1) / 10d,
+                Setup = circuit is null ? null : SetupOf(entry, playerTeam.Name, circuit, weekend, wetRace)
+            })
             .ToArray();
     }
 

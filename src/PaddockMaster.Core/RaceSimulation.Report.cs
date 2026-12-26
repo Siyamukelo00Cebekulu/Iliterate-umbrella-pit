@@ -129,6 +129,7 @@ public sealed partial class RaceSimulation
                 string driver = runtime.Entry.DriverName ?? runtime.Entry.TeamName;
                 (double _, double slow, double fast, double braking) = _circuit.LapMix();
                 double corners = Math.Max(0.0001, slow + fast + braking);
+                bool player = _settings.IsPlayerTeam(runtime.Entry.TeamName) && runtime.Entry.Setup is not null;
                 CarWeekend? own = _settings.IsPlayerTeam(runtime.Entry.TeamName)
                     ? weekend?.Cars.FirstOrDefault(car => car.DriverName == driver)
                     : null;
@@ -150,7 +151,10 @@ public sealed partial class RaceSimulation
                     log.RetiredLap,
                     log.RetiredReason,
                     own?.Setup,
-                    own?.Areas?.Select(area => (int)Math.Round(area)).ToArray());
+                    own?.Areas?.Select(area => (int)Math.Round(area)).ToArray(),
+                    runtime.Entry.Setup,
+                    player ? CarSetupRules.Range(_circuit, driver, own?.Areas) : null,
+                    player ? CarSetupRules.Best(_circuit, driver) : null);
             })
             .ToArray();
         return new RaceReport(_lapCount, _lapConditions.ToArray(), cars, Notes().ToArray());

@@ -326,6 +326,8 @@ public sealed partial class GameSession
             StartSeasonCommand startSeason => ExecuteStartSeason(startSeason),
             RunPracticeCommand practice => ExecuteRunPractice(practice),
             RunTrackSessionCommand trackSession => ExecuteRunTrackSession(trackSession),
+            SetCarSetupCommand setup => ExecuteSetCarSetup(setup),
+            SaveCarSetupCommand saveSetup => ExecuteSaveCarSetup(saveSetup),
             CompleteCurrentSeasonRaceCommand completeRace => ExecuteCompleteCurrentRace(completeRace),
             AdvanceToNextSeasonEventCommand advanceEvent => ExecuteAdvanceSeasonEvent(),
             StartNextSeasonCommand => ExecuteStartNextSeason(),
@@ -1789,7 +1791,9 @@ public sealed partial class GameSession
             seasonEvent.Practice,
             State.AiTeams,
             season.CurrentEventIndex,
-            seasonEvent.Weekend);
+            seasonEvent.Weekend,
+            SeasonCalendar.Find(seasonEvent.Name).Character,
+            LooksWet(seasonEvent));
         var race = new RaceSimulation(
             grid,
             seasonEvent.LapCount,

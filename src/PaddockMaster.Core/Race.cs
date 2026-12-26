@@ -15,7 +15,8 @@ public sealed record RaceEntry(
     int PitErrorPerMille = 0,
     int PenaltyPerMille = 0,
     double TyreWearScale = 1,
-    double Form = 0)
+    double Form = 0,
+    CarSetup? Setup = null)
 {
     /// <summary>Largest weekend form swing, in pace points either way.</summary>
     public const double MaximumForm = 3.5;
