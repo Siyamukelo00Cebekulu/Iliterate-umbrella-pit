@@ -147,6 +147,35 @@ public sealed class TeamHqTests
     }
 
     [Fact]
+    public void TheWholeMenuIsOnScreenAtEightyByTwentyFourInEveryPhase()
+    {
+        GameSession session = CreateSession();
+        void AssertWholeMenu()
+        {
+            // With the tutorial over, Office has its longest list.
+            List<MenuItem> items = HomeMenu.Build(session, new FirstSessionTutorial(new TutorialProgress(Skipped: true)));
+            var console = new TestConsole().Width(80).Height(24);
+            var screen = new ManagementScreen(console, new NoKeys(), new Theme(), session.GetSnapshot, animate: false);
+            screen.SetStatus("Something just happened.");
+            screen.RenderStatic(items);
+            int? primary = HomeLayout.From(items).Primary;
+            Assert.All(
+                items.Where((_, index) => index != primary),
+                item => Assert.Contains(item.Label, console.Output));
+        }
+
+        AssertWholeMenu();
+        Assert.True(session.Execute(new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
+        AssertWholeMenu();
+        Assert.True(session.Execute(new StartSeasonCommand(8, 8)).Succeeded);
+        AssertWholeMenu();
+        Assert.True(session.Execute(new CompleteCurrentSeasonRaceCommand()).Succeeded);
+        AssertWholeMenu();
+        Assert.True(session.Execute(new AdvanceToNextSeasonEventCommand()).Succeeded);
+        AssertWholeMenu();
+    }
+
+    [Fact]
     public void AWornPartShowsOnTheStatusLineWhenNothingElseDoes()
     {
         GameSession session = CreateSession();
