@@ -5,16 +5,18 @@ namespace PaddockMaster.Core;
 /// keeps the classic dry race with no race control and no AI strategy, which
 /// older tests and the balance harness rely on; season races use <see cref="Full"/>.
 /// </summary>
+/// <param name="GridStart">Each grid slot starts <see cref="RaceSimulation.GridSlotSeconds"/> behind the one ahead; off, every car starts level.</param>
 public sealed record RaceSettings(
     bool Weather = true,
     bool RaceControl = true,
     bool AiStrategy = true,
     IReadOnlyCollection<string>? PlayerTeams = null,
-    IReadOnlyList<double>? RainByLap = null)
+    IReadOnlyList<double>? RainByLap = null,
+    bool GridStart = true)
 {
-    public static RaceSettings Classic { get; } = new(false, false, false);
+    public static RaceSettings Classic { get; } = new(false, false, false, GridStart: false);
 
-    /// <summary>Weather, race control and AI strategy for every team but the player's.</summary>
+    /// <summary>Weather, race control, a grid start and AI strategy for every team but the player's.</summary>
     public static RaceSettings Full(params string[] playerTeams) => new(PlayerTeams: playerTeams);
 
     public bool IsPlayerTeam(string teamName) =>

@@ -20,6 +20,14 @@ public sealed partial class RaceSimulation
     private const double BatteryNeutralDeploy = 5;
     private const double SwapMaxGapSeconds = 3.0;
 
+    /// <summary>
+    /// Race time each grid slot starts behind the one ahead: the distance to
+    /// the line and the queue into the first corners. The back row of a full
+    /// grid gives away about nine seconds, so qualifying counts but a quick
+    /// car can still come through.
+    /// </summary>
+    public const double GridSlotSeconds = 0.5;
+
     /// <summary>How long an attack or defend call lasts.</summary>
     public const int BattleStanceLaps = 3;
 
@@ -292,6 +300,12 @@ public sealed partial class RaceSimulation
         ApplyWetStart();
         foreach (RuntimeEntry runtime in _runtime)
         {
+            if (_settings.GridStart)
+            {
+                runtime.TotalTime = (runtime.StartingPosition - 1) * GridSlotSeconds;
+                runtime.LapStartTotalTime = runtime.TotalTime;
+            }
+
             runtime.Log.StartingTyre = runtime.Tyre;
         }
     }
@@ -1502,7 +1516,7 @@ public sealed partial class RaceSimulation
         runtime.CurrentLapTime += delta;
     }
 
-    /// <summary>The order to show: the grid until the first sector is run, when every race time is still zero.</summary>
+    /// <summary>The order to show: the grid until the first sector is run, as a race without a grid start has every car level.</summary>
     private RuntimeEntry[] ShownOrder() => _currentTick == 0
         ? OrderedRuntimes().OrderBy(runtime => runtime.StartingPosition).ToArray()
         : OrderedRuntimes();

@@ -793,7 +793,8 @@ to the car picked with `1` or `2`; a number after `run` is the lap count.
   towards top speed, tyre life or rain; further out it loses pace. Leave it
   alone and the crew sets the car safely. Setups can be kept for a circuit.
 - **Qualifying**: Q1 18 minutes, Q2 15, Q3 12. The slowest five are out after
-  Q1 and after Q2. A timed lap must start before the flag.
+  Q1 and after Q2. A timed lap must start before the flag. In the race each grid
+  slot starts 0.5s behind the one ahead.
 - **Tyres**: each car has 4 soft, 2 medium, 2 hard, 3 intermediate and 2 wet
   sets for the weekend. Sets used in practice are gone for qualifying.
 
