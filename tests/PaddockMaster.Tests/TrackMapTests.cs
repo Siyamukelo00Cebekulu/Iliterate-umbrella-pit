@@ -133,13 +133,13 @@ public sealed class TrackMapTests
     }
 
     [Fact]
-    public void PacerReportsProgressThroughTheSector()
+    public async Task PacerReportsProgressThroughTheSector()
     {
         var pacer = new RacePacer((_, token) => Task.CompletedTask);
         Assert.Equal(0, pacer.SectorProgress);
         int steps = 0;
         bool sawProgress = false;
-        pacer.RunAsync(
+        await pacer.RunAsync(
             () => steps >= 2,
             () => steps++,
             () => 1,
@@ -148,7 +148,7 @@ public sealed class TrackMapTests
             {
                 sawProgress |= pacer.SectorProgress is > 0 and < 1;
                 return false;
-            }).GetAwaiter().GetResult();
+            });
         Assert.True(sawProgress);
     }
 
