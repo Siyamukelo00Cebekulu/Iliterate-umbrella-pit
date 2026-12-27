@@ -948,3 +948,4 @@ Design notes:
 - Code interactions: [docs/code-interactions.mmd](docs/code-interactions.mmd), [step-by-step flows](docs/code-interactions.md)
 - CLI and Core gaps: [docs/cli-core-gaps.md](docs/cli-core-gaps.md)
 - Pit-wall notes: [docs/cli-pitwall-notes.md](docs/cli-pitwall-notes.md)
+- What affects a race, measured: [docs/race-impact.md](docs/race-impact.md)
