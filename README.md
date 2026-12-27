@@ -944,6 +944,6 @@ Design notes:
 - TUI evaluation: [docs/milestone-2-tui-evaluation.md](docs/milestone-2-tui-evaluation.md)
 - Engine spike: [docs/milestone-2-engine-spike.md](docs/milestone-2-engine-spike.md)
 - WebGL feasibility: [docs/milestone-2-webgl-feasibility.md](docs/milestone-2-webgl-feasibility.md)
-- Code interactions: [docs/code-interactions.mmd](docs/code-interactions.mmd)
+- Code interactions: [docs/code-interactions.mmd](docs/code-interactions.mmd), [step-by-step flows](docs/code-interactions.md)
 - CLI and Core gaps: [docs/cli-core-gaps.md](docs/cli-core-gaps.md)
 - Pit-wall notes: [docs/cli-pitwall-notes.md](docs/cli-pitwall-notes.md)
