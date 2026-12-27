@@ -328,13 +328,16 @@ internal sealed class TerminalScreen
         }
     }
 
-    /// <summary>Blanks from one cell to another, reading order, both included.</summary>
+    /// <summary>
+    /// Blanks from one cell to another, reading order, both included. Blanked
+    /// cells take the current background: Windows draws the end of a bar so.
+    /// </summary>
     private void Clear(int fromRow, int fromColumn, int toRow, int toColumn)
     {
         for (int cell = fromRow * Columns + fromColumn; cell <= toRow * Columns + toColumn; cell++)
         {
             _text[cell / Columns, cell % Columns] = ' ';
-            _lit[cell / Columns, cell % Columns] = false;
+            _lit[cell / Columns, cell % Columns] = _background;
         }
     }
 }

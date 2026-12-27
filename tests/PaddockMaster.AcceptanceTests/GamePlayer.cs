@@ -73,23 +73,24 @@ internal sealed class GamePlayer : IDisposable
 
     /// <summary>
     /// Moves the bar to a menu item with the arrow keys and presses Enter.
-    /// The bar's place is read off the screen after every key.
+    /// The bar's place is read off the screen after every key, once it has
+    /// come to rest: a screen half redrawn can show no bar, or part of one.
     /// </summary>
     public void Choose(string label)
     {
         for (int step = 0; step < 60; step++)
         {
-            WaitUntil(() => Find(label) is not null && Bar() is not null, $"a menu with \"{label}\"", Patience);
-            (int row, int column) = Find(label)!.Value;
-            (int Row, int From, int To) bar = Bar()!.Value;
+            (int row, int column, (int Row, int From, int To) bar) = AtRest(label);
             if (bar.Row == row && column >= bar.From && column <= bar.To)
             {
                 Send(Enter);
                 return;
             }
 
-            // The wide bar above the columns is left first, then the column is matched, then the row.
-            string key = bar.Row != row && bar.To - bar.From > 30 ? row > bar.Row ? Down : Up
+            // The bar across the whole screen, above the columns, is left first;
+            // then the column is matched, then the row.
+            bool acrossTheScreen = bar.To - bar.From > _screen.Columns * 2 / 3;
+            string key = bar.Row != row && acrossTheScreen ? row > bar.Row ? Down : Up
                 : column > bar.To ? Right
                 : column < bar.From ? Left
                 : row > bar.Row ? Down : Up;
@@ -114,6 +115,28 @@ internal sealed class GamePlayer : IDisposable
     {
         _terminal.Dispose();
         _reader.Join(TimeSpan.FromSeconds(5));
+    }
+
+    /// <summary>Where the item and the bar are, once both have stayed in place for a few looks.</summary>
+    private (int Row, int Column, (int Row, int From, int To) Bar) AtRest(string label)
+    {
+        (int Row, int Column, (int Row, int From, int To) Bar)? last = null;
+        int looks = 0;
+        WaitUntil(
+            () =>
+            {
+                lock (_sync)
+                {
+                    (int Row, int Column, (int Row, int From, int To) Bar)? now =
+                        Find(label) is { } item && Bar() is { } bar ? (item.Row, item.Column, bar) : null;
+                    looks = now is not null && now == last ? looks + 1 : 0;
+                    last = now;
+                    return looks >= 4;
+                }
+            },
+            $"a menu with \"{label}\"",
+            Patience);
+        return last!.Value;
     }
 
     private void Send(string keys)
