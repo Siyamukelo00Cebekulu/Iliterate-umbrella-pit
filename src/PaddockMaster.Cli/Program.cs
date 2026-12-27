@@ -22,7 +22,13 @@ if (displayOptions.NoColor)
     AnsiConsole.Console = displayOptions.CreateConsole();
 }
 
-var saveSlots = new SaveSlotStore(SaveSlotStore.DefaultDirectory);
+if (!SaveFolderOption.TryParse(args, out string saveFolder, out string? saveFolderError))
+{
+    Console.Error.WriteLine(saveFolderError);
+    return 1;
+}
+
+var saveSlots = new SaveSlotStore(saveFolder);
 
 // The career being played, so a crash can keep its unsaved progress.
 GameSession? careerInPlay = null;

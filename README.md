@@ -76,6 +76,7 @@ Put options after the script name, for example `./run.sh --ascii`:
 |---|---|
 | `--no-color` | Turn colour off |
 | `--ascii` | Draw the race screens with plain ASCII characters |
+| `--saves <folder>` | Keep careers in another folder. Tutorial progress and crash logs go beside it |
 
 ### Your first career
 
@@ -114,6 +115,16 @@ also writes a crash report to the `logs` folder next to `saves`.
 dotnet run --project src/PaddockMaster.Cli/PaddockMaster.Cli.csproj
 dotnet run --project src/PaddockMaster.Harness/PaddockMaster.Harness.csproj
 dotnet test PaddockMaster.sln
+```
+
+`dotnet test` also runs the acceptance tests, which take under a minute. They
+start the real game in a terminal nobody sees, read its screen and press keys:
+a new career through its first weekend, and the last race into the next season.
+They run on Windows and Linux and use their own folder, never your careers. To
+run only those:
+
+```powershell
+dotnet test tests/PaddockMaster.AcceptanceTests
 ```
 
 ## A look at the game
@@ -948,6 +959,8 @@ it fits an 80-column screen.
   in SQLite.
 - **Tests** (`tests/PaddockMaster.Tests`): rules, saves, races, and screens
   rendered at 80x24.
+- **Acceptance tests** (`tests/PaddockMaster.AcceptanceTests`): whole journeys
+  played on the real program.
 
 Design notes:
 
