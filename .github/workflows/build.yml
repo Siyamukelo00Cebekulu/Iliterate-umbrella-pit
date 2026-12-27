@@ -5,6 +5,15 @@ on:
     branches: [ "**" ]
   pull_request:
 
+# A newer push to the same branch stops the run it replaces. On main every
+# commit keeps its own result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   build:
     strategy:
@@ -13,6 +22,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    # A normal run takes a few minutes; a stuck one stops here.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -21,6 +32,21 @@ jobs:
       - name: Restore
         run: dotnet restore PaddockMaster.sln
       - name: Build
+        id: build
         run: dotnet build PaddockMaster.sln --configuration Release --no-restore
       - name: Test
-        run: dotnet test PaddockMaster.sln --configuration Release --no-build
+        run: dotnet test tests/PaddockMaster.Tests --configuration Release --no-build --logger "trx;LogFileName=tests.trx" --results-directory test-results
+      # Plays the real game in a terminal. Runs even when the tests above
+      # failed, so one push shows everything that is wrong.
+      - name: Acceptance tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet test tests/PaddockMaster.AcceptanceTests --configuration Release --no-build --logger "trx;LogFileName=acceptance-tests.trx" --results-directory test-results
+      # A failed acceptance test's result holds the game screen it stopped on.
+      - name: Keep the test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 14
