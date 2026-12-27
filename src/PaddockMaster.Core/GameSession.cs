@@ -264,7 +264,8 @@ public sealed partial class GameSession
             StaffOfferSnapshot(),
             State.SeasonNumber,
             CareerHistorySnapshot(),
-            CareerOver());
+            CareerOver(),
+            RivalsSnapshot());
     }
 
     private GameSession(

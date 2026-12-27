@@ -423,6 +423,7 @@ public sealed class StaffTests
         string text = string.Join('\n', renderer.Roster(session.GetSnapshot(), 0, 76));
 
         Assert.DoesNotContain("▀", text);
+        Assert.All(text.Split('\n'), line => Assert.InRange(Spectre.Console.Markup.Remove(line).Length, 0, 76));
         Assert.Contains(Faces.Text(StaffRules.Holder(session.State.PlayerTeam!, StaffRules.TechnicalDirector)!.Name)[2], text);
     }
 

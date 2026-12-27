@@ -6,7 +6,9 @@ namespace PaddockMaster.Cli.Screens;
 /// <summary>Lays out lines of Spectre markup: padding by visible width, boxes, side by side.</summary>
 internal static class TextBlocks
 {
-    public static int Visible(string markup) => Markup.Remove(markup).Length;
+    /// <summary>Cells the markup takes on screen. Spectre's Remove drops a line of only spaces, so those are counted here.</summary>
+    public static int Visible(string markup) =>
+        string.IsNullOrWhiteSpace(markup) ? markup.Length : Markup.Remove(markup).Length;
 
     public static string PadMarkup(string markup, int width)
     {
