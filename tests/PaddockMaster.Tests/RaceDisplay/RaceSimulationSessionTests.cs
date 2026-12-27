@@ -180,8 +180,8 @@ public sealed class RaceSimulationSessionTests
         Assert.NotEmpty(history);
         RadioMessageView nextAdvice = Assert.Single(
             history.Where(message => message.NeedsReply));
-        Assert.Contains("Best modeled pace: Push", nextAdvice.Text);
-        Assert.Contains("Set Push pace", nextAdvice.QuickOptions!);
+        Assert.Contains("Best modeled pace: Neutral", nextAdvice.Text);
+        Assert.Contains("Set Neutral pace", nextAdvice.QuickOptions!);
     }
 
     [Fact]

@@ -793,7 +793,8 @@ to the car picked with `1` or `2`; a number after `run` is the lap count.
   towards top speed, tyre life or rain; further out it loses pace. Leave it
   alone and the crew sets the car safely. Setups can be kept for a circuit.
 - **Qualifying**: Q1 18 minutes, Q2 15, Q3 12. The slowest five are out after
-  Q1 and after Q2. A timed lap must start before the flag.
+  Q1 and after Q2. A timed lap must start before the flag. In the race each grid
+  slot starts 0.5s behind the one ahead.
 - **Tyres**: each car has 4 soft, 2 medium, 2 hard, 3 intermediate and 2 wet
   sets for the weekend. Sets used in practice are gone for qualifying.
 
@@ -808,7 +809,7 @@ empty command line to pick the car first.
 | `pit now [tyre]` | Call the car in at the end of this lap |
 | `pit in <laps> [tyre]` | Schedule a pit stop |
 | `pit cancel` | Cancel the car's pending pit call |
-| `pace <mode>` | Set push, standard, conserve, tyre-save, or fuel-save pace |
+| `pace <mode>` | Set push, standard, conserve, tyre-save, or fuel-save pace. Push late: all race it costs what it gains |
 | `batt <mode>` | Set harvest, balanced, attack, or defend battery deployment |
 | `fuel <mode>` | Set lean, standard, or rich fuel mixture |
 | `attack` | Set battle mode to attack |
@@ -947,3 +948,4 @@ Design notes:
 - Code interactions: [docs/code-interactions.mmd](docs/code-interactions.mmd), [step-by-step flows](docs/code-interactions.md)
 - CLI and Core gaps: [docs/cli-core-gaps.md](docs/cli-core-gaps.md)
 - Pit-wall notes: [docs/cli-pitwall-notes.md](docs/cli-pitwall-notes.md)
+- What affects a race, measured: [docs/race-impact.md](docs/race-impact.md)

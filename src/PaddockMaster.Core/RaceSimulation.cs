@@ -20,6 +20,35 @@ public sealed partial class RaceSimulation
     private const double BatteryNeutralDeploy = 5;
     private const double SwapMaxGapSeconds = 3.0;
 
+    /// <summary>
+    /// Race time each grid slot starts behind the one ahead: the distance to
+    /// the line and the queue into the first corners. The back row of a full
+    /// grid gives away about nine seconds, so qualifying counts but a quick
+    /// car can still come through.
+    /// </summary>
+    public const double GridSlotSeconds = 0.5;
+
+    /// <summary>
+    /// Tyre wear on a push lap. A worn tyre is slower on every lap left in the
+    /// stint, so a push early in one costs more than it gains; late, it pays.
+    /// </summary>
+    private const double PushWear = 1.8;
+
+    /// <summary>
+    /// Breakdown chance, in 1/10000 a lap, for each point a car's reliability
+    /// and cooling are short of 100. Overheating also grows with the
+    /// circuit's heat, so a hot race finds out a poorly cooled car.
+    /// </summary>
+    private const double BreakdownPerReliabilityPoint = 1.0;
+    private const double OverheatPerCoolingPoint = 0.7;
+
+    /// <summary>
+    /// Breakdown chance, in 1/10000 a lap, that pushing and a rich mix each add
+    /// at a reliability of 50. Heat, poor cooling and poor reliability raise it.
+    /// </summary>
+    private const double PushStrain = 25;
+    private const double RichStrain = 45;
+
     /// <summary>How long an attack or defend call lasts.</summary>
     public const int BattleStanceLaps = 3;
 
@@ -30,7 +59,7 @@ public sealed partial class RaceSimulation
 
     private sealed class RuntimeEntry
     {
-        public RuntimeEntry(RaceEntry entry, int index, CircuitProfile circuit)
+        public RuntimeEntry(RaceEntry entry, int index, CircuitProfile circuit, bool breakdowns)
         {
             Entry = entry;
             Index = index;
@@ -46,7 +75,11 @@ public sealed partial class RaceSimulation
             FuelBurnFactor = circuit.FuelDemand * (1.2 - Car.FuelEfficiency / 250d) * (trim?.FuelScale ?? 1);
             double heat = Math.Max(0.5, 1 + (circuit.Heat - 1) * 2 * (1.5 - Car.Cooling / 100d));
             // Worn parts add their own risk on top of the car's reliability.
-            FailureChancePercent = (100 - Car.Reliability) * 0.08 * heat + entry.WornPartRisk;
+            FailureChance = entry.WornPartRisk + (breakdowns
+                ? (100 - Car.Reliability) * BreakdownPerReliabilityPoint +
+                    (100 - Car.Cooling) * OverheatPerCoolingPoint * Math.Clamp(1 + (circuit.Heat - 1) * 4, 0.5, 2)
+                : (100 - Car.Reliability) * 0.08 * heat);
+            StrainFactor = heat * (1.5 - Car.Reliability / 100d);
             HarvestPerSector = BatteryNeutralDeploy * (0.5 + Car.EnergyRecovery / 100d);
         }
 
@@ -62,7 +95,18 @@ public sealed partial class RaceSimulation
         /// <summary>Seconds a lap the setup costs (or saves) on a soaked track.</summary>
         public double WetSetupSeconds { get; }
         public double FuelBurnFactor { get; }
-        public double FailureChancePercent { get; }
+
+        /// <summary>Breakdown chance a lap at normal pace, in 1/10000.</summary>
+        public double FailureChance { get; }
+
+        /// <summary>
+        /// The car's own breakdown dice in a race with race control, so an
+        /// order or a pass elsewhere never changes who breaks down.
+        /// </summary>
+        public SeededRandom? BreakdownRandom { get; init; }
+
+        /// <summary>How hard flat-out running is on this car: 1 at a reliability of 50 in mild weather, less for a sturdier car.</summary>
+        public double StrainFactor { get; }
         public double HarvestPerSector { get; }
 
         /// <summary>Tyre wear in "average laps"; pace, stance and the circuit scale it.</summary>
@@ -169,9 +213,12 @@ public sealed partial class RaceSimulation
         _entries = entries;
         _lapCount = lapCount;
         _random = new SeededRandom(seed);
-        _runtime = entries.Select((entry, index) => new RuntimeEntry(entry, index, _circuit)
+        _runtime = entries.Select((entry, index) => new RuntimeEntry(entry, index, _circuit, (settings ?? RaceSettings.Classic).RaceControl)
         {
-            Tyre = entry.StartingTyre
+            Tyre = entry.StartingTyre,
+            BreakdownRandom = settings?.RaceControl == true
+                ? new SeededRandom(unchecked((seed * 31 + index) * 7919 + 12289))
+                : null
         }).ToArray();
         InitialiseConditions(settings ?? RaceSettings.Classic, seed);
     }
@@ -292,6 +339,12 @@ public sealed partial class RaceSimulation
         ApplyWetStart();
         foreach (RuntimeEntry runtime in _runtime)
         {
+            if (_settings.GridStart)
+            {
+                runtime.TotalTime = (runtime.StartingPosition - 1) * GridSlotSeconds;
+                runtime.LapStartTotalTime = runtime.TotalTime;
+            }
+
             runtime.Log.StartingTyre = runtime.Tyre;
         }
     }
@@ -637,6 +690,13 @@ public sealed partial class RaceSimulation
                 .Mode;
             bool recommendPit = bestPitPlan.ProjectedFinishTimeSeconds < noStopTime - 1;
             ForecastPlan? selectedPlan = recommendPit ? bestPitPlan : null;
+            // Pushing wears the tyres for every lap after it: on the stops the
+            // engineer advises, call it only once it beats saving it for later.
+            if (recommendedPace == PaceMode.Push && LapsBeforePushing(playerCar, remainingLaps, selectedPlan) > 0)
+            {
+                recommendedPace = PaceMode.Neutral;
+            }
+
 
             ForecastPlan[] pitWindowPlans = recommendPit
                 ? pitPlans.Where(plan =>
@@ -987,7 +1047,7 @@ public sealed partial class RaceSimulation
     {
         return paceMode switch
         {
-            PaceMode.Push => 1.3,
+            PaceMode.Push => PushWear,
             PaceMode.Conserve => 0.85,
             PaceMode.TyreSave => 0.6,
             PaceMode.FuelSave => 0.9,
@@ -1180,9 +1240,9 @@ public sealed partial class RaceSimulation
         int lapsToProject,
         int? pitOffset,
         TyreCompound? pitTyre,
-        PaceMode? paceOverride = null)
+        PaceMode? paceOverride = null,
+        int neutralLaps = 0)
     {
-        PaceMode paceMode = paceOverride ?? runtime.PaceMode;
         double totalTime = runtime.LapStartTotalTime;
         double fuel = runtime.LapStartFuel;
         TyreCompound tyre = runtime.Tyre;
@@ -1190,6 +1250,7 @@ public sealed partial class RaceSimulation
 
         for (int offset = 1; offset <= lapsToProject; offset++)
         {
+            PaceMode paceMode = offset <= neutralLaps ? PaceMode.Neutral : paceOverride ?? runtime.PaceMode;
             totalTime += CalculateExpectedLapTime(
                 runtime,
                 tyre,
@@ -1245,6 +1306,11 @@ public sealed partial class RaceSimulation
 
         return bestTime;
     }
+
+    /// <summary>How many laps to run at neutral before pushing to the flag for the quickest finish.</summary>
+    private int LapsBeforePushing(RuntimeEntry runtime, int remainingLaps, ForecastPlan? stop) => Enumerable
+        .Range(0, remainingLaps + 1)
+        .MinBy(laps => ForecastTotalTime(runtime, remainingLaps, stop?.PitOffset, stop?.Tyre, PaceMode.Push, laps));
 
     private RivalPitProjectionSnapshot CreateRivalProjection(
         RuntimeEntry player,
@@ -1355,7 +1421,7 @@ public sealed partial class RaceSimulation
 
     private bool HasMechanicalFailure(RuntimeEntry runtime)
     {
-        double chance = runtime.FailureChancePercent * (runtime.PaceMode switch
+        double chance = runtime.FailureChance * (runtime.PaceMode switch
         {
             PaceMode.Push => 1.25,
             PaceMode.Conserve or PaceMode.TyreSave or PaceMode.FuelSave => 0.8,
@@ -1366,7 +1432,10 @@ public sealed partial class RaceSimulation
             FuelMix.Lean => 0.9,
             _ => 1.0
         }) * (runtime.Stance == BattleStance.Attack ? 1.1 : 1.0);
-        return _random.NextInt(0, 10000) < chance;
+        double strain = (runtime.PaceMode == PaceMode.Push ? PushStrain : 0) +
+            (runtime.FuelMix == FuelMix.Rich ? RichStrain : 0);
+        chance += strain * runtime.StrainFactor;
+        return (runtime.BreakdownRandom ?? _random).NextInt(0, 10000) < chance;
     }
 
     /// <summary>
@@ -1502,7 +1571,7 @@ public sealed partial class RaceSimulation
         runtime.CurrentLapTime += delta;
     }
 
-    /// <summary>The order to show: the grid until the first sector is run, when every race time is still zero.</summary>
+    /// <summary>The order to show: the grid until the first sector is run, as a race without a grid start has every car level.</summary>
     private RuntimeEntry[] ShownOrder() => _currentTick == 0
         ? OrderedRuntimes().OrderBy(runtime => runtime.StartingPosition).ToArray()
         : OrderedRuntimes();
