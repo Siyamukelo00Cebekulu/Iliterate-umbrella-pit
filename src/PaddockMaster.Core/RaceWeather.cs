@@ -5,6 +5,7 @@ namespace PaddockMaster.Core;
 /// keeps the classic dry race with no race control and no AI strategy, which
 /// older tests and the balance harness rely on; season races use <see cref="Full"/>.
 /// </summary>
+/// <param name="RaceControl">Flags, safety cars, crashes and the full breakdown risk; off, cars almost never stop.</param>
 /// <param name="GridStart">Each grid slot starts <see cref="RaceSimulation.GridSlotSeconds"/> behind the one ahead; off, every car starts level.</param>
 public sealed record RaceSettings(
     bool Weather = true,
