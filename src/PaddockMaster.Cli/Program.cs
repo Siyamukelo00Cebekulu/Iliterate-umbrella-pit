@@ -9,6 +9,13 @@ using PaddockMaster.Cli.Title;
 using PaddockMaster.Core;
 using Spectre.Console;
 
+// Windows terminals start in an old code page without the arrows, frames and
+// map dots; they would show as question marks. Set before anything is drawn.
+if (!Console.IsOutputRedirected)
+{
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+}
+
 PitWallDisplayOptions displayOptions = PitWallDisplayOptions.Parse(args);
 if (displayOptions.NoColor)
 {
