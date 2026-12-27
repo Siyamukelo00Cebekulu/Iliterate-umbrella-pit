@@ -809,7 +809,7 @@ empty command line to pick the car first.
 | `pit now [tyre]` | Call the car in at the end of this lap |
 | `pit in <laps> [tyre]` | Schedule a pit stop |
 | `pit cancel` | Cancel the car's pending pit call |
-| `pace <mode>` | Set push, standard, conserve, tyre-save, or fuel-save pace |
+| `pace <mode>` | Set push, standard, conserve, tyre-save, or fuel-save pace. Push late: all race it costs what it gains |
 | `batt <mode>` | Set harvest, balanced, attack, or defend battery deployment |
 | `fuel <mode>` | Set lean, standard, or rich fuel mixture |
 | `attack` | Set battle mode to attack |
