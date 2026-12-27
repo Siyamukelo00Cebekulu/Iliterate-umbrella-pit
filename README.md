@@ -29,7 +29,7 @@ give the same races and the same season.
 ║    Back to factory    Staff              Circuit guide      Help             ║
 ║                       Staff market                          Save game        ║
 ║                       Standings                             Exit             ║
-║                                                                              ║
+║                       Rival teams                                            ║
 ║ ARROWS move  ENTER select  ? help                                            ║
 ║ NEWS ▸ R3 TEAM Amelie Silva leaves for Granite Racing; they pay 30k   ◆   R3 ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
@@ -76,6 +76,7 @@ Put options after the script name, for example `./run.sh --ascii`:
 |---|---|
 | `--no-color` | Turn colour off |
 | `--ascii` | Draw the race screens with plain ASCII characters |
+| `--saves <folder>` | Keep careers in another folder. Tutorial progress and crash logs go beside it |
 
 ### Your first career
 
@@ -114,6 +115,16 @@ also writes a crash report to the `logs` folder next to `saves`.
 dotnet run --project src/PaddockMaster.Cli/PaddockMaster.Cli.csproj
 dotnet run --project src/PaddockMaster.Harness/PaddockMaster.Harness.csproj
 dotnet test PaddockMaster.sln
+```
+
+`dotnet test` also runs the acceptance tests, which take under a minute. They
+start the real game in a terminal nobody sees, read its screen and press keys:
+a new career through its first weekend, and the last race into the next season.
+They run on Windows and Linux and use their own folder, never your careers. To
+run only those:
+
+```powershell
+dotnet test tests/PaddockMaster.AcceptanceTests
 ```
 
 ## A look at the game
@@ -635,7 +646,7 @@ qualifying, the race, then the next round). The rest of the menu is grouped:
 | Group | Items |
 |---|---|
 | SEASON | The weekend one session at a time: practice, then qualifying, then the race sit on the green bar in turn, and beside it the team can run the same session for you (Sim practice, Sim qualifying). You cannot skip ahead. Also the tutorial race, Back to factory, Race summary once a race has been run, and after the last round, Season review and Next season |
-| TEAM | Drivers, Driver market, Staff, Staff market, Standings |
+| TEAM | Drivers, Driver market, Staff, Staff market, Standings, Rival teams |
 | CAR | Car & parts, Facilities, Circuit guide, and Car setup at a race weekend |
 | OFFICE | Finances, Calendar, Help, Tutorial, Save game, Exit |
 
@@ -644,7 +655,7 @@ qualifying, the race, then the next round). The rest of the menu is grouped:
 | Arrow keys | Move through the menu (Left/Right jump between columns) |
 | Enter | Choose |
 | `?` | Help |
-| `C` / `S` / `V` / `G` | Car & parts, Staff, Team view, Circuit guide |
+| `C` / `S` / `V` / `G` / `R` | Car & parts, Staff, Team view, Circuit guide, Rival teams |
 | Esc | Back, or jump to Exit on the home screen |
 
 Only the column headings (SEASON, TEAM, CAR, OFFICE) are highlighted, in
@@ -746,6 +757,15 @@ Staff contracts run 10 races and renew by themselves, at the higher of their
 current salary and the going rate for their rating; renewals are not
 negotiated. When a rival bids for one of your staff, match the offer or let
 them go for a release fee before the next race. If you do nothing, they leave.
+
+#### Rival teams
+
+**Rival teams** (or `R` on Team HQ) shows who works for each rival, best-placed
+team first. Left/Right picks the team and Up/Down a driver or a member of
+staff; the card compares them with your own. Changing team keeps the row, so
+you can compare one job across the grid. Staff ratings marked `~` are scouted
+guesses, as in the staff market, and Enter on a member of staff opens the same
+contract talks. Rivals' drivers are under contract and cannot be signed.
 
 #### Burnt bridges
 
@@ -939,6 +959,8 @@ it fits an 80-column screen.
   in SQLite.
 - **Tests** (`tests/PaddockMaster.Tests`): rules, saves, races, and screens
   rendered at 80x24.
+- **Acceptance tests** (`tests/PaddockMaster.AcceptanceTests`): whole journeys
+  played on the real program.
 
 Design notes:
 

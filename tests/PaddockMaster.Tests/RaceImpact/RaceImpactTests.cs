@@ -3,10 +3,21 @@ using PaddockMaster.Core;
 namespace PaddockMaster.Tests.RaceImpact;
 
 /// <summary>
+/// The lab races on every core, so it runs alone: beside it, the live-screen
+/// tests would starve on a small machine and hit their time limits.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class RaceImpactCollection
+{
+    public const string Name = "Race impact";
+}
+
+/// <summary>
 /// What reaches the race and what does not. Each test races the same days with
 /// and without one change, so a failure means the balance moved: check that it
 /// was meant to, then write the report again (docs/race-impact.md).
 /// </summary>
+[Collection(RaceImpactCollection.Name)]
 public sealed class RaceImpactTests
 {
     /// <summary>Set to a file path, writes the full report there. It takes over a minute, so it is off by default.</summary>

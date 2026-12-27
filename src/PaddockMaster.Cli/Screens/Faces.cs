@@ -17,7 +17,8 @@ public enum Outfit
 /// Pixel portraits for staff and drivers, after the "amber, 4 tones" design: a 16×16
 /// sprite put together from layers (head, shirt, beard, hair, brows, eyes or
 /// glasses, nose, mouth) chosen from a hash of the name, so the same person
-/// always has the same face. Drawn with half blocks: one text row holds two
+/// always has the same face. Skin and hair fit where the name comes from
+/// (<see cref="NameOrigins"/>). Drawn with half blocks: one text row holds two
 /// pixel rows, top pixel as the foreground and bottom pixel as the background.
 /// </summary>
 public static class Faces
@@ -92,6 +93,30 @@ public static class Faces
         Layer(5, "....h......h....")
     };
 
+    /// <summary>From this index on, <see cref="Hair"/> is thinning: receding, then bald.</summary>
+    private const int ThinningHair = 6;
+
+    /// <summary>
+    /// What a name's origin allows: skin tones (2 dark to 4 light), hair tones
+    /// under 55, and hair styles as indexes into <see cref="Hair"/>.
+    /// </summary>
+    private sealed record Look(int[] Skins, int[] HairTones, int[] Styles);
+
+    private static readonly Look African = new(new[] { 2 }, new[] { 1 }, new[] { 0, 1, 3, 5, 6, 7 });
+    private static readonly Look Latin = new(new[] { 3, 4 }, new[] { 1, 2 }, new[] { 0, 1, 2, 3, 4, 5, 6, 7 });
+    private static readonly Look European = new(new[] { 4 }, new[] { 1, 2, 3 }, new[] { 0, 1, 2, 3, 4, 5, 6, 7 });
+
+    private static readonly IReadOnlyDictionary<NameOrigin, Look[]> Looks = new Dictionary<NameOrigin, Look[]>
+    {
+        [NameOrigin.African] = new[] { African },
+        [NameOrigin.SouthAsian] = new[] { new Look(new[] { 3 }, new[] { 1 }, new[] { 0, 1, 2, 4, 5, 6, 7 }) },
+        [NameOrigin.MiddleEastern] = new[] { new Look(new[] { 3 }, new[] { 1 }, new[] { 0, 1, 2, 3, 4, 5, 6, 7 }) },
+        [NameOrigin.EastAsian] = new[] { new Look(new[] { 4 }, new[] { 1 }, new[] { 0, 1, 2, 4, 5, 6 }) },
+        [NameOrigin.Latin] = new[] { Latin },
+        [NameOrigin.European] = new[] { European },
+        [NameOrigin.Anywhere] = new[] { African, Latin, European }
+    };
+
     private static readonly string[][] Beards =
     {
         Layer(8, "....H......H....", "....HH....HH....", ".....HHHHHH.....", "......HHHH......"),
@@ -136,9 +161,11 @@ public static class Faces
         uint more = (hash ^ (hash >> 15)) * 2246822519;
         int Pick(int count, int shift, bool second = false) => (int)(((second ? more : hash) >> shift) % (uint)count);
 
-        int skin = 2 + Pick(3, 0);
+        Look[] looks = Looks[NameOrigins.Of(name)];
+        Look look = looks[Pick(looks.Length, 0)];
+        int skin = look.Skins[Pick(look.Skins.Length, 5)];
         bool grey = age >= 55 && Pick(3, 2) > 0;
-        int hair = grey ? (skin == 4 ? 3 : 4) : new[] { 1, 2, 3, 4 }.Where(tone => tone != skin).ElementAt(Pick(3, 4));
+        int hair = grey ? (skin == 4 ? 3 : 4) : look.HairTones[Pick(look.HairTones.Length, 4)];
         // Race suits come in the two brighter ambers so they stand out.
         int shirt = outfit == Outfit.RaceSuit ? 2 + Pick(2, 6) : 1 + Pick(3, 6);
         int contrast = skin == 2 ? 0 : 1;
@@ -172,8 +199,10 @@ public static class Faces
             }
         }
 
-        int hairStyle = Pick(Hair.Length, 8);
-        if (age >= 50 && Pick(4, 11) == 0)
+        bool canHaveBeard = NameOrigins.CanHaveBeard(name);
+        int[] styles = look.Styles.Where(style => canHaveBeard || style < ThinningHair).ToArray();
+        int hairStyle = styles[Pick(styles.Length, 8)];
+        if (canHaveBeard && age >= 50 && Pick(4, 11) == 0)
         {
             hairStyle = Hair.Length - 1 - Pick(2, 13);
         }
@@ -183,7 +212,7 @@ public static class Faces
         Draw(outfit == Outfit.RaceSuit
             ? Suits[Pick(Suits.Length, 3, second: true)]
             : Shirts[Pick(Shirts.Length, 3, second: true)]);
-        if (facial < 2)
+        if (canHaveBeard && facial < 2)
         {
             Draw(Beards[facial]);
         }
@@ -192,7 +221,7 @@ public static class Faces
         Draw(Brows[Pick(Brows.Length, 6, second: true)]);
         Draw(Pick(5, 8, second: true) == 0 ? Glasses : Eyes);
         Draw(Noses[Pick(Noses.Length, 11, second: true)]);
-        if (facial == 2)
+        if (canHaveBeard && facial == 2)
         {
             Draw(Moustache);
         }
@@ -270,7 +299,9 @@ public static class Faces
         string brow = Pick(new[] { "  /      \\  ", "  /''''''\\  ", "  |      |  ", "  /~~~~~~\\  " }, 3);
         string eyes = Pick(new[] { " o  o ", "[o][o]", " -  - ", " ^  ^ ", " .  . ", " O  o " }, 6);
         string nose = Pick(new[] { "  >   ", "  L   ", "   )  ", "  ..  " }, 9);
-        string mouth = Pick(new[] { " \\__/ ", "  --  ", " ____ ", "  ~~  ", " #### " }, 12);
+        // The last mouth is a beard.
+        string[] mouths = { " \\__/ ", "  --  ", " ____ ", "  ~~  ", " #### " };
+        string mouth = Pick(NameOrigins.CanHaveBeard(name) ? mouths : mouths[..^1], 12);
         string chin = mouth == " #### " ? "   \\####/   " : Pick(new[] { "   \\____/   ", "   `----'   " }, 15);
         return new[] { hair, brow, $"  |{eyes}|  ", $"  |{nose}|  ", $"  |{mouth}|  ", chin };
     }

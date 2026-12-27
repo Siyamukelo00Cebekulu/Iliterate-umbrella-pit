@@ -83,6 +83,11 @@ public static class HomeMenu
         }
 
         items.Add(new("Standings", MenuKind.Info, Team));
+        if (state.AiTeams is { Count: > 0 })
+        {
+            items.Add(new(RivalTeamsRenderer.MenuLabel, MenuKind.Info, Team));
+        }
+
         if (state.Phase != GamePhase.TeamCreation)
         {
             items.Add(new("Car & parts", MenuKind.Action, Car));

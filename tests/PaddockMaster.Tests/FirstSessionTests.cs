@@ -520,6 +520,10 @@ public sealed class FirstSessionTests : IDisposable
             : FirstSessionTutorial.QualifyingSteps();
         var tutorial = new RaceTutorial(steps);
         var player = new CardFollower(tutorial, track);
+        // The player answers a card once per turn of the screen. Typing on a
+        // real timer could press SPACE twice for one card on a busy machine,
+        // which pauses the session for good.
+        var clock = new RaceDisplay.LockstepRaceClock(() => track.IsFinished, player.Answer);
         var host = new SessionScreenHost(
             new TestConsole().Width(80).Height(24),
             track,
@@ -527,10 +531,9 @@ public sealed class FirstSessionTests : IDisposable
             "Spa",
             new Theme(),
             PaddockMaster.Cli.Help.HelpContent.Load(Path.Combine(AppContext.BaseDirectory, "content", "help.json")),
-            // A slice every few ms, slow enough for the player to answer each card.
-            new RacePacer((_, token) => Task.Delay(TimeSpan.FromMilliseconds(1), token)),
-            player,
-            (_, token) => Task.Delay(TimeSpan.FromMilliseconds(1), token),
+            new RacePacer(clock.PacerDelay),
+            clock,
+            clock.HostDelay,
             tutorial);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(50));
 
@@ -542,38 +545,38 @@ public sealed class FirstSessionTests : IDisposable
         Assert.Equal(kind == SessionKind.Practice, track.CommandHistory.Any(item => item.Command is SessionSetupCommand));
     }
 
-    /// <summary>Types exactly the keys the card on screen marks in its task, again if the card is still there later.</summary>
-    private sealed class CardFollower(RaceTutorial tutorial, TrackSession track) : IRaceKeyInput
+    /// <summary>Types exactly the keys the card on screen marks in its task, again if the card is still there next turn.</summary>
+    private sealed class CardFollower(RaceTutorial tutorial, TrackSession track)
     {
         public List<string> Seen { get; } = new();
 
-        public async Task ReadKeysAsync(System.Threading.Channels.ChannelWriter<ConsoleKeyInfo> writer, CancellationToken cancellationToken)
+        public void Answer(System.Threading.Channels.ChannelWriter<ConsoleKeyInfo> writer)
         {
-            while (!cancellationToken.IsCancellationRequested)
+            TutorialStep? step = tutorial.Current;
+            if (step is null)
             {
-                TutorialStep? step = tutorial.Current;
-                if (step is not null)
-                {
-                    if (Seen.LastOrDefault() != step.Title)
-                    {
-                        Seen.Add(step.Title);
-                    }
-
-                    foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(step.Task, "`([^`]+)`"))
-                    {
-                        // A card that only mentions an order does not ask for it.
-                        if (step.Title != "READ THE LAP")
-                        {
-                            Type(writer, match.Groups[1].Value);
-                        }
-                    }
-                }
-                else if (track.IsFinished)
+                if (track.IsFinished)
                 {
                     Type(writer, "ENTER");
                 }
 
-                await Task.Delay(40, cancellationToken);
+                return;
+            }
+
+            if (Seen.LastOrDefault() != step.Title)
+            {
+                Seen.Add(step.Title);
+            }
+
+            // A card that only mentions an order does not ask for it.
+            if (step.Title == "READ THE LAP")
+            {
+                return;
+            }
+
+            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(step.Task, "`([^`]+)`"))
+            {
+                Type(writer, match.Groups[1].Value);
             }
         }
 

@@ -465,8 +465,7 @@ public sealed class ManagementScreen
         {
             // Make room for the tutorial card: the divider rules go, so the
             // whole menu stays on screen at 80x24.
-            lines.RemoveAll(line => Markup.Remove(line).Trim() is { Length: > 0 } text &&
-                text.All(character => character is '─' or '-'));
+            lines.RemoveAll(IsRule);
         }
 
         string? advice = string.IsNullOrEmpty(status) ? HomeRenderer.Advice(snapshot) : null;
@@ -476,15 +475,31 @@ public sealed class ManagementScreen
             lines.RemoveAll(line => Markup.Remove(line).TrimStart().StartsWith("CHAMPIONSHIP", StringComparison.Ordinal));
         }
 
-        lines.AddRange(MenuLines(items, selected));
+        string? ticker = card ? null : Ticker(snapshot);
+        List<string> menu = MenuLines(items, selected).ToList();
+        if (!card)
+        {
+            // The menu is never cut off: the divider rules give way first, the lowest one before the top one.
+            int room = BodyHeight - (ticker is null ? 0 : 1);
+            while (lines.Count + menu.Count > room && lines.FindLastIndex(IsRule) is >= 0 and int rule)
+            {
+                lines.RemoveAt(rule);
+            }
+        }
+
+        lines.AddRange(menu);
         return Frame(
             "TEAM HQ",
             new List<IRenderable> { new Markup(string.Join(Environment.NewLine, lines)) },
             advice ?? status,
             "ARROWS move  ENTER select  ? help",
-            card ? null : Ticker(snapshot),
+            ticker,
             advice is null ? null : StatusKind.Warning);
     }
+
+    /// <summary>A line of the dashboard that only divides.</summary>
+    private static bool IsRule(string line) =>
+        Markup.Remove(line).Trim() is { Length: > 0 } text && text.All(character => character is '─' or '-');
 
     private IRenderable ChooseFrame(string title, IReadOnlyList<string> options, int selected, string? detail)
     {

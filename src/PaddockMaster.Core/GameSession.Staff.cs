@@ -385,36 +385,85 @@ public sealed partial class GameSession
         }
 
         int hr = StaffRules.RatingOf(State.PlayerTeam, StaffRules.HrRecruitment);
-        StaffCandidateSnapshot Candidate(Staff member, Team? rival)
-        {
-            int shown = StaffRules.ScoutedRating(member, hr);
-            ContractTalks? talks = TalksWith(member.Id);
-            return new StaffCandidateSnapshot(
-                member.Id,
-                member.Name,
-                member.Role,
-                member.Age,
-                rival?.Name,
-                shown,
-                StaffRules.ScoutSpread(hr) > 0,
-                CurrentAsk(member.Id, StaffRules.AskingSalary(member, rival is not null, hr)),
-                rival is null ? 0 : StaffRules.ReleaseFee(member),
-                StaffRules.Describe(member.Role, shown, member.Seat),
-                OffersLeft(member.Id),
-                talks?.ClosedReason,
-                talks?.ClosedRaces ?? 0);
-        }
-
         IEnumerable<StaffCandidateSnapshot> free = (State.StaffMarket ?? Array.Empty<Staff>())
-            .Select(member => Candidate(member, null));
+            .Select(member => ToCandidate(member, null, hr));
         IEnumerable<StaffCandidateSnapshot> poachable = (State.AiTeams ?? Array.Empty<Team>())
-            .SelectMany(rival => rival.Staff.Select(member => Candidate(member, rival)))
+            .SelectMany(rival => rival.Staff.Select(member => ToCandidate(member, rival, hr)))
             .GroupBy(candidate => candidate.Role)
             .SelectMany(group => group.OrderByDescending(candidate => candidate.ShownRating).Take(4));
         return free.Concat(poachable)
             .OrderBy(candidate => StaffRules.SeatIndex(candidate.Role, candidate.Role == StaffRules.RaceEngineer ? 1 : 0))
             .ThenBy(candidate => candidate.TeamName is null ? 0 : 1)
             .ThenByDescending(candidate => candidate.ShownRating)
+            .ToArray();
+    }
+
+    /// <summary>Someone else's staff, or a free agent, as your scouts see them.</summary>
+    private StaffCandidateSnapshot ToCandidate(Staff member, Team? rival, int hr)
+    {
+        int shown = StaffRules.ScoutedRating(member, hr);
+        ContractTalks? talks = TalksWith(member.Id);
+        return new StaffCandidateSnapshot(
+            member.Id,
+            member.Name,
+            member.Role,
+            member.Age,
+            rival?.Name,
+            shown,
+            StaffRules.ScoutSpread(hr) > 0,
+            CurrentAsk(member.Id, StaffRules.AskingSalary(member, rival is not null, hr)),
+            rival is null ? 0 : StaffRules.ReleaseFee(member),
+            StaffRules.Describe(member.Role, shown, member.Seat),
+            OffersLeft(member.Id),
+            talks?.ClosedReason,
+            talks?.ClosedRaces ?? 0,
+            member.Seat);
+    }
+
+    /// <summary>Every rival's drivers and staff, best-placed team first.</summary>
+    private IReadOnlyList<RivalTeamSnapshot>? RivalsSnapshot()
+    {
+        if (State.PlayerTeam is null || State.AiTeams is null)
+        {
+            return null;
+        }
+
+        int hr = StaffRules.RatingOf(State.PlayerTeam, StaffRules.HrRecruitment);
+        static (int? Position, ChampionshipStanding? Standing) Place(IReadOnlyList<ChampionshipStanding>? table, string name)
+        {
+            int index = table?.ToList().FindIndex(standing => standing.Name == name) ?? -1;
+            return index < 0 ? (null, null) : (index + 1, table![index]);
+        }
+
+        return State.AiTeams
+            .Select(rival =>
+            {
+                IReadOnlyList<DriverContract> contracts = GetDriverContracts(rival);
+                (int? position, ChampionshipStanding? team) = Place(State.Season?.ConstructorStandings, rival.Name);
+                return new RivalTeamSnapshot(
+                    rival.Name,
+                    rival.Drivers
+                        .Select(driver =>
+                        {
+                            DriverContract? contract = contracts.FirstOrDefault(item => item.DriverId == driver.Id);
+                            (int? place, ChampionshipStanding? standing) = Place(State.Season?.DriverStandings, driver.Name);
+                            return new RivalDriverSnapshot(
+                                driver.Id,
+                                driver.Name,
+                                driver.Pace,
+                                driver.Potential,
+                                contract?.SalaryPerRace ?? 0,
+                                contract?.SeasonsRemaining ?? 0,
+                                place,
+                                standing?.Points ?? 0,
+                                standing?.Wins ?? 0);
+                        })
+                        .ToArray(),
+                    rival.Staff.Select(member => ToCandidate(member, rival, hr)).ToArray(),
+                    position,
+                    team?.Points ?? 0);
+            })
+            .OrderBy(rival => rival.Position ?? int.MaxValue)
             .ToArray();
     }
 

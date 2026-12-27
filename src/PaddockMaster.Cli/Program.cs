@@ -9,13 +9,26 @@ using PaddockMaster.Cli.Title;
 using PaddockMaster.Core;
 using Spectre.Console;
 
+// Windows terminals start in an old code page without the arrows, frames and
+// map dots; they would show as question marks. Set before anything is drawn.
+if (!Console.IsOutputRedirected)
+{
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+}
+
 PitWallDisplayOptions displayOptions = PitWallDisplayOptions.Parse(args);
 if (displayOptions.NoColor)
 {
     AnsiConsole.Console = displayOptions.CreateConsole();
 }
 
-var saveSlots = new SaveSlotStore(SaveSlotStore.DefaultDirectory);
+if (!SaveFolderOption.TryParse(args, out string saveFolder, out string? saveFolderError))
+{
+    Console.Error.WriteLine(saveFolderError);
+    return 1;
+}
+
+var saveSlots = new SaveSlotStore(saveFolder);
 
 // The career being played, so a crash can keep its unsaved progress.
 GameSession? careerInPlay = null;
@@ -259,6 +272,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             'S' => "Staff",
             'V' => "View",
             'G' => "Circuit guide",
+            'R' => RivalTeamsRenderer.MenuLabel,
             _ => null
         };
         return label is not null && (label == "View" || items.Any(item => item.Label == label)) ? label : null;
@@ -372,6 +386,9 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 break;
             case "Staff market":
                 StaffMarket();
+                break;
+            case RivalTeamsRenderer.MenuLabel:
+                RivalTeams();
                 break;
             case "Standings":
                 TeamView(TeamTab.Standings);
@@ -818,6 +835,57 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         }
     }
 
+    // The rival teams: one at a time, with a card for the chosen person. Any
+    // of their staff can be made an offer from here.
+    void RivalTeams()
+    {
+        var renderer = new RivalTeamsRenderer(theme);
+        int team = 0;
+        int selected = 0;
+        while (true)
+        {
+            int current = team;
+            var picked = screen.Browse(
+                RivalTeamsRenderer.MenuLabel,
+                RivalTeamsRenderer.Count(session.GetSnapshot(), current),
+                selected,
+                (index, width) => renderer.Body(session.GetSnapshot(), current, index, width),
+                RivalTeamsRenderer.Hints,
+                key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab);
+            if (picked is not var (key, row))
+            {
+                return;
+            }
+
+            // The row is kept, so LEFT/RIGHT compares one seat across teams.
+            selected = row;
+            GameSnapshot snapshot = session.GetSnapshot();
+            if (key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab)
+            {
+                bool back = key.Key == ConsoleKey.LeftArrow ||
+                    (key.Key == ConsoleKey.Tab && key.Modifiers.HasFlag(ConsoleModifiers.Shift));
+                team = RivalTeamsRenderer.Step(snapshot, current, back ? -1 : 1);
+            }
+            else if (RivalTeamsRenderer.StaffAt(snapshot, current, row) is StaffCandidateSnapshot member)
+            {
+                SignStaff(snapshot, member, 0);
+            }
+            else
+            {
+                screen.SetStatus("Rivals' drivers are under contract. Free drivers are on the driver market.", StatusKind.Info);
+            }
+        }
+    }
+
+    // Someone you could sign, on the staff market or at any rival.
+    StaffCandidateSnapshot? Candidate(Guid id)
+    {
+        GameSnapshot snapshot = session.GetSnapshot();
+        return (snapshot.StaffMarket ?? Array.Empty<StaffCandidateSnapshot>())
+            .Concat(RivalTeamsRenderer.Teams(snapshot).SelectMany(rival => rival.Staff))
+            .FirstOrDefault(item => item.Id == id);
+    }
+
     // Contract talks with staff: sign at their ask, or offer less and risk a
     // counter or a walk-out.
     bool SignStaff(GameSnapshot snapshot, StaffCandidateSnapshot candidate, int seat)
@@ -849,7 +917,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
 
         (int fee, int severance, StaffSnapshot? outgoing) = StaffRenderer.SigningCost(team, candidate, seat);
         string? reply = null;
-        while (session.GetSnapshot().StaffMarket?.FirstOrDefault(item => item.Id == candidate.Id) is StaffCandidateSnapshot current)
+        while (Candidate(candidate.Id) is StaffCandidateSnapshot current)
         {
             string costs = string.Join(", ", new[]
             {

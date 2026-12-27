@@ -83,12 +83,40 @@ public sealed record StaffCandidateSnapshot(
     IReadOnlyList<string> Effects,
     int OffersLeft = NegotiationRules.Patience,
     TalksClosedReason? ClosedReason = null,
-    int ClosedRaces = 0)
+    int ClosedRaces = 0,
+    int Seat = 0)
 {
     public bool CanTalk => ClosedRaces <= 0;
 
     public string? ClosedMessage => NegotiationRules.ClosedMessage(Name, ClosedReason, ClosedRaces);
 }
+
+/// <summary>
+/// A rival's driver. <paramref name="Position"/> is their place in the
+/// drivers' championship, or null before a season starts.
+/// </summary>
+public sealed record RivalDriverSnapshot(
+    Guid Id,
+    string Name,
+    int Pace,
+    PotentialRange Potential,
+    int SalaryPerRace,
+    int SeasonsRemaining,
+    int? Position,
+    int Points,
+    int Wins);
+
+/// <summary>
+/// The people at a rival team. Staff ratings are what your scouts report, as
+/// on the staff market. <paramref name="Position"/> is the team's place in
+/// the constructors' championship, or null before a season starts.
+/// </summary>
+public sealed record RivalTeamSnapshot(
+    string Name,
+    IReadOnlyList<RivalDriverSnapshot> Drivers,
+    IReadOnlyList<StaffCandidateSnapshot> Staff,
+    int? Position,
+    int Points);
 
 /// <summary>A rival's offer for one of your staff.</summary>
 public sealed record StaffOfferSnapshot(
@@ -186,7 +214,7 @@ public sealed record PastSeasonSnapshot(
 /// the longest deal a driver can sign now (0 when signing is closed);
 /// <paramref name="History"/> holds the seasons already finished, oldest
 /// first; <paramref name="CareerOver"/> is set once the team is sacked or
-/// bankrupt.
+/// bankrupt. <paramref name="Rivals"/> is in championship order.
 /// </summary>
 public sealed record GameSnapshot(
     int Seed,
@@ -201,4 +229,5 @@ public sealed record GameSnapshot(
     StaffOfferSnapshot? StaffOffer = null,
     int SeasonNumber = 1,
     IReadOnlyList<PastSeasonSnapshot>? History = null,
-    bool CareerOver = false);
+    bool CareerOver = false,
+    IReadOnlyList<RivalTeamSnapshot>? Rivals = null);
