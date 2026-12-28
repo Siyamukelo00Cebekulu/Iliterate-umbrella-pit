@@ -383,8 +383,12 @@ The race runs live, a sector at a time. You type commands to call pit stops,
 change pace, battery and fuel mix, and answer your drivers on the radio.
 
 The race opens on the map: the circuit with every car on it and your two cars
-below it, and on the right the timing, with strategy and the radio below.
-This is the map at 80x24:
+below it, and on the right the timing, with strategy and the radio below. In a
+terminal of about 100x30 or more, with 256 colours, the circuit is drawn as a
+model seen from a corner, with kerbs, stands and trees. `F3` moves the camera
+beside your selected car (at 1x and 2x) and back, and works at 80x24 too.
+Smaller windows, `--ascii` and `--no-color` show the flat map. This is the flat
+map at 80x24:
 
 ```text
 LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN
@@ -863,6 +867,7 @@ accident. These keys work at any time:
 |---|---|
 | `F1` | The race: the circuit, timing, strategy, radio and your cars (the race opens here) |
 | `F2` | The pit wall: timing, telemetry, radio, both cars, pit plans, battles and weather |
+| `F3` | Camera: the whole circuit, or beside the selected car (at 1x and 2x) |
 | `F6` | Pause or resume the race |
 | `Tab` | Switch between the two screens |
 | `Up` / `Down` | Recall previous commands |

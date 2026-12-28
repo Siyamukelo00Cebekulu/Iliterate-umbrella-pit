@@ -60,16 +60,17 @@ public sealed class Theme
     /// <summary>Rain, battery charge and anything running cold.</summary>
     public string Cool(string text) => StyleText("rgb(41,184,219)", text);
 
+    /// <summary>Car and chip colours by team; the player's team is first and gets the brightest amber.</summary>
+    public static IReadOnlyList<int> TeamColours { get; } = new[]
+    {
+        0xff8f13, 0xa8a8a8, 0x3b8eea, 0x29b8db, 0xd670d6, 0x0dbc79, 0xe5e510, 0xf14c4c, 0xc5a100, 0xf0f0f0
+    };
+
     /// <summary>A team's colour chip, or nothing to tell apart without colour.</summary>
     public string TeamChip(int colour)
     {
-        // The player's team is first and gets the brightest amber.
-        string[] colours =
-        {
-            "255,143,19", "168,168,168", "59,142,234", "41,184,219", "214,112,214",
-            "13,188,121", "229,229,16", "241,76,76", "197,161,0", "240,240,240"
-        };
-        return NoColor ? " " : StyleText($"rgb({colours[Math.Abs(colour) % colours.Length]})", Ascii ? "#" : "■");
+        int value = TeamColours[Math.Abs(colour) % TeamColours.Count];
+        return NoColor ? " " : StyleText($"rgb({value >> 16},{(value >> 8) & 255},{value & 255})", Ascii ? "#" : "■");
     }
 
     /// <summary>Text in the colour painted on a tyre's sidewall.</summary>

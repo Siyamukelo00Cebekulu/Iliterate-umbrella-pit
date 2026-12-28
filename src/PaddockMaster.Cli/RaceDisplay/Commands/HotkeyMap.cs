@@ -11,6 +11,7 @@ public enum RaceHotkeyAction
     SwitchFocus,
     FocusMap,
     FocusPitWall,
+    SwitchCamera,
     Unknown
 }
 
@@ -28,6 +29,7 @@ public static class HotkeyMap
         {
             ConsoleKey.F1 => RaceHotkeyAction.FocusMap,
             ConsoleKey.F2 => RaceHotkeyAction.FocusPitWall,
+            ConsoleKey.F3 => RaceHotkeyAction.SwitchCamera,
             ConsoleKey.F6 => RaceHotkeyAction.TogglePause,
             ConsoleKey.Tab => RaceHotkeyAction.SwitchFocus,
             _ => MapCharacter(key.KeyChar)

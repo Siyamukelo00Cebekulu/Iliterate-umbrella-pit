@@ -1,4 +1,5 @@
 using PaddockMaster.Cli.Help;
+using PaddockMaster.Cli.RaceDisplay.Iso;
 using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
@@ -22,11 +23,15 @@ public sealed class PitWallScreenHost
     private readonly PitWallCommandController _commandController;
     private const int CommandHistoryLimit = 20;
     private const int AnimationFrameMs = 200;
+
+    /// <summary>Beside a car the ground moves fast, so it is drawn as often as the loop allows.</summary>
+    private const int FollowFrameMs = 50;
     private readonly StringBuilder _commandBuffer = new();
     private readonly List<string> _commandHistory = new();
     private int _historyIndex;
     private RaceView? _lastView;
     private PitWallScreenFocus _focus = PitWallScreenFocus.Map;
+    private RaceCamera _camera = RaceCamera.Circuit;
     private readonly HelpOverlay? _help;
     private bool _pausedBeforeHelp;
     private readonly bool _tint;
@@ -118,6 +123,12 @@ public sealed class PitWallScreenHost
 
     public PitWallScreenFocus Focus => _focus;
 
+    /// <summary>Where the race view is seen from.</summary>
+    public RaceCamera Camera => _camera;
+
+    private bool IsFollowing => _camera == RaceCamera.Follow && _focus == PitWallScreenFocus.Map &&
+        _commandController.SpeedMultiplier <= IsoRaceMap.FollowTopSpeed;
+
     public bool IsPaused => _commandController.IsPaused;
 
     public int SelectedCar => _commandController.SelectedCar;
@@ -128,6 +139,14 @@ public sealed class PitWallScreenHost
     public bool HandleFocusHotkey(ConsoleKeyInfo key)
     {
         RaceHotkeyAction action = HotkeyMap.Map(key);
+        if (action == RaceHotkeyAction.SwitchCamera)
+        {
+            // The camera belongs to the race view, so asking for it goes there.
+            _camera = _focus == PitWallScreenFocus.Map && _camera == RaceCamera.Follow ? RaceCamera.Circuit : RaceCamera.Follow;
+            _focus = PitWallScreenFocus.Map;
+            return true;
+        }
+
         PitWallScreenFocus? focus = action switch
         {
             RaceHotkeyAction.FocusMap => PitWallScreenFocus.Map,
@@ -189,7 +208,7 @@ public sealed class PitWallScreenHost
                     bool refresh = Interlocked.Exchange(ref refreshRequested, 0) != 0;
                     // Cars on the map and the telemetry move between ticks, a few times a second.
                     if (!_commandController.IsPaused &&
-                        Environment.TickCount64 - lastAnimationFrame >= AnimationFrameMs)
+                        Environment.TickCount64 - lastAnimationFrame >= (IsFollowing ? FollowFrameMs : AnimationFrameMs))
                     {
                         lastAnimationFrame = Environment.TickCount64;
                         refresh = true;
@@ -324,7 +343,8 @@ public sealed class PitWallScreenHost
             CommandInput = _commandBuffer.ToString(),
             IsPaused = _commandController.IsPaused,
             SelectedCar = selectedCar,
-            SectorFraction = _pacer.SectorProgress
+            SectorFraction = _pacer.SectorProgress,
+            Camera = _camera
         };
         _lastView = view;
         if (_help?.IsOpen == true)

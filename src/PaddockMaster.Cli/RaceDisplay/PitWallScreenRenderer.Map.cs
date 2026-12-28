@@ -1,4 +1,5 @@
 using System.Globalization;
+using PaddockMaster.Cli.RaceDisplay.Iso;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
 using PaddockMaster.Cli.Screens;
 using PaddockMaster.Core;
@@ -8,8 +9,9 @@ using Spectre.Console.Rendering;
 namespace PaddockMaster.Cli.RaceDisplay;
 
 /// <summary>
-/// The race view, the home screen of a race: the circuit drawn in braille with
-/// every running car on it and your two cars below it; on the right the timing,
+/// The race view, the home screen of a race: the circuit seen from a corner
+/// (<see cref="IsoRaceMap"/>), or drawn flat in braille where that cannot be
+/// shown, with every running car on it and your two cars below it; on the right the timing,
 /// with strategy and the radio below; the command line along the bottom, so
 /// you can race from this screen.
 /// </summary>
@@ -49,7 +51,7 @@ public sealed partial class PitWallScreenRenderer
         root["Side"].SplitRows(side.ToArray());
 
         root["Status"].Update(BuildStatusLine(view, speedMultiplier, width, PitWallScreenFocus.Map));
-        root["Map"].Update(Fill(BuildMapPanel(view, mapWidth - PanelChrome, mapHeight - 2), mapHeight));
+        root["Map"].Update(Fill(BuildMapPanel(view, mapWidth - PanelChrome, mapHeight - 2, speedMultiplier), mapHeight));
         root["Cars"].Update(Fill(BuildMapCarsPanel(view, mapWidth - PanelChrome), MapCarsHeight));
         root["Timing"].Update(Fill(BuildCompactTimingPanel(rows, sideWidth, timingHeight), timingHeight));
         if (strategyHeight > 0)
@@ -100,7 +102,9 @@ public sealed partial class PitWallScreenRenderer
         return (timing, strategy, radio);
     }
 
-    private Panel BuildMapPanel(RaceView view, int innerWidth, int innerHeight)
+    private readonly IsoRaceMap _isoMap = new();
+
+    private Panel BuildMapPanel(RaceView view, int innerWidth, int innerHeight, int speedMultiplier)
     {
         TrackShape shape = TrackMaps.For(view.CircuitCode);
         IReadOnlyList<string> lines = TrackMaps.Render(
@@ -111,12 +115,32 @@ public sealed partial class PitWallScreenRenderer
             MapMarkers(view));
         string legend = _theme.Good("1 2") + _theme.Muted(" you  ") +
             _theme.Section(_theme.Ascii ? "o" : "•") + _theme.Muted(" field  ") +
-            _theme.Bad("SC") + _theme.Muted(" safety car");
+            _theme.Bad("SC") + _theme.Muted(" safety car") +
+            (_theme.Ascii || _theme.NoColor ? string.Empty : "  " + _theme.Good("F3") + _theme.Muted(" follow"));
         string title = TrackMaps.HasOutline(view.CircuitCode)
             ? SeasonCalendar.Circuits.FirstOrDefault(circuit => circuit.Code == view.CircuitCode)?.Name.ToUpperInvariant() ?? "MAP"
             : "TEST TRACK";
-        return new Panel(new Markup(string.Join("\n", lines.Append(legend))))
-            .Header(_theme.Section($"MAP · {title}"))
+        IRenderable map = new Markup(string.Join("\n", lines.Append(legend)));
+        string header = $"MAP · {title}";
+        int rows = Math.Max(2, innerHeight - 1);
+        RaceCamera camera = IsoRaceMap.CameraFor(view, speedMultiplier);
+        if (!_theme.Ascii && !_theme.NoColor && IsoRaceMap.Fits(camera, innerWidth, rows))
+        {
+            string shown = camera == RaceCamera.Follow
+                ? _theme.Good("F3") + _theme.Muted(" whole circuit  ") + _theme.Good("1 2") + _theme.Muted(" follow your cars")
+                : view.Camera == RaceCamera.Follow
+                    ? _theme.Muted($"The camera follows your car at {IsoRaceMap.FollowTopSpeed}x or slower")
+                    : _theme.Good("F3") + _theme.Muted(" follow car ") + _theme.Good($"{Math.Max(1, view.SelectedCar)}");
+            map = _isoMap.Build(view, camera, innerWidth, rows, new Markup(string.Join("\n", lines)));
+            map = new Rows(map, new Markup(shown));
+            if (camera == RaceCamera.Follow)
+            {
+                header = $"{header} · CAR {IsoRaceMap.Followed(view)!.CarNumber}";
+            }
+        }
+
+        return new Panel(map)
+            .Header(_theme.Section(header))
             .Border(_theme.Border)
             .BorderColor(_theme.BorderColor);
     }
