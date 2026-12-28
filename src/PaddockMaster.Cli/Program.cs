@@ -425,6 +425,28 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 }
 
                 break;
+            case HomeMenu.RaceLengthLabel:
+                RaceLength[] lengths = Enum.GetValues<RaceLength>();
+                int? pickedLength = screen.Choose(
+                    "Race length",
+                    new[]
+                    {
+                        "Short      20 laps at every circuit",
+                        "Half       22 to 36 laps, half the official distance",
+                        "Official   44 to 71 laps, about two stops"
+                    },
+                    initial: (int)session.State.RaceLength,
+                    detail: "Changes every round whose weekend has not begun. A lap takes 30 seconds at 1x.");
+                if (pickedLength is int lengthIndex && lengths[lengthIndex] != session.State.RaceLength)
+                {
+                    CommandResult changed = session.Execute(new SetRaceLengthCommand(lengths[lengthIndex]));
+                    SaveCareer();
+                    screen.SetStatus(
+                        changed.Error ?? $"Races now run {HomeMenu.Name(session.State.RaceLength)}. Autosaved.",
+                        changed.Succeeded ? StatusKind.Good : StatusKind.Bad);
+                }
+
+                break;
             case "Race summary":
                 RaceSummary(
                     session,

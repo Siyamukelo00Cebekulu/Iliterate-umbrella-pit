@@ -229,7 +229,7 @@ internal static class ImpactLab
     public static Outcome Race(RaceDay day, Scenario scenario, IReadOnlyList<GridSlot> grid)
     {
         Team team = TeamFor(day, scenario);
-        RaceSettings settings = RaceSettings.Full(team.Name) with
+        RaceSettings settings = RaceSettings.Full(team.Name).At(day.Event.Length) with
         {
             RainByLap = scenario.Rain is double rain ? Enumerable.Repeat(rain, day.Event.LapCount).ToArray() : null
         };

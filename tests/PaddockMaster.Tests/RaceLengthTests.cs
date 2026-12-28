@@ -1,0 +1,199 @@
+using System.Text.Json.Nodes;
+using PaddockMaster.Core;
+
+namespace PaddockMaster.Tests;
+
+public sealed class RaceLengthTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), $"paddock-length-{Guid.NewGuid():N}");
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_directory))
+        {
+            Directory.Delete(_directory, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("Silverstone", 52, 26)]
+    [InlineData("Monza", 53, 27)]
+    [InlineData("Spa", 44, 22)]
+    [InlineData("Suzuka", 53, 27)]
+    [InlineData("Austin", 56, 28)]
+    [InlineData("Interlagos", 71, 36)]
+    [InlineData("Barcelona", 66, 33)]
+    [InlineData("Montreal", 70, 35)]
+    [InlineData("Melbourne", 58, 29)]
+    [InlineData("Bahrain", 57, 29)]
+    public void EachCircuitHasItsOfficialDistance(string name, int official, int half)
+    {
+        Circuit circuit = SeasonCalendar.Find(name);
+
+        Assert.Equal(official, circuit.LapsFor(RaceLength.Full));
+        Assert.Equal(half, circuit.LapsFor(RaceLength.Half));
+        Assert.Equal(20, circuit.LapsFor(RaceLength.Short));
+    }
+
+    [Fact]
+    public void TheSettingChangesOnlyRoundsNotBegun()
+    {
+        GameSession game = TrackSessionTests.CreateRaceWeekendSession(11);
+        Assert.Equal(RaceLength.Half, game.State.RaceLength);
+        Assert.True(game.Execute(new RunTrackSessionCommand(SessionKind.Practice, Simulate: true)).Succeeded);
+
+        Assert.True(game.Execute(new SetRaceLengthCommand(RaceLength.Full)).Succeeded);
+
+        IReadOnlyList<SeasonEvent> rounds = game.State.Season!.Calendar;
+        Assert.Equal((26, RaceLength.Half), (rounds[0].LapCount, rounds[0].Length));
+        Assert.All(rounds.Skip(1), round =>
+        {
+            Assert.Equal(SeasonCalendar.Find(round.Name).OfficialLaps, round.LapCount);
+            Assert.Equal(RaceLength.Full, round.Length);
+        });
+        Assert.Equal(RaceLength.Full, game.GetSnapshot().RaceLength);
+        Assert.False(game.Execute(new SetRaceLengthCommand((RaceLength)9)).Succeeded);
+    }
+
+    [Fact]
+    public void AVersionSevenSaveMovesTheRoundsStillToComeToHalfDistance()
+    {
+        var store = new SaveSlotStore(_directory);
+        store.Save("Northstar", RaceSummaryTests.RacedSession().State);
+        string path = store.PathFor("Northstar");
+        JsonObject json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        Assert.True(json.Remove("RaceLength"));
+        foreach (JsonNode? round in json["Season"]!["Calendar"]!.AsArray())
+        {
+            Assert.True(round!.AsObject().Remove("Length"));
+            round["LapCount"] = 20;
+        }
+
+        json["SaveVersion"] = 7;
+        File.WriteAllText(path, json.ToJsonString());
+
+        GameState loaded = store.Load("Northstar", TestPools()).State;
+
+        Assert.Equal(SaveMigrations.CurrentVersion, loaded.SaveVersion);
+        Assert.Equal(RaceLength.Half, loaded.RaceLength);
+        Assert.Equal((20, RaceLength.Short), (loaded.Season!.Calendar[0].LapCount, loaded.Season.Calendar[0].Length));
+        Assert.All(loaded.Season.Calendar.Skip(1), round =>
+            Assert.Equal(SeasonCalendar.Find(round.Name).LapsFor(RaceLength.Half), round.LapCount));
+    }
+
+    [Fact]
+    public void AFullDistanceIsDecidedByStopsAndNotByBreakdowns()
+    {
+        (double stops, double retired, _) = Season(RaceLength.Full, hold: true);
+
+        // A season grid averages 1.8 stops and three retirements, as real races
+        // do. This plain grid in the dry is a little easier on its tyres.
+        Assert.InRange(stops, 1.0, 2.4);
+        Assert.InRange(retired, 1.5, 4.5);
+    }
+
+    [Fact]
+    public void CarsHoldTheirPlaceUntilAPassComesOff()
+    {
+        (_, _, double held) = Season(RaceLength.Half, hold: true);
+        (_, _, double free) = Season(RaceLength.Half, hold: false);
+
+        Assert.InRange(held, 5, 40);
+        Assert.True(free > held * 4, $"{free} swaps without holding, {held} with");
+    }
+
+    [Fact]
+    public void EveryChangeOfPlaceOnTrackIsARecordedPass()
+    {
+        RaceSimulation race = Race(RaceLength.Half, 3, hold: true);
+        while (race.Step())
+        {
+        }
+
+        Assert.Equal(Swaps(Race(RaceLength.Half, 3, hold: true)), race.Events.OfType<OvertakeEvent>().Count());
+    }
+
+    [Fact]
+    public void TheAdvicePlansMoreThanOneStopWhenThatIsQuicker()
+    {
+        RaceSimulation race = Race(RaceLength.Full, 6, hold: true, player: "Team 1");
+        RaceStrategyProjectionSnapshot advice = race.GetStrategyProjections("Team 1")[0];
+        PitWallCarProjection wall = race.GetPitWallProjections("Team 1")[0];
+
+        Assert.InRange(advice.PlannedStops, 2, 3);
+        Assert.InRange(wall.Plans[0].Stints.Count, 3, 4);
+        Assert.Contains($"first of {wall.Plans[0].Stints.Count - 1} stops", wall.EngineerCall);
+        // The stints cover the race with no gap.
+        Assert.Equal(1, wall.Plans[0].Stints[0].FromLap);
+        Assert.Equal(race.LapCount, wall.Plans[0].Stints[^1].ToLap);
+        foreach ((RacePlanStint stint, RacePlanStint next) in wall.Plans[0].Stints.Zip(wall.Plans[0].Stints.Skip(1)))
+        {
+            Assert.Equal(stint.ToLap + 1, next.FromLap);
+        }
+    }
+
+    private static NamePools TestPools() => new(
+        Enumerable.Range(1, 12).Select(index => $"Team {index}").ToArray(),
+        Enumerable.Range(1, 20).Select(index => $"Driver {index}").ToArray(),
+        Enumerable.Range(1, 4).Select(index => $"Staff {index}").ToArray());
+
+    private static (double Stops, double Retired, double Swaps) Season(RaceLength length, bool hold)
+    {
+        var stops = new List<double>();
+        var retired = new List<double>();
+        var swaps = new List<double>();
+        for (int circuit = 0; circuit < SeasonCalendar.Circuits.Count; circuit++)
+        {
+            for (int seed = 1; seed <= 3; seed++)
+            {
+                RaceSimulation race = Race(length, circuit, hold, seed: seed * 101 + circuit);
+                swaps.Add(Swaps(race));
+                IReadOnlyList<RaceCarSnapshot> cars = race.GetSnapshot().Cars!;
+                stops.Add(cars.Where(car => !car.Retired).Average(car => car.PitStops));
+                retired.Add(cars.Count(car => car.Retired));
+            }
+        }
+
+        return (stops.Average(), retired.Average(), swaps.Average());
+    }
+
+    private static RaceSimulation Race(RaceLength length, int circuit, bool hold, string? player = null, int seed = 7)
+    {
+        Circuit track = SeasonCalendar.Circuits[circuit];
+        RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(seed)
+            .Select((entry, index) => entry with { DriverName = $"Driver {index}" })
+            .ToArray();
+        RaceSettings settings = (player is null ? RaceSettings.Full() : RaceSettings.Full(player)).At(length) with
+        {
+            HoldTrackPosition = hold,
+            Weather = false
+        };
+        var race = new RaceSimulation(entries, track.LapsFor(length), seed, track.Character, settings);
+        race.RunQualifying();
+        race.Start();
+        return race;
+    }
+
+    /// <summary>Runs the race, counting places that changed hands between cars that did not stop.</summary>
+    private static int Swaps(RaceSimulation race)
+    {
+        Dictionary<string, RaceCarSnapshot> Running() => race.GetSnapshot().Cars!
+            .Where(car => !car.Retired)
+            .ToDictionary(car => car.DriverName!);
+        int swaps = 0;
+        Dictionary<string, RaceCarSnapshot> before = Running();
+        bool more = true;
+        while (more)
+        {
+            more = race.Step();
+            Dictionary<string, RaceCarSnapshot> now = Running();
+            string[] cars = now.Keys.Where(car => before[car].PitStops == now[car].PitStops).ToArray();
+            swaps += cars.SelectMany((car, index) => cars.Skip(index + 1).Select(other => (car, other)))
+                .Count(pair => before[pair.car].Position < before[pair.other].Position !=
+                    now[pair.car].Position < now[pair.other].Position);
+            before = now;
+        }
+
+        return swaps;
+    }
+}

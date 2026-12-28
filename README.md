@@ -14,7 +14,7 @@ give the same races and the same season.
 ║ PADDOCK MASTER · TEAM HQ                       NORTHSTAR RACING · R7 028 500 ║
 ║ ──────────────────────────────────────────────────────────────────────────── ║
 ║  ┏━ NEXT EVENT ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┌─ BUDGET ────────────────────┐ ║
-║  ┃ ROUND 4 OF 10 · SUZUKA · JAPAN  20 LAPS ┃ │ R7 028 500                  │ ║
+║  ┃ ROUND 4 OF 10 · SUZUKA · JAPAN  27 LAPS ┃ │ R7 028 500                  │ ║
 ║  ┃ Esses and 130R; high-speed ha… Rain 30% ┃ │ Net/race   - R 990k         │ ║
 ║  ┃ □ PRACTICE  □ QUALI  □ RACE             ┃ │ Runway     7 races          │ ║
 ║  ┃ Car needs HIGH-SPEED  DOWNFORCE  GRIP   ┃ │ Sponsors   R 750k at risk   │ ║
@@ -230,7 +230,7 @@ selected circuit.
 ║  R8  MTL Montreal                         │         ⠘⣇⣀⡀     ⣰⠃            │ ║
 ║  R9  MEL Melbourne                        │           ⠁⠙⣄   ⡰⠃             │ ║
 ║  R10 BHR Bahrain                          │             ⠈⢧⣀⡼⠁              │ ║
-║                                           │ UK · 5.9 km · 20 laps          │ ║
+║                                           │ UK · 5.9 km · 26 laps          │ ║
 ║                                           │ Winner Lina Laurent            │ ║
 ║                                           │ You    P17 DNF · 0 pts         │ ║
 ║                                           └────────────────────────────────┘ ║
@@ -648,7 +648,7 @@ qualifying, the race, then the next round). The rest of the menu is grouped:
 | SEASON | The weekend one session at a time: practice, then qualifying, then the race sit on the green bar in turn, and beside it the team can run the same session for you (Sim practice, Sim qualifying). You cannot skip ahead. Also the tutorial race, Back to factory, Race summary once a race has been run, and after the last round, Season review and Next season |
 | TEAM | Drivers, Driver market, Staff, Staff market, Standings, Rival teams |
 | CAR | Car & parts, Facilities, Circuit guide, and Car setup at a race weekend |
-| OFFICE | Finances, Calendar, Help, Tutorial, Save game, Exit |
+| OFFICE | Finances, Calendar, Race length (20 laps, half distance or the official laps; half to begin with), Help, Tutorial, Save game, Exit |
 
 | Key | Action |
 |---|---|
@@ -921,8 +921,8 @@ it fits an 80-column screen.
 - Named save slots with autosave, safe saving, and crash recovery
 - A guided first-session tutorial and a tutorial race that don't affect the
   career
-- A ten-round season at real circuits, each with its own track map and
-  character
+- A ten-round season at real circuits, each with its own track map, character
+  and official number of laps, raced over 20 laps, half or the full distance
 - Car setups with real trade-offs between speed, tyre life and rain
 - Practice that builds car setup, and three-part qualifying with a drop zone
 - Live races with tyre wear, fuel, battery, weather, race control, failures

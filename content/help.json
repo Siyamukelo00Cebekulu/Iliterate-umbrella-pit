@@ -618,7 +618,14 @@
         "rounds"
       ],
       "body": [
-        "Ten rounds, 20 laps each. The calendar lists every round:",
+        "Ten rounds. Each circuit has its own distance: half the official",
+        "laps to begin with, 22 at Spa up to 36 at Interlagos. Office,",
+        "Race length changes that to 20 laps everywhere or to the full",
+        "official distance, for every round whose weekend has not begun.",
+        "Tyres, fuel and cars last longer in a longer race, so expect one",
+        "or two stops at half distance and about two at full.",
+        "",
+        "The calendar lists every round:",
         "  You      Where your two drivers finished (DNF = retired),",
         "           or NEXT for the coming race",
         "  Pts      Points your team scored there",

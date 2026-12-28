@@ -169,6 +169,9 @@ public sealed class TrackSession
     private double _wetness;
     private double _rain;
     private readonly double[] _setupWeights;
+
+    /// <summary>Tyre wear a lap in the race this session prepares for: what a tyre's life is read against.</summary>
+    private readonly double _raceWear;
     private readonly double?[] _bestSectors = new double?[RaceSimulation.SectorsPerLap];
 
     public TrackSession(
@@ -179,9 +182,11 @@ public sealed class TrackSession
         string playerTeam,
         WeekendState weekend,
         IReadOnlyDictionary<string, int>? setupGain = null,
-        bool autoPlayer = false)
+        bool autoPlayer = false,
+        double raceWear = 1)
     {
         Kind = kind;
+        _raceWear = raceWear;
         _circuit = circuit;
         _random = new SeededRandom(seed);
         _playerTeam = playerTeam;
@@ -831,7 +836,7 @@ public sealed class TrackSession
         _learning[tyre] = (Math.Min(best, lap), laps + 1);
         TyreReading? known = _readings.FirstOrDefault(reading => reading.Compound == tyre);
         int? life = laps + 1 >= 3
-            ? (int)Math.Round(RaceSimulation.TyreLife(tyre) / Math.Max(0.1, car.WearFactor * RaceWeather.WearMultiplier(tyre, _wetness)))
+            ? (int)Math.Round(RaceSimulation.TyreLife(tyre) / Math.Max(0.1, _raceWear * car.WearFactor * RaceWeather.WearMultiplier(tyre, _wetness)))
             : known?.LapsOfLife;
         var reading = new TyreReading(tyre, RaceSimulation.CompoundPace(tyre), life);
         if (known != reading)

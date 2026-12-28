@@ -156,6 +156,7 @@ public sealed partial class RaceSimulation
             (runtime.PaceMode == PaceMode.Push ? 1.5 : 1.0) *
             (runtime.Stance == BattleStance.Attack ? 1.3 : 1.0) *
             Math.Clamp(1.3 - runtime.Entry.DriverPace / 200d, 0.6, 1.3) *
+            (_settings.Rates?.Crashes ?? 1) *
             (flag == TrackFlag.Green ? 1.0 : 0.2);
         return _incidentRandom.NextInt(0, 1_000_000) < chance * 1_000_000;
     }

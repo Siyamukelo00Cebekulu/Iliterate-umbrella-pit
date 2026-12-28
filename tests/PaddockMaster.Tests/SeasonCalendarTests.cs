@@ -21,7 +21,8 @@ public sealed class SeasonCalendarTests
         Assert.Equal("UK", calendar.Rows[0].Country);
         Assert.Equal(CalendarStatus.Next, calendar.Rows[0].Status);
         Assert.All(calendar.Rows.Skip(1), row => Assert.Equal(CalendarStatus.Upcoming, row.Status));
-        Assert.All(calendar.Rows, row => Assert.Equal(20, row.LapCount));
+        // Half the official distance until the player changes it.
+        Assert.Equal(new[] { 26, 27, 22, 27, 28, 36, 33, 35, 29, 29 }, calendar.Rows.Select(row => row.LapCount));
     }
 
     [Fact]

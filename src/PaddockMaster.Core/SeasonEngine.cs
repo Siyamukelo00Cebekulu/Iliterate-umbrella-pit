@@ -15,7 +15,8 @@ public static class SeasonEngine
         int constructorsTargetPosition,
         string playerTeamName,
         Team? playerTeam = null,
-        IReadOnlyList<Team>? aiTeams = null)
+        IReadOnlyList<Team>? aiTeams = null,
+        RaceLength length = RaceLength.Half)
     {
         string[] names = SeasonCalendar.Circuits
             .Select(circuit => circuit.Name)
@@ -25,11 +26,12 @@ public static class SeasonEngine
         var calendar = names.Select((name, index) => new SeasonEvent(
             random.NextGuid(),
             name,
-            SeasonCalendar.DefaultLapCount,
+            SeasonCalendar.Find(name).LapsFor(length),
             seed + index + 1,
             false,
             null,
-            null)).ToList();
+            null,
+            Length: length)).ToList();
 
         var driverStandings = league.Teams
             .SelectMany(team =>

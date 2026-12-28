@@ -15,6 +15,9 @@ public sealed partial class RaceSimulation
     /// <summary>Until this many laps are run a finish is given as a range of places.</summary>
     public const int PlanRangeLaps = 3;
 
+    /// <summary>Most stops a plan is worked out for.</summary>
+    private const int MaxPlannedStops = 3;
+
     private const int TrendLaps = 8;
     private const int ClosingLaps = 3;
 
@@ -97,6 +100,11 @@ public sealed partial class RaceSimulation
         private readonly int _remaining;
         private readonly double[] _current;
         private readonly Dictionary<TyreCompound, double[]> _fresh;
+
+        /// <summary>Quickest time for n laps from a stop, making exactly k more, and the laps to the next of them.</summary>
+        private readonly double[][] _rest;
+        private readonly int[][] _restStint;
+        private readonly TyreCompound[] _freshTyre;
         private readonly double _burn;
         private readonly double _stopNow;
         private readonly double _stopLater;
@@ -111,6 +119,38 @@ public sealed partial class RaceSimulation
             _current = race.StintTimes(runtime, runtime.Tyre, runtime.TyreWear, runtime.LapStartFuel, remaining);
             _fresh = (race._wetness < RaceWeather.DampThreshold ? Slicks : Rain)
                 .ToDictionary(tyre => tyre, tyre => race.StintTimes(runtime, tyre, 0, 100, remaining));
+            _freshTyre = new TyreCompound[remaining + 1];
+            _rest = new double[MaxPlannedStops][];
+            _restStint = new int[MaxPlannedStops][];
+            var stint = new double[remaining + 1];
+            for (int laps = 0; laps <= remaining; laps++)
+            {
+                _freshTyre[laps] = _fresh.MinBy(tyre => tyre.Value[laps]).Key;
+                stint[laps] = laps > 0 && Fuelled(100, laps) ? _fresh[_freshTyre[laps]][laps] : double.PositiveInfinity;
+            }
+
+            _rest[0] = stint;
+            _restStint[0] = new int[remaining + 1];
+            for (int more = 1; more < MaxPlannedStops; more++)
+            {
+                _rest[more] = new double[remaining + 1];
+                _restStint[more] = new int[remaining + 1];
+                for (int laps = 0; laps <= remaining; laps++)
+                {
+                    double best = double.PositiveInfinity;
+                    for (int first = 1; first < laps; first++)
+                    {
+                        double total = stint[first] + _stopLater + _rest[more - 1][laps - first];
+                        if (total < best)
+                        {
+                            best = total;
+                            _restStint[more][laps] = first;
+                        }
+                    }
+
+                    _rest[more][laps] = best;
+                }
+            }
         }
 
         /// <summary>Running to the flag on these tyres; null when the fuel would not last.</summary>
@@ -119,52 +159,60 @@ public sealed partial class RaceSimulation
             : null;
 
         /// <summary>The best plan with one stop at the end of the lap <paramref name="offset"/> laps on.</summary>
-        public PlanTotal? OneStop(int offset) =>
-            offset < 1 || offset >= _remaining || !Fuelled(_runtime.LapStartFuel, offset) || !Fuelled(100, _remaining - offset)
-                ? null
-                : _fresh
-                    .Select(tyre => new PlanTotal(
-                        _runtime.LapStartTotalTime + _current[offset] + Loss(offset) + tyre.Value[_remaining - offset],
-                        new[] { new Stop(offset, tyre.Key) }))
-                    .MinBy(plan => plan.Total);
+        public PlanTotal? OneStop(int offset) => PlanAt(offset, 1);
 
-        public PlanTotal? BestOneStop() => Enumerable.Range(1, Math.Max(0, _remaining - 1))
-            .Select(OneStop)
-            .Where(plan => plan is not null)
-            .MinBy(plan => plan!.Total);
-
-        public PlanTotal? BestTwoStop()
+        /// <summary>The best plan of <paramref name="stops"/> stops with the first <paramref name="offset"/> laps on.</summary>
+        public PlanTotal? PlanAt(int offset, int stops)
         {
-            PlanTotal? best = null;
-            for (int first = 1; first < _remaining - 1 && Fuelled(_runtime.LapStartFuel, first); first++)
+            if (offset < 1 || offset >= _remaining || !Fuelled(_runtime.LapStartFuel, offset))
             {
-                double toFirst = _runtime.LapStartTotalTime + _current[first] + Loss(first) + _stopLater;
-                for (int second = first + 1; second < _remaining; second++)
-                {
-                    if (!Fuelled(100, second - first) || !Fuelled(100, _remaining - second))
-                    {
-                        continue;
-                    }
+                return null;
+            }
 
-                    KeyValuePair<TyreCompound, double[]> middle = _fresh.MinBy(tyre => tyre.Value[second - first]);
-                    KeyValuePair<TyreCompound, double[]> last = _fresh.MinBy(tyre => tyre.Value[_remaining - second]);
-                    double total = toFirst + middle.Value[second - first] + last.Value[_remaining - second];
-                    if (best is null || total < best.Total)
-                    {
-                        best = new PlanTotal(total, new[] { new Stop(first, middle.Key), new Stop(second, last.Key) });
-                    }
+            double rest = _rest[stops - 1][_remaining - offset];
+            if (double.IsPositiveInfinity(rest))
+            {
+                return null;
+            }
+
+            var plan = new List<Stop>();
+            int at = offset;
+            for (int more = stops - 1; more >= 0; more--)
+            {
+                int stint = more == 0 ? _remaining - at : _restStint[more][_remaining - at];
+                plan.Add(new Stop(at, _freshTyre[stint]));
+                at += stint;
+            }
+
+            return new PlanTotal(_runtime.LapStartTotalTime + _current[offset] + Loss(offset) + rest, plan);
+        }
+
+        public PlanTotal? BestOneStop() => BestWith(1);
+
+        /// <summary>The quickest plan with exactly <paramref name="stops"/> stops.</summary>
+        public PlanTotal? BestWith(int stops)
+        {
+            int? best = null;
+            double quickest = double.PositiveInfinity;
+            for (int offset = 1; offset < _remaining && Fuelled(_runtime.LapStartFuel, offset); offset++)
+            {
+                double total = _current[offset] + Loss(offset) + _rest[stops - 1][_remaining - offset];
+                if (total < quickest)
+                {
+                    quickest = total;
+                    best = offset;
                 }
             }
 
-            return best;
+            return best is int first ? PlanAt(first, stops) : null;
         }
 
-        /// <summary>The quickest finish on none or one stop, used to place rivals.</summary>
-        public double BestTotal() => Math.Min(
-            NoStop()?.Total ?? double.MaxValue,
-            BestOneStop()?.Total ?? double.MaxValue) is var best && best < double.MaxValue
-                ? best
-                : _runtime.LapStartTotalTime + _current[_remaining];
+        /// <summary>The quickest finish on any plan, used to place rivals.</summary>
+        public double BestTotal() => Enumerable.Range(1, MaxPlannedStops)
+            .Select(BestWith)
+            .Append(NoStop())
+            .Where(plan => plan is not null)
+            .Min(plan => (double?)plan!.Total) ?? RunOn().Total;
 
         /// <summary>For a car that cannot make the flag on any plan: what running on would take.</summary>
         public PlanTotal RunOn() => new(_runtime.LapStartTotalTime + _current[_remaining], Array.Empty<Stop>());
@@ -175,15 +223,16 @@ public sealed partial class RaceSimulation
     }
 
     /// <summary>Running total of expected lap times over a stint: element n is n laps.</summary>
-    private double[] StintTimes(RuntimeEntry runtime, TyreCompound tyre, double wear, double fuel, int laps)
+    private double[] StintTimes(RuntimeEntry runtime, TyreCompound tyre, double wear, double fuel, int laps, PaceMode? paceOverride = null)
     {
+        PaceMode pace = paceOverride ?? runtime.PaceMode;
         var totals = new double[laps + 1];
-        double burn = FuelPerLap(runtime, runtime.PaceMode, runtime.FuelMix);
-        double wearPerLap = ExpectedLapWear(runtime, tyre, _wetness);
+        double burn = FuelPerLap(runtime, pace, runtime.FuelMix);
+        double wearPerLap = ExpectedLapWear(runtime, tyre, _wetness, pace);
         for (int lap = 1; lap <= laps; lap++)
         {
             totals[lap] = totals[lap - 1] +
-                CalculateExpectedLapTime(runtime, tyre, wear, fuel, runtime.PaceMode, runtime.FuelMix);
+                CalculateExpectedLapTime(runtime, tyre, wear, fuel, pace, runtime.FuelMix);
             fuel = Math.Max(0, fuel - burn);
             wear += wearPerLap;
         }
@@ -191,9 +240,9 @@ public sealed partial class RaceSimulation
         return totals;
     }
 
-    private static double ExpectedLapWear(RuntimeEntry runtime, TyreCompound tyre, double wetness) => Math.Max(
+    private static double ExpectedLapWear(RuntimeEntry runtime, TyreCompound tyre, double wetness, PaceMode? pace = null) => Math.Max(
         0.01,
-        PaceWear(runtime.PaceMode) * runtime.TyreWearFactor * RaceWeather.WearMultiplier(tyre, wetness));
+        PaceWear(pace ?? runtime.PaceMode) * runtime.TyreWearFactor * RaceWeather.WearMultiplier(tyre, wetness));
 
     private PitWallCarProjection ProjectCar(
         RuntimeEntry car,
@@ -204,8 +253,8 @@ public sealed partial class RaceSimulation
         var table = new StintTable(this, car, remaining);
         PlanTotal? noStop = table.NoStop();
         PlanTotal? oneStop = table.BestOneStop();
-        PlanTotal? twoStop = table.BestTwoStop();
-        PlanTotal pick = new[] { noStop, oneStop, twoStop }
+        PlanTotal? twoStop = table.BestWith(2);
+        PlanTotal pick = new[] { noStop, oneStop, twoStop, table.BestWith(3) }
             .Where(plan => plan is not null)
             .MinBy(plan => plan!.Total) ?? table.RunOn();
 
@@ -248,10 +297,10 @@ public sealed partial class RaceSimulation
         double fuelSpare = Math.Round(car.Fuel - lapsToRun * burn, 1);
 
         // Stops that cost no more than a second over the best one.
-        int[] window = pick.Stops.Count != 1
-            ? pick.Stops.Take(1).Select(stop => stop.Offset).ToArray()
+        int[] window = pick.Stops.Count == 0
+            ? Array.Empty<int>()
             : Enumerable.Range(1, remaining - 1)
-                .Where(offset => table.OneStop(offset)?.Total <= pick.Total + 1)
+                .Where(offset => table.PlanAt(offset, pick.Stops.Count)?.Total <= pick.Total + 1)
                 .ToArray();
         TyreCompound next = pick.Stops.Count > 0
             ? pick.Stops[0].Tyre
@@ -405,7 +454,7 @@ public sealed partial class RaceSimulation
             string gain = noStop is null
                 ? "the fuel will not last without a stop"
                 : string.Create(CultureInfo.InvariantCulture, $"{noStop.Total - pick.Total:0.0}s better than staying out");
-            call = $"Box on L{CompletedLaps + stop.Offset} for {tyre}: {gain}.";
+            call = $"Box on L{CompletedLaps + stop.Offset} for {tyre}{(pick.Stops.Count > 1 ? $", first of {pick.Stops.Count} stops" : string.Empty)}: {gain}.";
         }
 
         return rainLap is int lap ? $"{call} Rain likely from L{lap}: be ready for inters." : call;

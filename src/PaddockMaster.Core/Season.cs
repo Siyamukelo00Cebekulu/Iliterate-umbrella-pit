@@ -10,7 +10,8 @@ public sealed record SeasonEvent(
     IReadOnlyList<RaceCommandRecord>? CommandHistory,
     PracticeResult? Practice = null,
     WeekendState? Weekend = null,
-    RaceReport? Report = null);
+    RaceReport? Report = null,
+    RaceLength Length = RaceLength.Short);
 
 public enum PracticeFocus
 {

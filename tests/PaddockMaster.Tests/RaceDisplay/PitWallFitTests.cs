@@ -212,7 +212,7 @@ public sealed class PitWallFitTests
 
         foreach (string text in new[]
         {
-            "LAP 9/20 S2", "INT TYR", "TREND", "SPD ", "DELTA ", "T/B ", "this lap", "modelled",
+            "LAP 9/26 S2", "INT TYR", "TREND", "SPD ", "DELTA ", "T/B ", "this lap", "modelled",
             "FUEL ", "ERS ", "ORDERS", "PIT LOSS ", "REJOIN ", "DEG ", "★ pick", "UNDERCUT ", "ENGINEER ",
             "gap ", "tyres ", "SURFACE ", "RAIN % ", "RACE CONTROL "
         })
@@ -235,7 +235,7 @@ public sealed class PitWallFitTests
 
         foreach (string text in new[]
         {
-            "LAP 0/20 GRID", "STARTING GRID", "ON THE GRID", "GEAR N", "live from lap 1",
+            "LAP 0/26 GRID", "STARTING GRID", "ON THE GRID", "GEAR N", "live from lap 1",
             "DELTA starts once a lap is complete", "THE START", "Gaps show from lap 1", "Cars on the grid."
         })
         {
