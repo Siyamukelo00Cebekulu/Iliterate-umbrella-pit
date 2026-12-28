@@ -71,6 +71,40 @@ public sealed partial class GameSession
         return WeekendRules.For(season.Calendar[season.CurrentEventIndex], State.PlayerTeam);
     }
 
+    /// <summary>
+    /// Changes the distance of the rounds still to come. A weekend already
+    /// under way keeps its laps, so a forecast or a grid never changes
+    /// underneath the plan made from it.
+    /// </summary>
+    private CommandResult ExecuteSetRaceLength(SetRaceLengthCommand command)
+    {
+        if (!Enum.IsDefined(command.Length))
+        {
+            return new CommandResult(false, "Choose a valid race length.", Array.Empty<GameEvent>());
+        }
+
+        State = State with
+        {
+            RaceLength = command.Length,
+            Season = State.Season is not Season season ? null : season with
+            {
+                Calendar = season.Calendar
+                    .Select(seasonEvent => HasBegun(seasonEvent) ? seasonEvent : seasonEvent with
+                    {
+                        LapCount = SeasonCalendar.Find(seasonEvent.Name).LapsFor(command.Length),
+                        Length = command.Length
+                    })
+                    .ToArray()
+            }
+        };
+        return new CommandResult(true, null, Array.Empty<GameEvent>());
+    }
+
+    private static bool HasBegun(SeasonEvent seasonEvent) =>
+        seasonEvent.RaceCompleted ||
+        seasonEvent.Practice is not null ||
+        seasonEvent.Weekend is { PracticeDone: true } or { Grid: not null };
+
     /// <summary>Why this session cannot run now, or null.</summary>
     public string? GetTrackSessionValidationError(SessionKind kind)
     {
@@ -132,7 +166,8 @@ public sealed partial class GameSession
             team.Name,
             weekend,
             gain,
-            simulate);
+            simulate,
+            RaceRates.For(seasonEvent.Length).TyreWear);
     }
 
     private CommandResult ExecuteRunTrackSession(RunTrackSessionCommand command)

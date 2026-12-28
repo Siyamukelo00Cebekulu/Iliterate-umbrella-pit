@@ -102,7 +102,7 @@ public sealed class CommandParserTests
     [Theory]
     [InlineData(ConsoleKey.F1, RaceHotkeyAction.FocusMap)]
     [InlineData(ConsoleKey.F2, RaceHotkeyAction.FocusPitWall)]
-    [InlineData(ConsoleKey.F3, RaceHotkeyAction.Unknown)]
+    [InlineData(ConsoleKey.F3, RaceHotkeyAction.SwitchCamera)]
     [InlineData(ConsoleKey.F4, RaceHotkeyAction.Unknown)]
     [InlineData(ConsoleKey.F5, RaceHotkeyAction.Unknown)]
     [InlineData(ConsoleKey.F6, RaceHotkeyAction.TogglePause)]

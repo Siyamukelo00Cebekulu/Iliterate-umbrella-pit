@@ -165,4 +165,5 @@ public sealed record GameState(
     int SeasonNumber = 1,
     IReadOnlyList<Season>? CareerHistory = null,
     IReadOnlyList<ContractTalks>? ContractTalks = null,
-    IReadOnlyList<SavedSetup>? SavedSetups = null);
+    IReadOnlyList<SavedSetup>? SavedSetups = null,
+    RaceLength RaceLength = RaceLength.Half);

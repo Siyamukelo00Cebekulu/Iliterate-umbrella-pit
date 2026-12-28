@@ -230,4 +230,5 @@ public sealed record GameSnapshot(
     int SeasonNumber = 1,
     IReadOnlyList<PastSeasonSnapshot>? History = null,
     bool CareerOver = false,
-    IReadOnlyList<RivalTeamSnapshot>? Rivals = null);
+    IReadOnlyList<RivalTeamSnapshot>? Rivals = null,
+    RaceLength RaceLength = RaceLength.Half);

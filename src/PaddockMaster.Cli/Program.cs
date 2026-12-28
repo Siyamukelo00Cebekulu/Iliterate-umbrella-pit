@@ -3,6 +3,7 @@ using PaddockMaster.Cli;
 using PaddockMaster.Cli.Help;
 using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Cli.RaceDisplay.Commentary;
+using PaddockMaster.Cli.RaceDisplay.Pixels;
 using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Cli.Screens;
 using PaddockMaster.Cli.Title;
@@ -20,6 +21,16 @@ PitWallDisplayOptions displayOptions = PitWallDisplayOptions.Parse(args);
 if (displayOptions.NoColor)
 {
     AnsiConsole.Console = displayOptions.CreateConsole();
+}
+
+// The race can be drawn in real pixels where the terminal shows images.
+PixelScreen? pixels = null;
+if (!displayOptions.NoColor && !displayOptions.Ascii && !Console.IsOutputRedirected && !Console.IsInputRedirected &&
+    AnsiConsole.Profile.Capabilities.Ansi)
+{
+    pixels = new PixelScreen();
+    PixelConsole.Ask(pixels);
+    AnsiConsole.Console = new PixelConsole(AnsiConsole.Console, Console.Out, pixels);
 }
 
 if (!SaveFolderOption.TryParse(args, out string saveFolder, out string? saveFolderError))
@@ -167,7 +178,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
     // The rehearsal weekend: a copy of the career the tutorial's sessions
     // run on, made when the first of them starts and dropped at the end.
     GameSession? rehearsal = null;
-    Theme theme = displayOptions.CreateTheme();
+    Theme theme = displayOptions.CreateTheme(pixels);
     var screen = new ManagementScreen(
         AnsiConsole.Console,
         new ConsoleKeyReader(),
@@ -422,6 +433,28 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 {
                     SaveCareer();
                     screen.SetStatus("Car setups set. Autosaved.", StatusKind.Good);
+                }
+
+                break;
+            case HomeMenu.RaceLengthLabel:
+                RaceLength[] lengths = Enum.GetValues<RaceLength>();
+                int? pickedLength = screen.Choose(
+                    "Race length",
+                    new[]
+                    {
+                        "Short      20 laps at every circuit",
+                        "Half       22 to 36 laps, half the official distance",
+                        "Official   44 to 71 laps, about two stops"
+                    },
+                    initial: (int)session.State.RaceLength,
+                    detail: "Changes every round whose weekend has not begun. A lap takes 30 seconds at 1x.");
+                if (pickedLength is int lengthIndex && lengths[lengthIndex] != session.State.RaceLength)
+                {
+                    CommandResult changed = session.Execute(new SetRaceLengthCommand(lengths[lengthIndex]));
+                    SaveCareer();
+                    screen.SetStatus(
+                        changed.Error ?? $"Races now run {HomeMenu.Name(session.State.RaceLength)}. Autosaved.",
+                        changed.Succeeded ? StatusKind.Good : StatusKind.Bad);
                 }
 
                 break;

@@ -1,7 +1,15 @@
 namespace PaddockMaster.Core;
 
-public sealed record Circuit(string Name, string Code, string Country, CircuitProfile? Profile = null)
+public sealed record Circuit(string Name, string Code, string Country, CircuitProfile? Profile = null, int OfficialLaps = SeasonCalendar.ShortLapCount)
 {
+    /// <summary>The laps a race here runs at <paramref name="length"/>.</summary>
+    public int LapsFor(RaceLength length) => length switch
+    {
+        RaceLength.Full => OfficialLaps,
+        RaceLength.Half => (int)Math.Round(OfficialLaps / 2d, MidpointRounding.AwayFromZero),
+        _ => SeasonCalendar.ShortLapCount
+    };
+
     /// <summary>What the track asks of a car; unknown tracks are balanced.</summary>
     public CircuitProfile Character => Profile ?? CircuitProfile.Neutral;
 }
@@ -35,7 +43,8 @@ public sealed record CalendarSnapshot(
 
 public static class SeasonCalendar
 {
-    public const int DefaultLapCount = 20;
+    /// <summary>Laps of a <see cref="RaceLength.Short"/> race, at every circuit.</summary>
+    public const int ShortLapCount = 20;
 
     public static IReadOnlyList<Circuit> Circuits { get; } = new[]
     {
@@ -47,7 +56,7 @@ public static class SeasonCalendar
             new CircuitSector("Stowe-Club", 0.34, 3, 1, 5, 1)
             },
             5.89, 1.15, 1.0, 0.9, 1.0, 0.3,
-            "Fast sweeping corners; heavy tyre load")),
+            "Fast sweeping corners; heavy tyre load"), 52),
         new Circuit("Monza", "MNZ", "Italy", new CircuitProfile(
             new[]
             {
@@ -56,7 +65,7 @@ public static class SeasonCalendar
             new CircuitSector("Parabolica", 0.33, 6, 0, 3, 1)
             },
             5.79, 0.85, 1.15, 1.0, 1.35, 0.15,
-            "Temple of speed; low drag and braking")),
+            "Temple of speed; low drag and braking"), 53),
         new Circuit("Spa", "SPA", "Belgium", new CircuitProfile(
             new[]
             {
@@ -65,7 +74,7 @@ public static class SeasonCalendar
             new CircuitSector("Kemmel-Bus Stop", 0.28, 7, 0, 0, 3)
             },
             7.0, 1.05, 1.1, 0.9, 1.2, 0.4,
-            "Long straights and Eau Rouge; changeable")),
+            "Long straights and Eau Rouge; changeable"), 44),
         new Circuit("Suzuka", "SUZ", "Japan", new CircuitProfile(
             new[]
             {
@@ -74,7 +83,7 @@ public static class SeasonCalendar
             new CircuitSector("130R-Chicane", 0.30, 4, 0, 4, 2)
             },
             5.81, 1.2, 1.0, 1.0, 0.8, 0.3,
-            "Esses and 130R; high-speed handling")),
+            "Esses and 130R; high-speed handling"), 53),
         new Circuit("Austin", "AUS", "USA", new CircuitProfile(
             new[]
             {
@@ -83,7 +92,7 @@ public static class SeasonCalendar
             new CircuitSector("Stadium", 0.32, 0, 6, 2, 2)
             },
             5.51, 1.1, 1.0, 1.15, 1.1, 0.15,
-            "Esses into a long back straight")),
+            "Esses into a long back straight"), 56),
         new Circuit("Interlagos", "INT", "Brazil", new CircuitProfile(
             new[]
             {
@@ -92,7 +101,7 @@ public static class SeasonCalendar
             new CircuitSector("Juncao-Pit", 0.30, 7, 0, 3, 0)
             },
             4.31, 1.0, 1.0, 1.1, 1.2, 0.35,
-            "Short lap, traction and rain")),
+            "Short lap, traction and rain"), 71),
         new Circuit("Barcelona", "BCN", "Spain", new CircuitProfile(
             new[]
             {
@@ -101,7 +110,7 @@ public static class SeasonCalendar
             new CircuitSector("Final chicane", 0.33, 1, 7, 0, 2)
             },
             4.66, 1.2, 0.95, 1.15, 0.75, 0.1,
-            "Aero test bench; hard to pass")),
+            "Aero test bench; hard to pass"), 66),
         new Circuit("Montreal", "MTL", "Canada", new CircuitProfile(
             new[]
             {
@@ -110,7 +119,7 @@ public static class SeasonCalendar
             new CircuitSector("Wall of Champions", 0.33, 6, 0, 0, 4)
             },
             4.36, 0.9, 1.15, 1.05, 1.15, 0.25,
-            "Stop-start; brakes and traction")),
+            "Stop-start; brakes and traction"), 70),
         new Circuit("Melbourne", "MEL", "Australia", new CircuitProfile(
             new[]
             {
@@ -119,7 +128,7 @@ public static class SeasonCalendar
             new CircuitSector("Final turns", 0.32, 3, 4, 0, 3)
             },
             5.28, 0.95, 1.0, 1.0, 0.95, 0.2,
-            "Park circuit; all-rounder")),
+            "Park circuit; all-rounder"), 58),
         new Circuit("Bahrain", "BHR", "Bahrain", new CircuitProfile(
             new[]
             {
@@ -128,7 +137,7 @@ public static class SeasonCalendar
             new CircuitSector("Final straights", 0.30, 5, 2, 0, 3)
             },
             5.41, 1.25, 1.05, 1.25, 1.25, 0.02,
-            "Desert heat; tyres and brakes"))
+            "Desert heat; tyres and brakes"), 57)
     };
 
     public static Circuit Find(string name)
@@ -149,7 +158,7 @@ public static class SeasonCalendar
     /// Builds the calendar for the current season, or a preview of the
     /// standard calendar when no season has started yet.
     /// </summary>
-    public static CalendarSnapshot Build(Season? season, string? playerTeamName)
+    public static CalendarSnapshot Build(Season? season, string? playerTeamName, RaceLength length = RaceLength.Half)
     {
         if (season is null)
         {
@@ -159,7 +168,7 @@ public static class SeasonCalendar
                     circuit.Name,
                     circuit.Code,
                     circuit.Country,
-                    DefaultLapCount,
+                    circuit.LapsFor(length),
                     index == 0 ? CalendarStatus.Next : CalendarStatus.Upcoming,
                     Array.Empty<string>(),
                     null,

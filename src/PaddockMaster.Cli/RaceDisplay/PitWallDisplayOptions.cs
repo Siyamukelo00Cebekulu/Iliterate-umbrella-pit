@@ -1,3 +1,4 @@
+using PaddockMaster.Cli.RaceDisplay.Pixels;
 using Spectre.Console;
 
 namespace PaddockMaster.Cli.RaceDisplay;
@@ -12,9 +13,9 @@ public sealed record PitWallDisplayOptions(bool NoColor, bool Ascii)
             options.Contains("--ascii", StringComparer.OrdinalIgnoreCase));
     }
 
-    public Theme CreateTheme()
+    public Theme CreateTheme(PixelScreen? pixels = null)
     {
-        return new Theme(NoColor, Ascii);
+        return new Theme(NoColor, Ascii) { Pixels = pixels };
     }
 
     public IAnsiConsole CreateConsole()

@@ -1,5 +1,6 @@
 using System.Globalization;
 using PaddockMaster.Cli.RaceDisplay.Commands;
+using PaddockMaster.Cli.RaceDisplay.Iso;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
 using Spectre.Console;
 using Spectre.Console.Rendering;
@@ -13,6 +14,7 @@ public sealed partial class PitWallScreenRenderer
     public PitWallScreenRenderer(Theme theme)
     {
         _theme = theme;
+        _isoMap = new IsoRaceMap(theme.Pixels);
     }
 
     public IRenderable Build(

@@ -27,6 +27,12 @@ public sealed record StartSeasonCommand(
 /// </summary>
 public sealed record StartNextSeasonCommand : GameCommand;
 
+/// <summary>
+/// Sets how long races are: every round whose weekend has not begun, and the
+/// seasons after. A round already practised or qualified keeps its laps.
+/// </summary>
+public sealed record SetRaceLengthCommand(RaceLength Length) : GameCommand;
+
 public sealed record CompleteCurrentSeasonRaceCommand(
     IReadOnlyList<RaceCommand>? Commands = null,
     IReadOnlyList<ScheduledRaceCommand>? ScheduledCommands = null) : GameCommand;

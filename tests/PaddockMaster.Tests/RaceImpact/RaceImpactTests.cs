@@ -207,7 +207,8 @@ public sealed class RaceImpactTests
         Hurts(Worth(Orders(new PitWallOrders(Pace: PaceMode.Conserve))));
         Helps(Worth(Orders(new PitWallOrders(Mix: FuelMix.Rich))));
         Hurts(Worth(Orders(new PitWallOrders(Mix: FuelMix.Lean))));
-        Helps(Worth(Orders(new PitWallOrders(Battery: BatteryMode.Attack))));
+        // Attack empties the battery in a few laps, so it is a call for the end of a race.
+        Helps(Worth(Orders(new PitWallOrders(Battery: BatteryMode.Attack, FromLap: 16))));
         Hurts(Worth(Orders(new PitWallOrders(Battery: BatteryMode.Harvest))));
     }
 

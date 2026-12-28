@@ -5,6 +5,16 @@ namespace PaddockMaster.Cli.Screens;
 /// <summary>The Team HQ menu for the current phase: the main action first, then the groups.</summary>
 public static class HomeMenu
 {
+    public const string RaceLengthLabel = "Race length";
+
+    /// <summary>The setting in words, as the menu and its status line show it.</summary>
+    public static string Name(RaceLength length) => length switch
+    {
+        RaceLength.Full => "official distance",
+        RaceLength.Half => "half distance",
+        _ => "short, 20 laps"
+    };
+
     /// <param name="tutorial">
     /// The career's first-session tutorial. While it runs, the rehearsal
     /// weekend leads the menu and the season's own sessions are locked; once
@@ -100,6 +110,7 @@ public static class HomeMenu
 
         items.Add(new("Finances", MenuKind.Info, Office));
         items.Add(new("Calendar", MenuKind.Info, Office));
+        items.Add(new(RaceLengthLabel, MenuKind.Info, Office, Name(state.RaceLength)));
         items.Add(new("Help", MenuKind.Info, Office));
         if (tutorial is { Active: false })
         {

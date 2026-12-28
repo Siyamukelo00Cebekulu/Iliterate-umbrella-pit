@@ -14,7 +14,7 @@ give the same races and the same season.
 ║ PADDOCK MASTER · TEAM HQ                       NORTHSTAR RACING · R7 028 500 ║
 ║ ──────────────────────────────────────────────────────────────────────────── ║
 ║  ┏━ NEXT EVENT ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┌─ BUDGET ────────────────────┐ ║
-║  ┃ ROUND 4 OF 10 · SUZUKA · JAPAN  20 LAPS ┃ │ R7 028 500                  │ ║
+║  ┃ ROUND 4 OF 10 · SUZUKA · JAPAN  27 LAPS ┃ │ R7 028 500                  │ ║
 ║  ┃ Esses and 130R; high-speed ha… Rain 30% ┃ │ Net/race   - R 990k         │ ║
 ║  ┃ □ PRACTICE  □ QUALI  □ RACE             ┃ │ Runway     7 races          │ ║
 ║  ┃ Car needs HIGH-SPEED  DOWNFORCE  GRIP   ┃ │ Sponsors   R 750k at risk   │ ║
@@ -50,7 +50,8 @@ first contributions, read the [Paddock Master Learning Guide](docs/learning-guid
   through `run.sh`, but it isn't tested.
 - **.NET:** the .NET 8 SDK or newer.
 - **Terminal:** at least 80 columns by 24 rows, with ANSI colour. Windows
-  Terminal and most Linux and macOS terminals work.
+  Terminal and most Linux and macOS terminals work. One that shows sixel
+  images draws the race in real pixels; see [The pit wall](#the-pit-wall).
 
 ### Run on Windows
 
@@ -230,7 +231,7 @@ selected circuit.
 ║  R8  MTL Montreal                         │         ⠘⣇⣀⡀     ⣰⠃            │ ║
 ║  R9  MEL Melbourne                        │           ⠁⠙⣄   ⡰⠃             │ ║
 ║  R10 BHR Bahrain                          │             ⠈⢧⣀⡼⠁              │ ║
-║                                           │ UK · 5.9 km · 20 laps          │ ║
+║                                           │ UK · 5.9 km · 26 laps          │ ║
 ║                                           │ Winner Lina Laurent            │ ║
 ║                                           │ You    P17 DNF · 0 pts         │ ║
 ║                                           └────────────────────────────────┘ ║
@@ -383,8 +384,20 @@ The race runs live, a sector at a time. You type commands to call pit stops,
 change pace, battery and fuel mix, and answer your drivers on the radio.
 
 The race opens on the map: the circuit with every car on it and your two cars
-below it, and on the right the timing, with strategy and the radio below.
-This is the map at 80x24:
+below it, and on the right the timing, with strategy and the radio below. The
+circuit is a model seen from a corner, with kerbs, stands and trees, and `F3`
+moves the camera beside your selected car (at 1x and 2x) and back. From
+126x44 the battles and the weather are on this screen too.
+
+The picture is in real pixels where the terminal can show images:
+
+- **Windows Terminal** 1.22 or newer: nothing to set.
+- **VS Code:** open Settings, search for `terminal.integrated.enableImages`,
+  tick it, and open a new terminal.
+
+Any other terminal with 256 colours gets a coarser picture in coloured blocks.
+Small windows without images, `--ascii` and `--no-color` show the flat map.
+This is the flat map at 80x24:
 
 ```text
 LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN
@@ -648,7 +661,7 @@ qualifying, the race, then the next round). The rest of the menu is grouped:
 | SEASON | The weekend one session at a time: practice, then qualifying, then the race sit on the green bar in turn, and beside it the team can run the same session for you (Sim practice, Sim qualifying). You cannot skip ahead. Also the tutorial race, Back to factory, Race summary once a race has been run, and after the last round, Season review and Next season |
 | TEAM | Drivers, Driver market, Staff, Staff market, Standings, Rival teams |
 | CAR | Car & parts, Facilities, Circuit guide, and Car setup at a race weekend |
-| OFFICE | Finances, Calendar, Help, Tutorial, Save game, Exit |
+| OFFICE | Finances, Calendar, Race length (20 laps, half distance or the official laps; half to begin with), Help, Tutorial, Save game, Exit |
 
 | Key | Action |
 |---|---|
@@ -863,6 +876,7 @@ accident. These keys work at any time:
 |---|---|
 | `F1` | The race: the circuit, timing, strategy, radio and your cars (the race opens here) |
 | `F2` | The pit wall: timing, telemetry, radio, both cars, pit plans, battles and weather |
+| `F3` | Camera: the whole circuit, or beside the selected car (at 1x and 2x) |
 | `F6` | Pause or resume the race |
 | `Tab` | Switch between the two screens |
 | `Up` / `Down` | Recall previous commands |
@@ -891,8 +905,8 @@ call cannot be cancelled.
 ### Terminal sizes
 
 Every race screen fits any terminal from 80x24 up. A bigger terminal gives
-the map a bigger circuit and more timing rows; from 140x42 the whole field
-fits beside it. The pit wall (F2) keeps the same seven panels at every size:
+the map a bigger circuit and more timing rows; from 126x44 the race view shows
+the whole field, the battles and the weather round it. The pit wall (F2) keeps the same seven panels at every size:
 a short panel shows its most important lines, and a bigger terminal adds the
 speed trace, the plan bars, the rain chart and more timing columns. At about
 120x40 the whole field fits. Below 80x24 a message asks you to resize.
@@ -921,8 +935,8 @@ it fits an 80-column screen.
 - Named save slots with autosave, safe saving, and crash recovery
 - A guided first-session tutorial and a tutorial race that don't affect the
   career
-- A ten-round season at real circuits, each with its own track map and
-  character
+- A ten-round season at real circuits, each with its own track map, character
+  and official number of laps, raced over 20 laps, half or the full distance
 - Car setups with real trade-offs between speed, tyre life and rain
 - Practice that builds car setup, and three-part qualifying with a drop zone
 - Live races with tyre wear, fuel, battery, weather, race control, failures

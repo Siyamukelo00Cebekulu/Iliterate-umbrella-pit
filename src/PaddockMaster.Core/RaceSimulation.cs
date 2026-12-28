@@ -7,6 +7,12 @@ public sealed partial class RaceSimulation
     internal const double MinimumLapTimeSeconds = 58;
     private const double OvertakeWindowSeconds = 1.0;
     private const double OvertakeTimeLossSeconds = 0.25;
+
+    /// <summary>How close a car follows one it cannot pass.</summary>
+    private const double FollowGapSeconds = 0.3;
+
+    /// <summary>Percent chance of a pass a lap for each second a lap the car behind is quicker.</summary>
+    private const double PassChancePerSecond = 35;
     internal const double BaseLapSeconds = 98;
 
     /// <summary>
@@ -55,11 +61,12 @@ public sealed partial class RaceSimulation
     private sealed record ForecastPlan(
         int PitOffset,
         TyreCompound Tyre,
-        double ProjectedFinishTimeSeconds);
+        double ProjectedFinishTimeSeconds,
+        int Stops);
 
     private sealed class RuntimeEntry
     {
-        public RuntimeEntry(RaceEntry entry, int index, CircuitProfile circuit, bool breakdowns)
+        public RuntimeEntry(RaceEntry entry, int index, CircuitProfile circuit, bool breakdowns, RaceRates rates)
         {
             Entry = entry;
             Index = index;
@@ -71,15 +78,15 @@ public sealed partial class RaceSimulation
                 .ToArray();
             WetSetupSeconds = trim?.WetSeconds ?? 0;
             StraightScore = CarPerformance.StraightScore(Car) + (trim?.StraightSpeed ?? 0);
-            TyreWearFactor = circuit.TyreStress * (1.25 - Car.TyreManagement / 200d) * entry.TyreWearScale * (trim?.WearScale ?? 1);
-            FuelBurnFactor = circuit.FuelDemand * (1.2 - Car.FuelEfficiency / 250d) * (trim?.FuelScale ?? 1);
+            TyreWearFactor = circuit.TyreStress * (1.25 - Car.TyreManagement / 200d) * entry.TyreWearScale * (trim?.WearScale ?? 1) * rates.TyreWear;
+            FuelBurnFactor = circuit.FuelDemand * (1.2 - Car.FuelEfficiency / 250d) * (trim?.FuelScale ?? 1) * rates.Fuel;
             double heat = Math.Max(0.5, 1 + (circuit.Heat - 1) * 2 * (1.5 - Car.Cooling / 100d));
             // Worn parts add their own risk on top of the car's reliability.
-            FailureChance = entry.WornPartRisk + (breakdowns
+            FailureChance = rates.Breakdowns * (entry.WornPartRisk + (breakdowns
                 ? (100 - Car.Reliability) * BreakdownPerReliabilityPoint +
                     (100 - Car.Cooling) * OverheatPerCoolingPoint * Math.Clamp(1 + (circuit.Heat - 1) * 4, 0.5, 2)
-                : (100 - Car.Reliability) * 0.08 * heat);
-            StrainFactor = heat * (1.5 - Car.Reliability / 100d);
+                : (100 - Car.Reliability) * 0.08 * heat));
+            StrainFactor = heat * (1.5 - Car.Reliability / 100d) * rates.Breakdowns;
             HarvestPerSector = BatteryNeutralDeploy * (0.5 + Car.EnergyRecovery / 100d);
         }
 
@@ -213,7 +220,7 @@ public sealed partial class RaceSimulation
         _entries = entries;
         _lapCount = lapCount;
         _random = new SeededRandom(seed);
-        _runtime = entries.Select((entry, index) => new RuntimeEntry(entry, index, _circuit, (settings ?? RaceSettings.Classic).RaceControl)
+        _runtime = entries.Select((entry, index) => new RuntimeEntry(entry, index, _circuit, (settings ?? RaceSettings.Classic).RaceControl, settings?.Rates ?? RaceRates.Standard)
         {
             Tyre = entry.StartingTyre,
             BreakdownRandom = settings?.RaceControl == true
@@ -443,6 +450,11 @@ public sealed partial class RaceSimulation
         }
 
         bool neutralised = flag is TrackFlag.SafetyCar or TrackFlag.VirtualSafetyCar;
+        if (_settings.HoldTrackPosition && !neutralised)
+        {
+            HoldTrackPositions(sectorTimes);
+        }
+
         foreach (RuntimeEntry runtime in _runtime)
         {
             if (!sectorTimes.TryGetValue(runtime, out double sectorTime))
@@ -660,17 +672,15 @@ public sealed partial class RaceSimulation
 
         _strategyProjectionCache = playerCars.Select(playerCar =>
         {
-            double noStopTime = ForecastTotalTime(
-                playerCar,
-                remainingLaps,
-                pitOffset: null,
-                pitTyre: null);
+            ForecastTable forecast = BuildForecast(playerCar, remainingLaps, playerCar.PaceMode);
+            double noStopTime = forecast.NoStop;
             ForecastPlan[] pitPlans = Enumerable.Range(1, remainingLaps)
                 .SelectMany(offset => Enum.GetValues<TyreCompound>()
                     .Select(tyre => new ForecastPlan(
                         offset,
                         tyre,
-                        ForecastTotalTime(playerCar, remainingLaps, offset, tyre))))
+                        forecast.Stop(offset, tyre),
+                        forecast.StopsFrom(offset, tyre))))
                 .ToArray();
             ForecastPlan bestPitPlan = pitPlans
                 .OrderBy(plan => plan.ProjectedFinishTimeSeconds)
@@ -760,7 +770,7 @@ public sealed partial class RaceSimulation
                 ? FormattableString.Invariant(
                     $"Pit window L{pitWindowStart}-L{pitWindowEnd}; best lap L{CompletedLaps + bestPitPlan.PitOffset} for {bestPitPlan.Tyre}. Projected gain {noStopTime - bestPitPlan.ProjectedFinishTimeSeconds:0.0}s. Best modeled pace: {recommendedPace}.")
                 : FormattableString.Invariant(
-                    $"Stay out; the best one-stop plan is {bestPitPlan.ProjectedFinishTimeSeconds - noStopTime:0.0}s slower. Best modeled pace: {recommendedPace}.");
+                    $"Stay out; the best plan with a stop is {bestPitPlan.ProjectedFinishTimeSeconds - noStopTime:0.0}s slower. Best modeled pace: {recommendedPace}.");
 
             return new RaceStrategyProjectionSnapshot(
                 playerCar.Entry.DriverName ?? "Unknown driver",
@@ -772,7 +782,7 @@ public sealed partial class RaceSimulation
                 pitWindowStart,
                 pitWindowEnd,
                 selectedPlan?.Tyre,
-                selectedPlan is null ? 0 : 1,
+                selectedPlan?.Stops ?? 0,
                 selectedPlan?.ProjectedFinishTimeSeconds ?? noStopTime,
                 timeDeltaPittingNow,
                 rejoinPosition,
@@ -1278,34 +1288,70 @@ public sealed partial class RaceSimulation
         return totalTime;
     }
 
-    private double ForecastBestTimeForPace(
-        RuntimeEntry runtime,
-        int remainingLaps,
-        PaceMode paceMode)
+    /// <summary>
+    /// Forecast finishes for a car at one pace: running to the flag, or
+    /// stopping on any lap for any tyre and then making the best of what is
+    /// left, with up to two more stops. Each stint is worked out once.
+    /// </summary>
+    private sealed record ForecastTable(
+        double NoStop,
+        double[] ToStop,
+        IReadOnlyDictionary<TyreCompound, (double Time, int Stops)[]> AfterStop)
     {
-        double bestTime = ForecastTotalTime(
-            runtime,
-            remainingLaps,
-            pitOffset: null,
-            pitTyre: null,
-            paceOverride: paceMode);
-        for (int offset = 1; offset <= remainingLaps; offset++)
+        public double Stop(int offset, TyreCompound tyre) =>
+            ToStop[offset] + AfterStop[tyre][ToStop.Length - 1 - offset].Time;
+
+        public int StopsFrom(int offset, TyreCompound tyre) =>
+            1 + AfterStop[tyre][ToStop.Length - 1 - offset].Stops;
+
+        public double Best => Enumerable.Range(1, ToStop.Length - 1)
+            .SelectMany(offset => AfterStop.Keys.Select(tyre => Stop(offset, tyre)))
+            .Append(NoStop)
+            .Min();
+    }
+
+    private ForecastTable BuildForecast(RuntimeEntry runtime, int remainingLaps, PaceMode pace)
+    {
+        double stopLater = PitLossSeconds + runtime.Entry.PitStopDelta;
+        double[] current = StintTimes(runtime, runtime.Tyre, runtime.TyreWear, runtime.LapStartFuel, remainingLaps, pace);
+        var after = Enum.GetValues<TyreCompound>().ToDictionary(
+            tyre => tyre,
+            tyre => StintTimes(runtime, tyre, 0, 100, remainingLaps, pace).Select(time => (Time: time, Stops: 0)).ToArray());
+        double[][] stints = after.Values.Select(times => times.Select(item => item.Time).ToArray()).ToArray();
+        for (int more = 1; more < MaxPlannedStops; more++)
         {
-            foreach (TyreCompound tyre in Enum.GetValues<TyreCompound>())
+            (double Time, int Stops)[] best = Enumerable.Range(0, remainingLaps + 1)
+                .Select(laps => after.Values.Select(times => times[laps]).MinBy(item => item.Time))
+                .ToArray();
+            int index = 0;
+            foreach (TyreCompound tyre in after.Keys.ToArray())
             {
-                bestTime = Math.Min(
-                    bestTime,
-                    ForecastTotalTime(
-                        runtime,
-                        remainingLaps,
-                        offset,
-                        tyre,
-                        paceMode));
+                double[] stint = stints[index++];
+                var times = ((double Time, int Stops)[])after[tyre].Clone();
+                for (int laps = 2; laps <= remainingLaps; laps++)
+                {
+                    for (int first = 1; first < laps; first++)
+                    {
+                        double total = stint[first] + stopLater + best[laps - first].Time;
+                        if (total < times[laps].Time)
+                        {
+                            times[laps] = (total, best[laps - first].Stops + 1);
+                        }
+                    }
+                }
+
+                after[tyre] = times;
             }
         }
 
-        return bestTime;
+        double[] toStop = current
+            .Select((time, offset) => runtime.LapStartTotalTime + time + PitLoss() + runtime.Entry.PitStopDelta)
+            .ToArray();
+        return new ForecastTable(runtime.LapStartTotalTime + current[remainingLaps], toStop, after);
     }
+
+    private double ForecastBestTimeForPace(RuntimeEntry runtime, int remainingLaps, PaceMode paceMode) =>
+        BuildForecast(runtime, remainingLaps, paceMode).Best;
 
     /// <summary>How many laps to run at neutral before pushing to the flag for the quickest finish.</summary>
     private int LapsBeforePushing(RuntimeEntry runtime, int remainingLaps, ForecastPlan? stop) => Enumerable
@@ -1488,6 +1534,22 @@ public sealed partial class RaceSimulation
     }
 
     /// <summary>
+    /// A car that catches the one ahead runs in its wheel tracks until a pass
+    /// comes off. Without this the sector dice alone carried cars past each
+    /// other, and close cars traded places several times a lap.
+    /// </summary>
+    private void HoldTrackPositions(Dictionary<RuntimeEntry, double> sectorTimes)
+    {
+        double ahead = double.NegativeInfinity;
+        foreach (RuntimeEntry runtime in OrderedRuntimes().Where(sectorTimes.ContainsKey))
+        {
+            double total = Math.Max(runtime.TotalTime + sectorTimes[runtime], ahead + FollowGapSeconds);
+            sectorTimes[runtime] = total - runtime.TotalTime;
+            ahead = total;
+        }
+    }
+
+    /// <summary>
     /// Lets each car attack the car directly ahead when it is within
     /// <see cref="OvertakeWindowSeconds"/>. A successful pass always changes the
     /// running order: the challenger takes the defender's race time and the
@@ -1560,10 +1622,22 @@ public sealed partial class RaceSimulation
             (challenger.LastDeploy > BatteryNeutralDeploy + 2 ? 5 : 0) -
             (defender.LastDeploy > BatteryNeutralDeploy + 2 ? 5 : 0) +
             (yielding ? 25 : 0);
+        double chance = 18 + Math.Clamp(paceDifference, -8, 12);
+        if (_settings.HoldTrackPosition)
+        {
+            // Nobody drives past on lap time alone here, so what a car has in
+            // hand (tyres, fuel, pace) has to show in the pass itself.
+            double quicker = ExpectedLap(defender) - ExpectedLap(challenger);
+            chance = 9 + Math.Clamp(paceDifference, -8, 12) / 3 + quicker * PassChancePerSecond;
+        }
+
         return (int)Math.Round(
-            Math.Max(1, (18 + Math.Clamp(paceDifference, -8, 12)) * _circuit.OvertakingEase + battle),
+            Math.Max(1, chance * _circuit.OvertakingEase + battle),
             MidpointRounding.AwayFromZero);
     }
+
+    private double ExpectedLap(RuntimeEntry runtime) => CalculateExpectedLapTime(
+        runtime, runtime.Tyre, runtime.TyreWear, runtime.Fuel, runtime.PaceMode, runtime.FuelMix);
 
     private static void AdjustRaceTime(RuntimeEntry runtime, double delta)
     {

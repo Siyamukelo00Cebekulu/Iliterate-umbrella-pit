@@ -258,14 +258,15 @@ public sealed partial class GameSession
             seasonSnapshot,
             driverMarket,
             GetMaximumContractSeasons(),
-            SeasonCalendar.Build(State.Season, State.PlayerTeam?.Name),
+            SeasonCalendar.Build(State.Season, State.PlayerTeam?.Name, State.RaceLength),
             State.News,
             StaffMarketSnapshot(),
             StaffOfferSnapshot(),
             State.SeasonNumber,
             CareerHistorySnapshot(),
             CareerOver(),
-            RivalsSnapshot());
+            RivalsSnapshot(),
+            State.RaceLength);
     }
 
     private GameSession(
@@ -332,6 +333,7 @@ public sealed partial class GameSession
             CompleteCurrentSeasonRaceCommand completeRace => ExecuteCompleteCurrentRace(completeRace),
             AdvanceToNextSeasonEventCommand advanceEvent => ExecuteAdvanceSeasonEvent(),
             StartNextSeasonCommand => ExecuteStartNextSeason(),
+            SetRaceLengthCommand length => ExecuteSetRaceLength(length),
             ExtendDriverContractCommand extend => ExecuteExtendDriverContract(extend),
             _ => new CommandResult(false, $"Unsupported command: {command.GetType().Name}", Array.Empty<GameEvent>())
         };
@@ -1645,7 +1647,8 @@ public sealed partial class GameSession
             constructorsTarget,
             State.PlayerTeam.Name,
             State.PlayerTeam,
-            State.AiTeams) with { Number = State.SeasonNumber };
+            State.AiTeams,
+            State.RaceLength) with { Number = State.SeasonNumber };
         State = State with
         {
             Season = season,
@@ -1800,7 +1803,7 @@ public sealed partial class GameSession
             seasonEvent.LapCount,
             seasonEvent.Seed,
             SeasonCalendar.Find(seasonEvent.Name).Character,
-            RaceSettings.Full(State.PlayerTeam!.Name));
+            RaceSettings.Full(State.PlayerTeam!.Name).At(seasonEvent.Length));
         if (seasonEvent.Weekend?.Grid is { Count: > 0 } qualified)
         {
             race.SetGrid(qualified);

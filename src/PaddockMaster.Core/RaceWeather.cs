@@ -13,12 +13,17 @@ public sealed record RaceSettings(
     bool AiStrategy = true,
     IReadOnlyCollection<string>? PlayerTeams = null,
     IReadOnlyList<double>? RainByLap = null,
-    bool GridStart = true)
+    bool GridStart = true,
+    RaceRates? Rates = null,
+    bool HoldTrackPosition = true)
 {
-    public static RaceSettings Classic { get; } = new(false, false, false, GridStart: false);
+    public static RaceSettings Classic { get; } = new(false, false, false, GridStart: false, HoldTrackPosition: false);
 
     /// <summary>Weather, race control, a grid start and AI strategy for every team but the player's.</summary>
     public static RaceSettings Full(params string[] playerTeams) => new(PlayerTeams: playerTeams);
+
+    /// <summary>The same race at the wear, fuel and breakdown rates of <paramref name="length"/>.</summary>
+    public RaceSettings At(RaceLength length) => this with { Rates = RaceRates.For(length) };
 
     public bool IsPlayerTeam(string teamName) =>
         PlayerTeams?.Contains(teamName, StringComparer.Ordinal) == true;

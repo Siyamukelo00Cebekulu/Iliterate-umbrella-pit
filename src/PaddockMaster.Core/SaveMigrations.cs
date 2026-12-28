@@ -25,8 +25,10 @@ public static class SaveMigrations
     ///     setup found per part; races run before this have neither.
     /// 7 - the player's own car setups: one per car at a race weekend, kept in
     ///     race reports, and saved by circuit. Older weekends run the crew's.
+    /// 8 - circuits have their own race distance and the career a race length:
+    ///     rounds not begun move to half distance, the rest keep their 20 laps.
     /// </summary>
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
 
     public static JsonObject Upgrade(JsonObject save)
     {
@@ -66,6 +68,9 @@ public static class SaveMigrations
                     // races already run keep the summary they were saved with.
                     save.Remove("SavedSetups");
                     break;
+                case 7:
+                    SetHalfDistance(save);
+                    break;
                 default:
                     throw new InvalidDataException(
                         $"No upgrade exists from save version {version}.");
@@ -76,6 +81,32 @@ public static class SaveMigrations
         }
 
         return save;
+    }
+
+    /// <summary>
+    /// Version 7 to 8: every race was 20 laps. Rounds whose weekend has not
+    /// begun get half the circuit's official distance, the new default.
+    /// </summary>
+    private static void SetHalfDistance(JsonObject save)
+    {
+        save["RaceLength"] = (int)RaceLength.Half;
+        if (save["Season"]?["Calendar"] is not JsonArray calendar)
+        {
+            return;
+        }
+
+        foreach (JsonObject round in calendar.OfType<JsonObject>())
+        {
+            bool begun = round["RaceCompleted"]?.GetValue<bool>() == true ||
+                round["Practice"] is not null ||
+                round["Weekend"]?["PracticeDone"]?.GetValue<bool>() == true ||
+                round["Weekend"]?["Grid"] is not null;
+            if (!begun && round["Name"]?.GetValue<string>() is string name)
+            {
+                round["LapCount"] = SeasonCalendar.Find(name).LapsFor(RaceLength.Half);
+                round["Length"] = (int)RaceLength.Half;
+            }
+        }
     }
 
     /// <summary>

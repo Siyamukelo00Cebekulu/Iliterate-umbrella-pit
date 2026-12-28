@@ -79,7 +79,7 @@ public sealed class PitWallFocusAndClassificationTests
         Assert.Equal(PitWallScreenFocus.Map, host.Focus);
 
         // The old data and classic screens' keys do nothing.
-        foreach (ConsoleKey key in new[] { ConsoleKey.F3, ConsoleKey.F4 })
+        foreach (ConsoleKey key in new[] { ConsoleKey.F4, ConsoleKey.F5 })
         {
             Assert.False(host.HandleFocusHotkey(CreateFunctionKey(key)));
             Assert.Equal(PitWallScreenFocus.Map, host.Focus);

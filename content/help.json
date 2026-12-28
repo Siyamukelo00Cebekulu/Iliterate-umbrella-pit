@@ -23,6 +23,7 @@
         "  Up / Down    Recall earlier commands",
         "  F1           The race: the circuit, timing, radio, your cars",
         "  F2           The pit wall: every number behind the race",
+        "  F3           Camera: the whole circuit, or beside your car",
         "  Tab          Switch between the two",
         "  F6           Pause or resume",
         "",
@@ -333,6 +334,32 @@
       ]
     },
     {
+      "id": "picture",
+      "title": "The track picture",
+      "aliases": [
+        "camera",
+        "3d",
+        "sixel",
+        "images",
+        "blurry"
+      ],
+      "body": [
+        "The race is drawn in real pixels in a terminal that can show",
+        "images, and in coloured blocks, which look coarse, in one that",
+        "cannot. The game asks the terminal before every race.",
+        "",
+        "WINDOWS TERMINAL  Shows images from version 1.22. Nothing to set.",
+        "VS CODE           Open Settings, search for",
+        "                  terminal.integrated.enableImages",
+        "                  and tick it. Then open a new terminal.",
+        "",
+        "F3 moves the camera beside your selected car and back; 1 and 2",
+        "choose the car. It follows at 1x and 2x: faster races show the",
+        "whole circuit. With --ascii, --no-color or 16 colours, or in a",
+        "small window without images, the circuit is drawn flat."
+      ]
+    },
+    {
       "id": "screen",
       "title": "The race screens",
       "aliases": [
@@ -351,7 +378,9 @@
         "TOP LINE Lap and sector (LAP 7/20 S2), race time, speed or",
         "         PAUSED, the flag, and the rain on the way.",
         "MAP      The circuit with every car on it. Your cars are 1 and 2,",
-        "         the safety car SC.",
+        "         the safety car SC. F3 moves the camera beside your",
+        "         selected car (at 1x and 2x) and back; 1 and 2 choose",
+        "         the car. For the sharp picture see help picture.",
         "TIMING   The running order. Your cars are marked with >.",
         "",
         "ON THE PIT WALL",
@@ -618,7 +647,14 @@
         "rounds"
       ],
       "body": [
-        "Ten rounds, 20 laps each. The calendar lists every round:",
+        "Ten rounds. Each circuit has its own distance: half the official",
+        "laps to begin with, 22 at Spa up to 36 at Interlagos. Office,",
+        "Race length changes that to 20 laps everywhere or to the full",
+        "official distance, for every round whose weekend has not begun.",
+        "Tyres, fuel and cars last longer in a longer race, so expect one",
+        "or two stops at half distance and about two at full.",
+        "",
+        "The calendar lists every round:",
         "  You      Where your two drivers finished (DNF = retired),",
         "           or NEXT for the coming race",
         "  Pts      Points your team scored there",

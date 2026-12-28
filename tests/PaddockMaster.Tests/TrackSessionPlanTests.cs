@@ -16,7 +16,11 @@ public sealed class TrackSessionPlanTests
     [InlineData(5, SessionKind.Qualifying, "6110DAA60720")]
     public void TeamRunSessionsKeepTheirLapTimes(int seed, SessionKind kind, string expected)
     {
-        Assert.Equal(expected, Fingerprint(TrackSessionTests.CreateRaceWeekendSession(seed).CreateTrackSession(kind, simulate: true)));
+        // Pinned with 20-lap races: the race's length moves its forecast, and
+        // so whether the crew sets the cars up for rain.
+        GameSession game = TrackSessionTests.CreateRaceWeekendSession(seed);
+        Assert.True(game.Execute(new SetRaceLengthCommand(RaceLength.Short)).Succeeded);
+        Assert.Equal(expected, Fingerprint(game.CreateTrackSession(kind, simulate: true)));
     }
 
     /// <summary>The same sessions before cars had setups: a grid without them must still drive these laps.</summary>

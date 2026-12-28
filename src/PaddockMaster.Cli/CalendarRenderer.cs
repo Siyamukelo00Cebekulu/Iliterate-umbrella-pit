@@ -71,8 +71,7 @@ public sealed class CalendarRenderer
         if (calendar.IsPreview)
         {
             parts.Add(new Markup(_theme.Muted(
-                "Preview - the season has not started. Every round is " +
-                $"{SeasonCalendar.DefaultLapCount} laps.")));
+                "Preview - the season has not started.")));
         }
         else
         {
