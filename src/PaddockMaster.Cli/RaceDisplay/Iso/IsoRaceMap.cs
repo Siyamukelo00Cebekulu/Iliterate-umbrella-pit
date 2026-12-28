@@ -16,7 +16,7 @@ public enum RaceCamera
 }
 
 /// <summary>
-/// The race seen from a corner, after the "isometric race view" boards: the
+/// The track seen from a corner, after the "isometric race view" boards: the
 /// whole circuit as a model, or the camera beside the car you have selected.
 /// Keeps each circuit it has built, and the still parts of the wide picture,
 /// so a frame only has to draw what moves.
@@ -43,6 +43,8 @@ public sealed class IsoRaceMap
     private static readonly Rgb CarOne = Rgb.Hex(0x0dbc79);
     private static readonly Rgb CarTwo = Rgb.Hex(0xffb000);
     private static readonly Rgb Rival = Rgb.Hex(0xb8b8b8);
+    private static readonly Rgb SlowRival = Rgb.Hex(0x7d7d7d);
+    private static readonly Rgb SlowDot = Rgb.Hex(0x8a6a2c);
     private static readonly Rgb Dark = Rgb.Hex(0x191a1b);
     private static readonly Rgb White = Rgb.Hex(0xffffff);
     private static readonly Rgb SafetyCarRed = Rgb.Hex(0xc4342e);
@@ -64,6 +66,10 @@ public sealed class IsoRaceMap
     /// <summary>Whether the picture is in real pixels rather than characters.</summary>
     public bool InPixels => _screen is { Supported: true };
 
+    /// <summary>How long a frame stays up, and how long the loop rests after drawing one. Beside a car the ground moves fast.</summary>
+    public static (int FrameMs, int RestMs) Pace(Theme theme, bool following, int flatFrameMs) =>
+        following ? (30, 1) : (theme.Pixels is { Supported: true } ? Math.Min(90, flatFrameMs) : flatFrameMs, 50);
+
     /// <summary>The camera that will be used: following a car needs a car, and a race slow enough to watch.</summary>
     public static RaceCamera CameraFor(RaceView view, int speedMultiplier) =>
         view.Camera == RaceCamera.Follow && speedMultiplier <= FollowTopSpeed && Followed(view) is not null
@@ -75,15 +81,19 @@ public sealed class IsoRaceMap
         ? columns >= FollowColumns && rows >= FollowRows
         : columns >= CircuitColumns && rows >= CircuitRows;
 
-    public IRenderable Build(RaceView view, RaceCamera camera, int columns, int rows, IRenderable fallback)
+    /// <summary>The race, each car's gap easing from one sector to the next.</summary>
+    public IRenderable Build(RaceView view, RaceCamera camera, int columns, int rows, IRenderable fallback) =>
+        Build(OfRace(view, camera), columns, rows, fallback);
+
+    public IRenderable Build(IsoMapView view, int columns, int rows, IRenderable fallback)
     {
-        bool close = camera == RaceCamera.Follow;
+        bool close = view.Followed is not null;
         return InPixels
             ? BuildPixels(view, close, columns, rows, _screen!)
             : BuildSketch(view, close, columns, rows, fallback);
     }
 
-    private IRenderable BuildSketch(RaceView view, bool close, int columns, int rows, IRenderable fallback)
+    private IRenderable BuildSketch(IsoMapView view, bool close, int columns, int rows, IRenderable fallback)
     {
         TrackShape shape = TrackMaps.For(view.CircuitCode);
         Shot shot = Take(view, shape, close, close ? IsoDetail.Close : IsoDetail.Sketch,
@@ -100,7 +110,7 @@ public sealed class IsoRaceMap
         return new IsoPicture(shot.Scene, labels.Labels, fallback);
     }
 
-    private IRenderable BuildPixels(RaceView view, bool close, int columns, int rows, PixelScreen screen)
+    private IRenderable BuildPixels(IsoMapView view, bool close, int columns, int rows, PixelScreen screen)
     {
         TrackShape shape = TrackMaps.For(view.CircuitCode);
         (int width, int height) = ((int)Math.Round(columns * screen.CellWidth), (int)Math.Round(rows * screen.CellHeight));
@@ -140,7 +150,7 @@ public sealed class IsoRaceMap
     /// <summary>A drawn frame and where the cars are in it.</summary>
     private sealed record Shot(IsoScene Scene, IsoTrack Track, IReadOnlyList<PlacedCar> Cars);
 
-    private Shot Take(RaceView view, TrackShape shape, bool close, IsoDetail detail, int width, int height, double closeZoom, Rgb background)
+    private Shot Take(IsoMapView view, TrackShape shape, bool close, IsoDetail detail, int width, int height, double closeZoom, Rgb background)
     {
         (IsoTrack track, IsoWorld world) = WorldFor(shape, detail);
         double size = close ? CloseSize : ModelSize;
@@ -148,7 +158,7 @@ public sealed class IsoRaceMap
         IsoScene scene = Scene(width, height);
         if (close)
         {
-            PlacedCar mine = cars.First(car => car.View.DriverName == Followed(view)!.DriverName);
+            PlacedCar mine = cars.First(car => car.View.DriverName == view.Followed!.DriverName);
             scene.Zoom = closeZoom;
             // Look a little up the road, where the race is coming from the player's point of view.
             scene.LookAt(mine.X + Math.Cos(mine.Heading) * 3, mine.Y + Math.Sin(mine.Heading) * 3);
@@ -187,14 +197,14 @@ public sealed class IsoRaceMap
         return new Shot(scene, track, cars);
     }
 
-    private static RoadSpot? SafetyCarSpot(RaceView view, IsoTrack track, IReadOnlyList<PlacedCar> cars) =>
-        view.Flag == RaceFlagState.SafetyCar && cars.FirstOrDefault(car => car.View.Position == 1) is PlacedCar leader
+    private static RoadSpot? SafetyCarSpot(IsoMapView view, IsoTrack track, IReadOnlyList<PlacedCar> cars) =>
+        view.SafetyCarLeads is not null && cars.FirstOrDefault(car => car.View.DriverName == view.SafetyCarLeads.DriverName) is PlacedCar leader
             ? track.At(leader.At + 0.02)
             : null;
 
     /// <summary>Names the cars and, from above, the corners. Returns each car's tag with the car's place in the scene.</summary>
     private static List<(IsoLabel Label, double X, double Y)> AddTags(
-        LabelBoard labels, RaceView view, TrackShape shape, Shot shot, bool close, double cellWidth, double cellHeight)
+        LabelBoard labels, IsoMapView view, TrackShape shape, Shot shot, bool close, double cellWidth, double cellHeight)
     {
         var tags = new List<(IsoLabel, double, double)>();
         void Tag(double worldX, double worldY, string text, Rgb ink, Rgb paper)
@@ -208,10 +218,11 @@ public sealed class IsoRaceMap
             }
         }
 
-        foreach (PlacedCar car in shot.Cars.Where(car => close || car.View.IsPlayerCar || car.View.Position == 1)
+        foreach (PlacedCar car in shot.Cars.Where(car => close || car.View.IsPlayerCar || car.View.Named)
             .OrderByDescending(car => car.View.IsPlayerCar).ThenBy(car => car.View.Position))
         {
-            Tag(car.X, car.Y, TagText(car.View), Dark, car.View.IsPlayerCar ? car.View.CarNumber == 1 ? CarOne : CarTwo : Rival);
+            Tag(car.X, car.Y, car.View.Tag, Dark,
+                car.View.IsPlayerCar ? car.View.CarNumber == 1 ? CarOne : CarTwo : car.View.Slow ? SlowRival : Rival);
         }
 
         if (!close)
@@ -234,12 +245,38 @@ public sealed class IsoRaceMap
         return own.FirstOrDefault(car => car.CarNumber == view.SelectedCar) ?? own.FirstOrDefault();
     }
 
-    private static string TagText(MapCarView car)
+    /// <summary>A name tag: the player's cars by number, the others by position, if they have one yet. A note replaces the position.</summary>
+    public static string TagText(string driverName, int? position, int? carNumber, string? note = null)
     {
-        string[] names = car.DriverName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string[] names = driverName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string name = names.Length == 0 ? "?" : names[^1].ToUpperInvariant();
-        string place = string.Create(CultureInfo.InvariantCulture, $"P{car.Position}");
-        return car.IsPlayerCar ? $" {car.CarNumber} {name} {place} " : $" {place} {name} ";
+        string place = string.Create(CultureInfo.InvariantCulture, $"P{position}");
+        return carNumber is int number
+            ? string.Create(CultureInfo.InvariantCulture, $" {number} {name} {note ?? place} ")
+            : position is null ? $" {name} " : $" {place} {name} ";
+    }
+
+    private IsoMapView OfRace(RaceView view, RaceCamera camera)
+    {
+        IReadOnlyList<MapCarView> cars = view.MapCars ?? Array.Empty<MapCarView>();
+        double moving = view.Phase == RaceSessionPhase.Finished ? 0 : view.SectorFraction;
+        IReadOnlyDictionary<string, double> laps = _motion.Update(cars, moving, 1d / RaceSimulation.SectorsPerLap);
+        Dictionary<string, RaceTimingRow> timing = (view.TimingRows ?? Array.Empty<RaceTimingRow>())
+            .GroupBy(row => row.DriverName, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        IsoMapCar[] shown = cars.Select(car =>
+        {
+            RaceTimingRow? row = timing.GetValueOrDefault(car.DriverName);
+            int? number = car.IsPlayerCar ? car.CarNumber ?? 0 : null;
+            return new IsoMapCar(car.DriverName, car.Position, number, laps[car.DriverName], row?.TeamColour ?? 1, row?.Tyre,
+                TagText(car.DriverName, car.Position, number), Named: car.Position == 1);
+        }).ToArray();
+        string? followed = camera == RaceCamera.Follow ? Followed(view)?.DriverName : null;
+        return new IsoMapView(
+            view.CircuitCode,
+            shown,
+            shown.FirstOrDefault(car => car.DriverName == followed),
+            view.Flag == RaceFlagState.SafetyCar ? shown.FirstOrDefault(car => car.Position == 1) : null);
     }
 
     private (IsoTrack Track, IsoWorld World) WorldFor(TrackShape shape, IsoDetail detail)
@@ -277,18 +314,12 @@ public sealed class IsoRaceMap
 
     // ---- Cars ------------------------------------------------------------------
 
-    private sealed record PlacedCar(MapCarView View, double At, double X, double Y, double Heading, double Bend, Rgb Body, Rgb Trim, Rgb Tyre);
+    private sealed record PlacedCar(IsoMapCar View, double At, double X, double Y, double Heading, double Bend, Rgb Body, Rgb Trim, Rgb Tyre);
 
-    private IReadOnlyList<PlacedCar> Place(RaceView view, IsoTrack track, double carLength)
+    private static IReadOnlyList<PlacedCar> Place(IsoMapView view, IsoTrack track, double carLength)
     {
-        IReadOnlyList<MapCarView> cars = view.MapCars ?? Array.Empty<MapCarView>();
-        double moving = view.Phase == RaceSessionPhase.Finished ? 0 : view.SectorFraction;
-        IReadOnlyDictionary<string, double> laps = _motion.Update(cars, moving, 1d / RaceSimulation.SectorsPerLap);
-        Dictionary<string, RaceTimingRow> timing = (view.TimingRows ?? Array.Empty<RaceTimingRow>())
-            .GroupBy(row => row.DriverName, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var spots = cars
-            .Select(car => (Car: car, At: track.DistanceAfter(laps[car.DriverName])))
+        var spots = view.Cars
+            .Select(car => (Car: car, At: track.DistanceAfter(car.Laps)))
             .ToArray();
         double room = carLength * 1.35;
         return spots.Select(spot =>
@@ -306,11 +337,10 @@ public sealed class IsoRaceMap
                 });
             double across = Math.Clamp(road.Line * 0.3 + Math.Clamp(push, -1, 1) * 0.26, -0.36, 0.36) * track.RoadWidth;
             (double x, double y) = road.Beside(across);
-            RaceTimingRow? row = timing.GetValueOrDefault(spot.Car.DriverName);
-            int team = Math.Abs(row?.TeamColour ?? 1) % Theme.TeamColours.Count;
+            int team = Math.Abs(spot.Car.TeamColour) % Theme.TeamColours.Count;
             Rgb body = Rgb.Hex(Theme.TeamColours[team]);
             Rgb trim = spot.Car.IsPlayerCar ? spot.Car.CarNumber == 1 ? CarOne : White : TeamTrims[team];
-            return new PlacedCar(spot.Car, spot.At, x, y, road.Heading, road.Bend, body, trim, TyreColour(row?.Tyre));
+            return new PlacedCar(spot.Car, spot.At, x, y, road.Heading, road.Bend, body, trim, TyreColour(spot.Car.Tyre));
         }).ToArray();
     }
 
@@ -366,7 +396,7 @@ public sealed class IsoRaceMap
         {
             (double x, double y) = On(Flat(car.X, car.Y));
             canvas.Disc(x, y, (car.View.IsPlayerCar ? 4 : 2.2) * unit,
-                car.View.IsPlayerCar ? car.View.CarNumber == 1 ? CarOne : White : CarTwo);
+                car.View.IsPlayerCar ? car.View.CarNumber == 1 ? CarOne : White : car.View.Slow ? SlowDot : CarTwo);
         }
     }
 
@@ -407,7 +437,7 @@ public sealed class IsoRaceMap
             (int x, int y) = Dot(car.At);
             labels.Force(left + Math.Clamp(x / 2, 0, Width - 1), Math.Clamp(y / 4, 0, Height - 1),
                 car.View.IsPlayerCar ? $"{car.View.CarNumber}" : "•",
-                car.View.IsPlayerCar ? car.View.CarNumber == 1 ? CarOne : White : CarTwo, IsoPicture.Night);
+                car.View.IsPlayerCar ? car.View.CarNumber == 1 ? CarOne : White : car.View.Slow ? SlowDot : CarTwo, IsoPicture.Night);
         }
     }
 

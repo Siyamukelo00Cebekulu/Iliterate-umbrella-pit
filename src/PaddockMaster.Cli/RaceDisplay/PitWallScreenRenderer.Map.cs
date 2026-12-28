@@ -180,7 +180,7 @@ public sealed partial class PitWallScreenRenderer
         RaceCamera camera = IsoRaceMap.CameraFor(view, speedMultiplier);
         if (!_theme.Ascii && !_theme.NoColor && _isoMap.Fits(camera, innerWidth, rows))
         {
-            string shown = CameraBar(view, camera, innerWidth);
+            string shown = BuildCameraBar(view, camera, innerWidth);
             map = _isoMap.Build(view, camera, innerWidth, rows, new Markup(string.Join("\n", lines)));
             map = new Rows(map, new Markup(shown));
             if (camera == RaceCamera.Follow)
@@ -195,32 +195,13 @@ public sealed partial class PitWallScreenRenderer
             .BorderColor(_theme.BorderColor);
     }
 
-    /// <summary>Under the picture: which camera is on, and how to change it.</summary>
-    private string CameraBar(RaceView view, RaceCamera camera, int inner)
-    {
-        string Choice(string text, bool on) => on ? _theme.Selected($" {text} ") : _theme.Header($" {text} ");
-        MapCarView? followed = IsoRaceMap.Followed(view);
-        var fields = new List<string> { _theme.Muted("CAMERA"), Choice("CIRCUIT", camera == RaceCamera.Circuit) };
-        fields.AddRange((view.OwnCars ?? Array.Empty<OwnCarView>()).Take(2).Select(car => Choice(
-            $"{car.CarNumber} {LastName(car.DriverName).ToUpperInvariant()}",
-            camera == RaceCamera.Follow && car.CarNumber == followed?.CarNumber)));
-        string keys = camera == RaceCamera.Follow
-            ? _theme.Good("F3") + _theme.Muted(" circuit  ") + _theme.Good("1/2") + _theme.Muted(" car")
-            : view.Camera == RaceCamera.Follow
-                ? _theme.Muted($"follows a car at {IsoRaceMap.FollowTopSpeed}x or slower")
-                : _theme.Good("F3") + _theme.Muted(" follow");
-        // The keys matter most, so they are the last to go when it is narrow.
-        while (fields.Count > 0 && VisibleWidth(string.Join(" ", fields)) + 2 + VisibleWidth(keys) > inner)
-        {
-            fields.RemoveAt(fields.Count > 1 ? fields.Count - 1 : 0);
-        }
-
-        string bar = string.Join(" ", fields.Append(" " + keys));
-        const string Hint = "sharper picture: help picture";
-        return !_isoMap.InPixels && VisibleWidth(bar) + 3 + Hint.Length <= inner
-            ? bar + new string(' ', inner - VisibleWidth(bar) - Hint.Length) + _theme.Muted(Hint)
-            : bar;
-    }
+    private string BuildCameraBar(RaceView view, RaceCamera camera, int inner) => CameraBar.Build(
+        _theme,
+        _isoMap.InPixels,
+        (view.OwnCars ?? Array.Empty<OwnCarView>()).Select(car => (car.CarNumber ?? 0, car.DriverName)),
+        camera == RaceCamera.Follow ? IsoRaceMap.Followed(view)?.CarNumber : null,
+        view.Camera == RaceCamera.Follow ? $"follows a car at {IsoRaceMap.FollowTopSpeed}x or slower" : null,
+        inner);
 
     /// <summary>Running cars, moved on through the sector being driven, and the safety car just ahead of the leader.</summary>
     public static IReadOnlyList<MapMarker> MapMarkers(RaceView view)

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Threading.Channels;
 using PaddockMaster.Cli.Help;
+using PaddockMaster.Cli.RaceDisplay.Iso;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
 using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Cli.RaceDisplay.Tutorial;
@@ -66,6 +67,9 @@ public sealed class SessionScreenHost
     private bool _paused;
     private bool _pausedBeforeHelp;
     private int _speed = 1;
+    private RaceCamera _camera = RaceCamera.Circuit;
+    private bool _following;
+    private (int Tick, double Fraction) _shown;
 
     public SessionScreenHost(
         IAnsiConsole console,
@@ -88,7 +92,7 @@ public sealed class SessionScreenHost
         _renderer = new SessionScreenRenderer(theme);
         _tint = !theme.NoColor;
         _pacer = pacer ?? new RacePacer();
-        _keyInput = keyInput ?? new ConsoleInputPump();
+        _keyInput = keyInput ?? new ConsoleInputPump(theme.Pixels);
         _frameDelay = frameDelay ?? Task.Delay;
         _help = help is null ? null : new HelpOverlay(help, theme);
         Drain();
@@ -97,6 +101,9 @@ public sealed class SessionScreenHost
     public int SelectedCar { get; private set; } = 1;
 
     public bool IsPaused => _paused;
+
+    /// <summary>Where the track is seen from.</summary>
+    public RaceCamera Camera => _camera;
 
     public int Speed => _speed;
 
@@ -369,6 +376,19 @@ public sealed class SessionScreenHost
     public IReadOnlyList<string> BuildLines(int width = 80, int height = 24) =>
         _renderer.Lines(_session.GetSnapshot(), State(), width, height);
 
+    /// <summary>The screen with the track picture, and whether the camera is beside a car.</summary>
+    private IRenderable BuildScreen(int width, int height)
+    {
+        TrackSessionSnapshot snapshot = _session.GetSnapshot();
+        SessionScreenState state = State();
+        // The clock can start a new sector between reading the session and reading
+        // the clock: within a sector no car goes backwards.
+        double fraction = snapshot.Tick == _shown.Tick ? Math.Max(_shown.Fraction, state.SectorFraction) : state.SectorFraction;
+        _shown = (snapshot.Tick, fraction);
+        _following = SessionScreenRenderer.CameraFor(snapshot, state) == RaceCamera.Follow;
+        return _renderer.Build(snapshot, state with { SectorFraction = fraction }, width, height);
+    }
+
     public Task RunAsync(int speedMultiplier = 1, CancellationToken cancellationToken = default)
     {
         _ = RacePacer.GetTickInterval(speedMultiplier);
@@ -382,6 +402,7 @@ public sealed class SessionScreenHost
             Task inputTask = _keyInput.ReadKeysAsync(input.Writer, run.Token);
             int ticked = 0;
             long lastMapFrame = Environment.TickCount64;
+            (int, int) size = (_console.Profile.Width, _console.Profile.Height);
             Task pacing = _pacer.RunAsync(
                 () => _session.IsFinished,
                 _session.Step,
@@ -407,7 +428,7 @@ public sealed class SessionScreenHost
                         }
                     }
 
-                    if (!_paused && Environment.TickCount64 - lastMapFrame >= MapFrameMs)
+                    if (!_paused && Environment.TickCount64 - lastMapFrame >= IsoRaceMap.Pace(_theme, _following, MapFrameMs).FrameMs)
                     {
                         lastMapFrame = Environment.TickCount64;
                         refresh = true;
@@ -425,6 +446,14 @@ public sealed class SessionScreenHost
                         refresh = true;
                     }
 
+                    if (size != (_console.Profile.Width, _console.Profile.Height))
+                    {
+                        // Zooming changes the size of a cell as well as how many fit.
+                        size = (_console.Profile.Width, _console.Profile.Height);
+                        _theme.Pixels?.AskSize(_console.Profile.Out.Writer);
+                        refresh = true;
+                    }
+
                     if (refresh)
                     {
                         context.UpdateTarget(Frame());
@@ -436,7 +465,7 @@ public sealed class SessionScreenHost
                         throw new InvalidOperationException("The session clock stopped before the flag.");
                     }
 
-                    await _frameDelay(TimeSpan.FromMilliseconds(50), run.Token).ConfigureAwait(false);
+                    await _frameDelay(TimeSpan.FromMilliseconds(IsoRaceMap.Pace(_theme, _following, MapFrameMs).RestMs), run.Token).ConfigureAwait(false);
                 }
 
                 Drain();
@@ -482,7 +511,8 @@ public sealed class SessionScreenHost
         _paused,
         _speed,
         _messages,
-        _pacer.SectorProgress);
+        _pacer.SectorProgress,
+        _camera);
 
     private IRenderable Frame()
     {
@@ -498,7 +528,7 @@ public sealed class SessionScreenHost
             // The card takes the foot of the screen; the session draws smaller above it.
             return new AmberTint(
                 new Rows(
-                    new Markup(string.Join("\n", BuildLines(width, height - TutorialCard.Height))),
+                    BuildScreen(width, height - TutorialCard.Height),
                     TutorialCard.Build(
                         _theme,
                         step,
@@ -511,7 +541,7 @@ public sealed class SessionScreenHost
                 _tint);
         }
 
-        return new AmberTint(new Markup(string.Join("\n", BuildLines(width, height))), _tint);
+        return new AmberTint(BuildScreen(width, height), _tint);
     }
 
     /// <summary>
@@ -600,6 +630,9 @@ public sealed class SessionScreenHost
                 return;
             case ConsoleKey.Escape:
                 _buffer.Clear();
+                return;
+            case ConsoleKey.F3:
+                _camera = _camera == RaceCamera.Follow ? RaceCamera.Circuit : RaceCamera.Follow;
                 return;
             case ConsoleKey.F6:
                 _paused = !_paused;
