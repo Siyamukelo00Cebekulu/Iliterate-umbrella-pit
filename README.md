@@ -50,7 +50,8 @@ first contributions, read the [Paddock Master Learning Guide](docs/learning-guid
   through `run.sh`, but it isn't tested.
 - **.NET:** the .NET 8 SDK or newer.
 - **Terminal:** at least 80 columns by 24 rows, with ANSI colour. Windows
-  Terminal and most Linux and macOS terminals work.
+  Terminal and most Linux and macOS terminals work. One that shows sixel
+  images draws the race in real pixels; see [The pit wall](#the-pit-wall).
 
 ### Run on Windows
 
@@ -383,12 +384,20 @@ The race runs live, a sector at a time. You type commands to call pit stops,
 change pace, battery and fuel mix, and answer your drivers on the radio.
 
 The race opens on the map: the circuit with every car on it and your two cars
-below it, and on the right the timing, with strategy and the radio below. In a
-terminal of about 100x30 or more, with 256 colours, the circuit is drawn as a
-model seen from a corner, with kerbs, stands and trees. `F3` moves the camera
-beside your selected car (at 1x and 2x) and back, and works at 80x24 too.
-Smaller windows, `--ascii` and `--no-color` show the flat map. This is the flat
-map at 80x24:
+below it, and on the right the timing, with strategy and the radio below. The
+circuit is a model seen from a corner, with kerbs, stands and trees, and `F3`
+moves the camera beside your selected car (at 1x and 2x) and back. From
+126x44 the battles and the weather are on this screen too.
+
+The picture is in real pixels where the terminal can show images:
+
+- **Windows Terminal** 1.22 or newer: nothing to set.
+- **VS Code:** open Settings, search for `terminal.integrated.enableImages`,
+  tick it, and open a new terminal.
+
+Any other terminal with 256 colours gets a coarser picture in coloured blocks.
+Small windows without images, `--ascii` and `--no-color` show the flat map.
+This is the flat map at 80x24:
 
 ```text
 LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN
@@ -896,8 +905,8 @@ call cannot be cancelled.
 ### Terminal sizes
 
 Every race screen fits any terminal from 80x24 up. A bigger terminal gives
-the map a bigger circuit and more timing rows; from 140x42 the whole field
-fits beside it. The pit wall (F2) keeps the same seven panels at every size:
+the map a bigger circuit and more timing rows; from 126x44 the race view shows
+the whole field, the battles and the weather round it. The pit wall (F2) keeps the same seven panels at every size:
 a short panel shows its most important lines, and a bigger terminal adds the
 speed trace, the plan bars, the rain chart and more timing columns. At about
 120x40 the whole field fits. Below 80x24 a message asks you to resize.

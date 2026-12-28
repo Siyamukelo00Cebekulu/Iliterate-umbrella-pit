@@ -153,7 +153,7 @@ public sealed class PitWallFitTests
     [InlineData(80, 24)]
     [InlineData(120, 30)]
     [InlineData(120, 40)]
-    [InlineData(160, 45)]
+    [InlineData(125, 44)]
     public void TheMapHasStrategyAndRadioBelowTheTimingAndYourCarsBelowTheMap(int width, int height)
     {
         string[] lines = Render(LiveView(), width, height, PitWallScreenFocus.Map);
@@ -172,6 +172,35 @@ public sealed class PitWallFitTests
         Assert.True(timing.Row < strategy.Row && strategy.Row < radio.Row, $"{timing} {strategy} {radio}");
         // Both of your cars keep their tyres, fuel and pace on one line, even under a narrow map.
         Assert.Equal(2, lines.Skip(cars.Row + 1).Take(2).Count(line => line.Contains("kg") && line.Contains("L ")));
+    }
+
+    [Theory]
+    [InlineData(126, 44)]
+    [InlineData(150, 50)]
+    [InlineData(220, 60)]
+    public void ALargeRaceViewHasEveryPanelOfTheDesignBoard(int width, int height)
+    {
+        RaceView view = LiveView();
+        string[] lines = Render(view, width, height, PitWallScreenFocus.Map);
+
+        AssertFits(lines, width, height);
+        (int Row, int Column) map = PanelAt(lines, "MAP ·");
+        (int Row, int Column) timing = PanelAt(lines, "TIMING");
+        (int Row, int Column) strategy = PanelAt(lines, "STRATEGY");
+        (int Row, int Column) weather = PanelAt(lines, "WEATHER");
+        (int Row, int Column) cars = PanelAt(lines, "YOUR CARS");
+        (int Row, int Column) radio = PanelAt(lines, "RADIO");
+        (int Row, int Column) battle = PanelAt(lines, "BATTLE");
+        Assert.Equal((0, 0, 0), (map.Column, cars.Column, radio.Column));
+        Assert.True(map.Row < cars.Row && cars.Row < radio.Row);
+        Assert.Equal(cars.Row, battle.Row);
+        Assert.Equal(cars.Row, weather.Row);
+        Assert.Equal((timing.Column, timing.Column), (strategy.Column, weather.Column));
+        Assert.True(0 < battle.Column && battle.Column < timing.Column);
+        // The whole field, each car with its team.
+        string all = string.Join('\n', lines);
+        Assert.Contains("TEAM", all);
+        Assert.All(view.TimingRows!, row => Assert.Matches(new Regex($@"│\s+\S?{row.Position} \S"), all));
     }
 
     [Theory]

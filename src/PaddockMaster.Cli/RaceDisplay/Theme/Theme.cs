@@ -1,3 +1,4 @@
+using PaddockMaster.Cli.RaceDisplay.Pixels;
 using PaddockMaster.Cli.Title;
 using PaddockMaster.Core;
 using Spectre.Console;
@@ -15,6 +16,9 @@ public sealed class Theme
     public bool NoColor { get; }
 
     public bool Ascii { get; }
+
+    /// <summary>Set when the terminal may show pictures in real pixels.</summary>
+    public PixelScreen? Pixels { get; init; }
 
     public BoxBorder Border => Ascii ? BoxBorder.Ascii : BoxBorder.Rounded;
 

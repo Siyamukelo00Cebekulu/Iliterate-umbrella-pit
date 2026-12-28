@@ -1,4 +1,5 @@
 using System.Globalization;
+using PaddockMaster.Cli.RaceDisplay.Pixels;
 using PaddockMaster.Cli.Screens;
 using PaddockMaster.Core;
 using Spectre.Console.Rendering;
@@ -33,23 +34,35 @@ public sealed class IsoRaceMap
     /// <summary>Faster than this, the ground beside a car goes by in a blur of flashes.</summary>
     public const int FollowTopSpeed = 2;
 
-    private const int Smoothing = 3;
     private const double CircuitSpan = 279;
     private const double CloseScale = 0.2;
 
     /// <summary>Cars are drawn a little large, or they would be lost on the road.</summary>
     private const double CloseSize = 1.3;
+    private const double ModelSize = 1.4;
     private static readonly Rgb CarOne = Rgb.Hex(0x0dbc79);
     private static readonly Rgb CarTwo = Rgb.Hex(0xffb000);
     private static readonly Rgb Rival = Rgb.Hex(0xb8b8b8);
     private static readonly Rgb Dark = Rgb.Hex(0x191a1b);
     private static readonly Rgb White = Rgb.Hex(0xffffff);
+    private static readonly Rgb SafetyCarRed = Rgb.Hex(0xc4342e);
 
+    /// <summary>The second colour of each team in <see cref="Theme.TeamColours"/>.</summary>
+    private static readonly Rgb[] TeamTrims =
+        new[] { 0xffffff, 0xf14c4c, 0xffffff, 0x20313a, 0xffffff, 0xe8e8e8, 0x303030, 0xffffff, 0x303030, 0x3b78c4 }.Select(Rgb.Hex).ToArray();
+
+    private readonly PixelScreen? _screen;
     private readonly CarMotion _motion = new();
-    private readonly Dictionary<(string Code, bool Close), (IsoTrack Track, IsoWorld World)> _worlds = new();
-    private (string Code, int Columns, int Rows) _stillKey;
+    private readonly Dictionary<(string Code, IsoDetail Detail), (IsoTrack Track, IsoWorld World)> _worlds = new();
+    private (string Code, IsoDetail Detail, int Columns, int Rows) _stillKey;
     private IsoScene? _still;
     private IsoScene? _frame;
+
+    /// <param name="screen">Real pixels, where the terminal shows them.</param>
+    public IsoRaceMap(PixelScreen? screen = null) => _screen = screen;
+
+    /// <summary>Whether the picture is in real pixels rather than characters.</summary>
+    public bool InPixels => _screen is { Supported: true };
 
     /// <summary>The camera that will be used: following a car needs a car, and a race slow enough to watch.</summary>
     public static RaceCamera CameraFor(RaceView view, int speedMultiplier) =>
@@ -57,76 +70,161 @@ public sealed class IsoRaceMap
             ? RaceCamera.Follow
             : RaceCamera.Circuit;
 
-    public static bool Fits(RaceCamera camera, int columns, int rows) => camera == RaceCamera.Follow
+    /// <summary>In real pixels the circuit stays clear in a much smaller panel.</summary>
+    public bool Fits(RaceCamera camera, int columns, int rows) => camera == RaceCamera.Follow || InPixels
         ? columns >= FollowColumns && rows >= FollowRows
         : columns >= CircuitColumns && rows >= CircuitRows;
 
     public IRenderable Build(RaceView view, RaceCamera camera, int columns, int rows, IRenderable fallback)
     {
         bool close = camera == RaceCamera.Follow;
+        return InPixels
+            ? BuildPixels(view, close, columns, rows, _screen!)
+            : BuildSketch(view, close, columns, rows, fallback);
+    }
+
+    private IRenderable BuildSketch(RaceView view, bool close, int columns, int rows, IRenderable fallback)
+    {
         TrackShape shape = TrackMaps.For(view.CircuitCode);
-        (IsoTrack track, IsoWorld world) = WorldFor(shape, close);
-        IReadOnlyList<PlacedCar> cars = Place(view, track, close);
-        IsoScene scene = Scene(columns * Smoothing, rows * 2 * Smoothing);
+        Shot shot = Take(view, shape, close, close ? IsoDetail.Close : IsoDetail.Sketch,
+            columns * IsoPicture.CellWidth, rows * IsoPicture.CellHeight,
+            Math.Clamp(columns / 46d, 1.5, 4) * IsoPicture.CellWidth, IsoPicture.Night);
+        var labels = new LabelBoard(columns, rows);
+        if (HasSmallMap(close, columns, rows))
+        {
+            // First, so the names of cars behind it find room elsewhere.
+            AddSmallMap(labels, shape, shot.Cars, columns);
+        }
+
+        AddTags(labels, view, shape, shot, close, IsoPicture.CellWidth, IsoPicture.CellHeight);
+        return new IsoPicture(shot.Scene, labels.Labels, fallback);
+    }
+
+    private IRenderable BuildPixels(RaceView view, bool close, int columns, int rows, PixelScreen screen)
+    {
+        TrackShape shape = TrackMaps.For(view.CircuitCode);
+        (int width, int height) = ((int)Math.Round(columns * screen.CellWidth), (int)Math.Round(rows * screen.CellHeight));
+        // Pixels as large as the design's: one for the model, two beside a car, more on a dense screen.
+        int scale = Math.Max(1, (int)Math.Round(screen.CellWidth / 8)) * (close ? 2 : 1);
+        (int across, int down) = ((width + scale - 1) / scale, (height + scale - 1) / scale);
+        Shot shot = Take(view, shape, close, close ? IsoDetail.Close : IsoDetail.Model,
+            across, down, Math.Clamp(across / 46.8, 6, 12), screen.Background);
+        Rgb[] pixels = PixelCanvas.Enlarge(shot.Scene, scale, width, height);
+        var canvas = new PixelCanvas(pixels, width, height);
+        var labels = new LabelBoard(columns, rows);
+        // The picture is sent where its first cell is, so that cell is never text.
+        labels.Block(0, 0, 1, 1);
+        if (HasSmallMap(close, columns, rows))
+        {
+            const int MapColumns = 24;
+            const int MapRows = 6;
+            labels.Block(columns - MapColumns - 1, 0, MapColumns + 1, MapRows + 1);
+            DrawSmallMap(canvas, shot, screen,
+                (columns - MapColumns - 0.5) * screen.CellWidth, 0.5 * screen.CellHeight, MapColumns * screen.CellWidth, MapRows * screen.CellHeight);
+        }
+
+        foreach ((IsoLabel label, double x, double y) in AddTags(labels, view, shape, shot, close, screen.CellWidth / scale, screen.CellHeight / scale))
+        {
+            double foot = y * scale - 5;
+            double from = (label.Row + 1) * screen.CellHeight;
+            int stem = Math.Clamp((int)(x * scale), (int)(label.Column * screen.CellWidth) + 1, (int)((label.Column + label.Text.Length) * screen.CellWidth) - 2);
+            canvas.Fill(stem, (int)from, stem + 2, (int)foot, label.Paper);
+        }
+
+        screen.Stage(new PixelImage(columns, rows, width, height, pixels, labels.Labels));
+        return new PixelPicture(columns, rows, labels.Labels);
+    }
+
+    private static bool HasSmallMap(bool close, int columns, int rows) => close && columns >= 60 && rows >= 16;
+
+    /// <summary>A drawn frame and where the cars are in it.</summary>
+    private sealed record Shot(IsoScene Scene, IsoTrack Track, IReadOnlyList<PlacedCar> Cars);
+
+    private Shot Take(RaceView view, TrackShape shape, bool close, IsoDetail detail, int width, int height, double closeZoom, Rgb background)
+    {
+        (IsoTrack track, IsoWorld world) = WorldFor(shape, detail);
+        double size = close ? CloseSize : ModelSize;
+        IReadOnlyList<PlacedCar> cars = Place(view, track, detail == IsoDetail.Sketch ? IsoCar.FarLength : IsoCar.Length * size);
+        IsoScene scene = Scene(width, height);
         if (close)
         {
             PlacedCar mine = cars.First(car => car.View.DriverName == Followed(view)!.DriverName);
-            scene.Zoom = Math.Clamp(columns / 46d, 1.5, 4) * Smoothing;
+            scene.Zoom = closeZoom;
             // Look a little up the road, where the race is coming from the player's point of view.
             scene.LookAt(mine.X + Math.Cos(mine.Heading) * 3, mine.Y + Math.Sin(mine.Heading) * 3);
-            scene.Clear(IsoPicture.Night);
+            scene.Clear(background);
             world.Draw(scene);
         }
         else
         {
-            scene.CopyFrom(StillCircuit(shape.Code, track, world, scene.Width, scene.Height));
+            scene.CopyFrom(StillCircuit(shape.Code, detail, track, world, width, height, background));
         }
 
         foreach (PlacedCar car in cars.Where(car => scene.Sees(car.X, car.Y, 12)))
         {
-            if (close)
-            {
-                IsoCar.Draw(scene, car.X, car.Y, car.Heading, car.Body, car.Trim, car.Tyre, CloseSize, Math.Clamp(car.Bend / 60, -0.35, 0.35));
-            }
-            else
+            if (detail == IsoDetail.Sketch)
             {
                 IsoCar.DrawFar(scene, car.X, car.Y, car.Heading, car.Body);
             }
+            else
+            {
+                IsoCar.Draw(scene, car.X, car.Y, car.Heading, car.Body, car.Trim, car.Tyre, size, Math.Clamp(car.Bend / 60, -0.35, 0.35));
+            }
         }
 
-        var labels = new LabelBoard(columns, rows);
-        if (close && columns >= 60 && rows >= 16)
+        if (!close && SafetyCarSpot(view, track, cars) is RoadSpot ahead)
         {
-            // First, so the names of cars behind it find room elsewhere.
-            AddSmallMap(labels, shape, cars, columns);
+            if (detail == IsoDetail.Sketch)
+            {
+                IsoCar.DrawFar(scene, ahead.X, ahead.Y, ahead.Heading, White);
+            }
+            else
+            {
+                IsoCar.Draw(scene, ahead.X, ahead.Y, ahead.Heading, White, SafetyCarRed, White, size);
+            }
         }
 
-        foreach (PlacedCar car in cars.Where(car => close || car.View.IsPlayerCar || car.View.Position == 1)
+        return new Shot(scene, track, cars);
+    }
+
+    private static RoadSpot? SafetyCarSpot(RaceView view, IsoTrack track, IReadOnlyList<PlacedCar> cars) =>
+        view.Flag == RaceFlagState.SafetyCar && cars.FirstOrDefault(car => car.View.Position == 1) is PlacedCar leader
+            ? track.At(leader.At + 0.02)
+            : null;
+
+    /// <summary>Names the cars and, from above, the corners. Returns each car's tag with the car's place in the scene.</summary>
+    private static List<(IsoLabel Label, double X, double Y)> AddTags(
+        LabelBoard labels, RaceView view, TrackShape shape, Shot shot, bool close, double cellWidth, double cellHeight)
+    {
+        var tags = new List<(IsoLabel, double, double)>();
+        void Tag(double worldX, double worldY, string text, Rgb ink, Rgb paper)
+        {
+            (double x, double y) = shot.Scene.Project(new Point3(worldX, worldY, 0));
+            (int column, int row) = ((int)Math.Floor(x / cellWidth), (int)Math.Floor(y / cellHeight));
+            if (column >= 0 && column < labels.Columns && row >= 0 && row < labels.Rows &&
+                labels.Above(column, row, close ? 3 : 2, text, ink, paper) is IsoLabel label)
+            {
+                tags.Add((label, x, y));
+            }
+        }
+
+        foreach (PlacedCar car in shot.Cars.Where(car => close || car.View.IsPlayerCar || car.View.Position == 1)
             .OrderByDescending(car => car.View.IsPlayerCar).ThenBy(car => car.View.Position))
         {
-            (double x, double y) = scene.Project(new Point3(car.X, car.Y, 0));
-            (int column, int row) = ((int)(x / Smoothing), (int)(y / Smoothing / 2));
-            if (column >= 0 && column < columns && row >= 0 && row < rows)
-            {
-                Rgb paper = car.View.IsPlayerCar ? car.View.CarNumber == 1 ? CarOne : CarTwo : Rival;
-                labels.Above(column, row, close ? 3 : 2, Tag(car.View), Dark, paper);
-            }
+            Tag(car.X, car.Y, TagText(car.View), Dark, car.View.IsPlayerCar ? car.View.CarNumber == 1 ? CarOne : CarTwo : Rival);
         }
 
         if (!close)
         {
-            if (view.Flag == RaceFlagState.SafetyCar && cars.FirstOrDefault(car => car.View.Position == 1) is PlacedCar leader)
+            if (SafetyCarSpot(view, shot.Track, shot.Cars) is RoadSpot ahead)
             {
-                RoadSpot ahead = track.At(leader.At + 0.02);
-                (double x, double y) = scene.Project(new Point3(ahead.X, ahead.Y, 0));
-                IsoCar.DrawFar(scene, ahead.X, ahead.Y, ahead.Heading, White);
-                labels.Above((int)(x / Smoothing), (int)(y / Smoothing / 2), 2, " SC ", White, Rgb.Hex(0xc4342e));
+                Tag(ahead.X, ahead.Y, " SC ", White, SafetyCarRed);
             }
 
-            NameCorners(labels, shape, track, scene);
+            NameCorners(labels, shape, shot.Track, shot.Scene, cellWidth, cellHeight);
         }
 
-        return new IsoPicture(columns, rows, IsoPicture.Shrink(scene, Smoothing), labels.Labels, fallback);
+        return tags;
     }
 
     /// <summary>The car the camera is beside: the selected one, or your other car once it has retired.</summary>
@@ -136,7 +234,7 @@ public sealed class IsoRaceMap
         return own.FirstOrDefault(car => car.CarNumber == view.SelectedCar) ?? own.FirstOrDefault();
     }
 
-    private static string Tag(MapCarView car)
+    private static string TagText(MapCarView car)
     {
         string[] names = car.DriverName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string name = names.Length == 0 ? "?" : names[^1].ToUpperInvariant();
@@ -144,15 +242,15 @@ public sealed class IsoRaceMap
         return car.IsPlayerCar ? $" {car.CarNumber} {name} {place} " : $" {place} {name} ";
     }
 
-    private (IsoTrack Track, IsoWorld World) WorldFor(TrackShape shape, bool close)
+    private (IsoTrack Track, IsoWorld World) WorldFor(TrackShape shape, IsoDetail detail)
     {
-        if (!_worlds.TryGetValue((shape.Code, close), out (IsoTrack Track, IsoWorld World) built))
+        if (!_worlds.TryGetValue((shape.Code, detail), out (IsoTrack Track, IsoWorld World) built))
         {
-            IsoTrack track = close
-                ? IsoTrack.WithLap(shape, shape.LengthMetres * CloseScale, 11)
-                : IsoTrack.Whole(shape, CircuitSpan, 8);
-            built = (track, new IsoWorld(track, close));
-            _worlds[(shape.Code, close)] = built;
+            IsoTrack track = detail == IsoDetail.Close
+                ? IsoTrack.WithLap(shape, shape.LengthMetres * CloseScale, 13)
+                : IsoTrack.Whole(shape, CircuitSpan, detail == IsoDetail.Model ? 6 : 8);
+            built = (track, new IsoWorld(track, detail));
+            _worlds[(shape.Code, detail)] = built;
         }
 
         return built;
@@ -161,16 +259,16 @@ public sealed class IsoRaceMap
     private IsoScene Scene(int width, int height) =>
         _frame is IsoScene frame && frame.Width == width && frame.Height == height ? frame : _frame = new IsoScene(width, height);
 
-    private IsoScene StillCircuit(string code, IsoTrack track, IsoWorld world, int width, int height)
+    private IsoScene StillCircuit(string code, IsoDetail detail, IsoTrack track, IsoWorld world, int width, int height, Rgb background)
     {
-        if (_still is null || _stillKey != (code, width, height))
+        if (_still is null || _stillKey != (code, detail, width, height))
         {
-            _stillKey = (code, width, height);
+            _stillKey = (code, detail, width, height);
             _still = new IsoScene(width, height);
             double metres = (track.Width + track.Height + 34) * Math.Sqrt(0.5);
             _still.Zoom = Math.Min(width / metres, height / (metres / 2 + 14));
             _still.LookAt(track.Width / 2 + 3, track.Height / 2 + 3);
-            _still.Clear(IsoPicture.Night);
+            _still.Clear(background);
             world.Draw(_still);
         }
 
@@ -181,7 +279,7 @@ public sealed class IsoRaceMap
 
     private sealed record PlacedCar(MapCarView View, double At, double X, double Y, double Heading, double Bend, Rgb Body, Rgb Trim, Rgb Tyre);
 
-    private IReadOnlyList<PlacedCar> Place(RaceView view, IsoTrack track, bool close)
+    private IReadOnlyList<PlacedCar> Place(RaceView view, IsoTrack track, double carLength)
     {
         IReadOnlyList<MapCarView> cars = view.MapCars ?? Array.Empty<MapCarView>();
         double moving = view.Phase == RaceSessionPhase.Finished ? 0 : view.SectorFraction;
@@ -192,7 +290,7 @@ public sealed class IsoRaceMap
         var spots = cars
             .Select(car => (Car: car, At: track.DistanceAfter(laps[car.DriverName])))
             .ToArray();
-        double room = (close ? IsoCar.Length * CloseSize : IsoCar.FarLength) * 1.35;
+        double room = carLength * 1.35;
         return spots.Select(spot =>
         {
             RoadSpot road = track.At(spot.At);
@@ -209,8 +307,9 @@ public sealed class IsoRaceMap
             double across = Math.Clamp(road.Line * 0.3 + Math.Clamp(push, -1, 1) * 0.26, -0.36, 0.36) * track.RoadWidth;
             (double x, double y) = road.Beside(across);
             RaceTimingRow? row = timing.GetValueOrDefault(spot.Car.DriverName);
-            Rgb body = Rgb.Hex(Theme.TeamColours[Math.Abs(row?.TeamColour ?? 1) % Theme.TeamColours.Count]);
-            Rgb trim = spot.Car.IsPlayerCar ? spot.Car.CarNumber == 1 ? CarOne : White : Rgb.Hex(0xe8e8e8);
+            int team = Math.Abs(row?.TeamColour ?? 1) % Theme.TeamColours.Count;
+            Rgb body = Rgb.Hex(Theme.TeamColours[team]);
+            Rgb trim = spot.Car.IsPlayerCar ? spot.Car.CarNumber == 1 ? CarOne : White : TeamTrims[team];
             return new PlacedCar(spot.Car, spot.At, x, y, road.Heading, road.Bend, body, trim, TyreColour(row?.Tyre));
         }).ToArray();
     }
@@ -226,16 +325,48 @@ public sealed class IsoRaceMap
 
     // ---- Labels ----------------------------------------------------------------
 
-    private static void NameCorners(LabelBoard labels, TrackShape shape, IsoTrack track, IsoScene scene)
+    private static void NameCorners(LabelBoard labels, TrackShape shape, IsoTrack track, IsoScene scene, double cellWidth, double cellHeight)
     {
         (double middleX, double middleY) = scene.Project(new Point3(track.Width / 2, track.Height / 2, 0));
         foreach (TrackCorner corner in shape.Corners)
         {
             RoadSpot spot = track.At(corner.At);
             (double x, double y) = scene.Project(new Point3(spot.X, spot.Y, 0));
-            int column = (int)(x / Smoothing) + (x > middleX ? 4 : -4 - corner.Name.Length);
-            int row = (int)(y / Smoothing / 2) + (y > middleY ? 1 : -1);
+            int column = (int)(x / cellWidth) + (x > middleX ? 4 : -4 - corner.Name.Length);
+            int row = (int)(y / cellHeight) + (y > middleY ? 1 : -1);
             labels.TryAdd(column, row, corner.Name, Rgb.Hex(0xd9a441), IsoPicture.Night);
+        }
+    }
+
+    /// <summary>The whole lap in the corner of the close picture, in real pixels.</summary>
+    private static void DrawSmallMap(PixelCanvas canvas, Shot shot, PixelScreen screen, double left, double top, double width, double height)
+    {
+        canvas.Fill((int)left, (int)top, (int)(left + width), (int)(top + height), screen.Background, 0.88);
+        canvas.Frame((int)left, (int)top, (int)(left + width), (int)(top + height), Rgb.Hex(0x966400));
+        IsoTrack track = shot.Track;
+        double unit = screen.CellWidth / 8;
+        // The same tilt as the picture.
+        (double X, double Y) Flat(double x, double y) => (x - y, (x + y) / 2);
+        var outline = Enumerable.Range(0, track.Count / 4 + 1)
+            .Select(index => track.Points[index * 4 % track.Count])
+            .Select(point => Flat(point.X, point.Y))
+            .ToArray();
+        (double minX, double maxX) = (outline.Min(point => point.X), outline.Max(point => point.X));
+        (double minY, double maxY) = (outline.Min(point => point.Y), outline.Max(point => point.Y));
+        double fit = Math.Min((width - 28 * unit) / (maxX - minX), (height - 24 * unit) / (maxY - minY));
+        (double X, double Y) On((double X, double Y) point) => (
+            left + width / 2 + (point.X - (minX + maxX) / 2) * fit,
+            top + height / 2 + (point.Y - (minY + maxY) / 2) * fit);
+        for (int index = 1; index < outline.Length; index++)
+        {
+            canvas.Stroke(On(outline[index - 1]), On(outline[index]), 1.3 * unit, Rgb.Hex(0x84641d));
+        }
+
+        foreach (PlacedCar car in shot.Cars.OrderBy(car => car.View.IsPlayerCar))
+        {
+            (double x, double y) = On(Flat(car.X, car.Y));
+            canvas.Disc(x, y, (car.View.IsPlayerCar ? 4 : 2.2) * unit,
+                car.View.IsPlayerCar ? car.View.CarNumber == 1 ? CarOne : White : CarTwo);
         }
     }
 
@@ -283,32 +414,40 @@ public sealed class IsoRaceMap
     /// <summary>Labels that never cover each other: a tag that has no room moves up, and a corner name gives way.</summary>
     private sealed class LabelBoard(int columns, int rows)
     {
+        private readonly List<(int Column, int Row, int Width, int Height)> _blocked = new();
+
+        public int Columns => columns;
+
+        public int Rows => rows;
+
         public List<IsoLabel> Labels { get; } = new();
 
         public void Force(int column, int row, string text, Rgb ink, Rgb paper) => Labels.Add(new IsoLabel(column, row, text, ink, paper));
 
-        public bool TryAdd(int column, int row, string text, Rgb ink, Rgb paper, bool bold = false)
+        /// <summary>Cells no label may use.</summary>
+        public void Block(int column, int row, int width, int height) => _blocked.Add((column, row, width, height));
+
+        public IsoLabel? TryAdd(int column, int row, string text, Rgb ink, Rgb paper, bool bold = false)
         {
             if (column < 0 || column + text.Length > columns || row < 0 || row >= rows ||
-                Labels.Any(label => label.Row == row && column <= label.Column + label.Text.Length && label.Column <= column + text.Length))
+                Labels.Any(label => label.Row == row && column <= label.Column + label.Text.Length && label.Column <= column + text.Length) ||
+                _blocked.Any(area => row >= area.Row && row < area.Row + area.Height &&
+                    column < area.Column + area.Width && area.Column < column + text.Length))
             {
-                return false;
+                return null;
             }
 
-            Labels.Add(new IsoLabel(column, row, text, ink, paper, bold));
-            return true;
+            var added = new IsoLabel(column, row, text, ink, paper, bold);
+            Labels.Add(added);
+            return added;
         }
 
-        public void Above(int column, int row, int lift, string text, Rgb ink, Rgb paper)
+        public IsoLabel? Above(int column, int row, int lift, string text, Rgb ink, Rgb paper)
         {
             int left = Math.Clamp(column - text.Length / 2, 0, Math.Max(0, columns - text.Length));
-            foreach (int up in new[] { lift, lift + 1, lift + 2, -2, -3 })
-            {
-                if (TryAdd(left, row - up, text, ink, paper, bold: true))
-                {
-                    return;
-                }
-            }
+            return new[] { lift, lift + 1, lift + 2, -2, -3 }
+                .Select(up => TryAdd(left, row - up, text, ink, paper, bold: true))
+                .FirstOrDefault(label => label is not null);
         }
     }
 }

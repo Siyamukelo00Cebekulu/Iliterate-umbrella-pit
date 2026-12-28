@@ -1,6 +1,7 @@
 using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Cli.RaceDisplay.Iso;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
+using PaddockMaster.Cli.RaceDisplay.Pixels;
 using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Cli.Screens;
 using PaddockMaster.Core;
@@ -155,6 +156,53 @@ public sealed class IsoRaceMapTests
         Assert.Equal(RaceCamera.Follow, host.Camera);
     }
 
+    // ---- In real pixels ------------------------------------------------------
+
+    [Theory]
+    [InlineData(80, 24)]
+    [InlineData(120, 30)]
+    [InlineData(134, 48)]
+    [InlineData(173, 51)]
+    public void InRealPixelsBothCamerasFillThePanelAtEverySize(int width, int height)
+    {
+        foreach (RaceCamera camera in Enum.GetValues<RaceCamera>())
+        {
+            string[] lines = Render(LiveView() with { Camera = camera }, width, height, PixelTheme());
+            string all = string.Join('\n', lines);
+
+            Assert.Equal(height, lines.Length);
+            Assert.All(lines, line => Assert.True(line.Length <= width, line));
+            Assert.Contains(PixelScreen.Cell, all);
+            Assert.DoesNotContain(HalfBlock, all);
+            Assert.DoesNotContain("help picture", all);
+            Assert.Equal(all.Count(c => c == '╭'), all.Count(c => c == '╰'));
+            // The picture is sent from its first cell, so no label may cover that one.
+            string first = lines.First(line => line.Contains(PixelScreen.Cell));
+            Assert.Equal(PixelScreen.Cell, first[2]);
+        }
+    }
+
+    [Fact]
+    public void OnlyWherePicturesAreCoarseTheScreenSaysHowToGetThemSharp()
+    {
+        Assert.Contains("sharper picture: help picture", string.Join('\n', Render(LiveView(), 173, 51)));
+        Assert.DoesNotContain("sharper picture", string.Join('\n', Render(LiveView(), 173, 51, PixelTheme())));
+        Assert.Contains("CAMERA", string.Join('\n', Render(LiveView(), 173, 51)));
+    }
+
+    [Fact]
+    public void ThePictureHasNoEdgeOfItsOwnRoundTheModel()
+    {
+        TestConsole console = new TestConsole().Width(173).Height(51).Colors(ColorSystem.TrueColor);
+        var options = new RenderOptions(console.Profile.Capabilities, new Size(173, 51)) { Height = 51 };
+        Segment[] segments = new PitWallScreenRenderer(new Theme()).Build(LiveView(), 173, 51, 1, PitWallScreenFocus.Map)
+            .Render(options, 173).ToArray();
+
+        // Round the model the terminal's own background stays: nothing is painted in the night colour but the labels.
+        Assert.DoesNotContain(segments, segment => segment.Style.Background == new Color(IsoPicture.Night.R, IsoPicture.Night.G, IsoPicture.Night.B) &&
+            !segment.Text.Any(char.IsLetterOrDigit) && !string.IsNullOrWhiteSpace(segment.Text) && !segment.Text.Any(c => c is >= '\u2800' and <= '\u28ff'));
+    }
+
     // ---- How the cars move ---------------------------------------------------
 
     [Fact]
@@ -222,6 +270,8 @@ public sealed class IsoRaceMapTests
     }
 
     // ---- Helpers -------------------------------------------------------------
+
+    private static Theme PixelTheme() => new() { Pixels = PixelScreen.With(8, 17, IsoPicture.Night) };
 
     private static string Surname(MapCarView car) => car.DriverName.Split(' ')[^1].ToUpperInvariant();
 

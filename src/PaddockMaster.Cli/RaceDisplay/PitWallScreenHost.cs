@@ -1,5 +1,6 @@
 using PaddockMaster.Cli.Help;
 using PaddockMaster.Cli.RaceDisplay.Iso;
+using PaddockMaster.Cli.RaceDisplay.Pixels;
 using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
@@ -24,8 +25,12 @@ public sealed class PitWallScreenHost
     private const int CommandHistoryLimit = 20;
     private const int AnimationFrameMs = 200;
 
+    /// <summary>In real pixels a car moves in smaller steps, so it is drawn more often.</summary>
+    private const int PixelFrameMs = 90;
+
     /// <summary>Beside a car the ground moves fast, so it is drawn as often as the loop allows.</summary>
-    private const int FollowFrameMs = 50;
+    private const int FollowFrameMs = 30;
+    private const int FollowDelayMs = 1;
     private readonly StringBuilder _commandBuffer = new();
     private readonly List<string> _commandHistory = new();
     private int _historyIndex;
@@ -65,7 +70,7 @@ public sealed class PitWallScreenHost
         _renderer = new PitWallScreenRenderer(theme);
         _tint = !theme.NoColor;
         _pacer = pacer ?? new RacePacer();
-        _keyInput = keyInput ?? new ConsoleInputPump();
+        _keyInput = keyInput ?? new ConsoleInputPump(theme.Pixels);
         _commandController = new PitWallCommandController(raceSession);
         help ??= TryLoadDefaultHelp();
         _help = help is null ? null : new HelpOverlay(help, theme);
@@ -182,6 +187,7 @@ public sealed class PitWallScreenHost
                 input.Writer,
                 runCancellation.Token);
             int refreshRequested = 0;
+            (int Width, int Height) size = (_console.Profile.Width, _console.Profile.Height);
             long lastAnimationFrame = 0;
             Task raceTask = _pacer.RunAsync(
                 _raceSession,
@@ -208,7 +214,7 @@ public sealed class PitWallScreenHost
                     bool refresh = Interlocked.Exchange(ref refreshRequested, 0) != 0;
                     // Cars on the map and the telemetry move between ticks, a few times a second.
                     if (!_commandController.IsPaused &&
-                        Environment.TickCount64 - lastAnimationFrame >= (IsFollowing ? FollowFrameMs : AnimationFrameMs))
+                        Environment.TickCount64 - lastAnimationFrame >= (IsFollowing ? FollowFrameMs : _theme.Pixels is { Supported: true } ? PixelFrameMs : AnimationFrameMs))
                     {
                         lastAnimationFrame = Environment.TickCount64;
                         refresh = true;
@@ -223,6 +229,14 @@ public sealed class PitWallScreenHost
 
                     if (StepTutorial())
                     {
+                        refresh = true;
+                    }
+
+                    if (size != (_console.Profile.Width, _console.Profile.Height))
+                    {
+                        // Zooming changes the size of a cell as well as how many fit.
+                        size = (_console.Profile.Width, _console.Profile.Height);
+                        _theme.Pixels?.AskSize(_console.Profile.Out.Writer);
                         refresh = true;
                     }
 
@@ -250,7 +264,7 @@ public sealed class PitWallScreenHost
                     }
 
                     await _frameDelay(
-                        TimeSpan.FromMilliseconds(50),
+                        TimeSpan.FromMilliseconds(IsFollowing ? FollowDelayMs : 50),
                         runCancellation.Token).ConfigureAwait(false);
                 }
 
@@ -306,6 +320,11 @@ public sealed class PitWallScreenHost
 
     public async Task RunUntilInterruptedAsync(int speedMultiplier = 1)
     {
+        if (_theme.Pixels is PixelScreen pixels)
+        {
+            PixelConsole.Ask(pixels);
+        }
+
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler cancelHandler = (_, eventArgs) =>
         {

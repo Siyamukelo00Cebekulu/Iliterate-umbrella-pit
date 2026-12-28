@@ -1,5 +1,18 @@
 namespace PaddockMaster.Cli.RaceDisplay.Iso;
 
+/// <summary>How much of the world is worth building.</summary>
+public enum IsoDetail
+{
+    /// <summary>The whole circuit in character cells: few, large and bright shapes.</summary>
+    Sketch,
+
+    /// <summary>The whole circuit in real pixels, as the design board draws it.</summary>
+    Model,
+
+    /// <summary>Beside a car.</summary>
+    Close
+}
+
 /// <summary>
 /// The circuit as a model on a slab of park: road, kerbs, gravel and
 /// barriers from the outline, with stands, a pit building and trees placed
@@ -7,13 +20,13 @@ namespace PaddockMaster.Cli.RaceDisplay.Iso;
 /// </summary>
 public sealed class IsoWorld
 {
-    private const double KerbBend = 7;
     private const double GravelBend = 9;
     private static readonly Rgb GrassDark = Rgb.Hex(0x263821);
     private static readonly Rgb GrassLight = Rgb.Hex(0x2b3f25);
     private static readonly Rgb Verge = Rgb.Hex(0x32482a);
-    private static readonly Rgb Asphalt = Rgb.Hex(0x57585f);
-    private static readonly Rgb RubberedIn = Rgb.Hex(0x4a4b52);
+    private static readonly Rgb Asphalt = Rgb.Hex(0x424349);
+    private static readonly Rgb SketchAsphalt = Rgb.Hex(0x57585f);
+    private static readonly Rgb RubberedIn = Rgb.Hex(0x3a3b41);
     private static readonly Rgb PitRoad = Rgb.Hex(0x3a3b41);
     private static readonly Rgb Paint = Rgb.Hex(0xc4c4be);
     private static readonly Rgb KerbRed = Rgb.Hex(0xc4342e);
@@ -27,6 +40,7 @@ public sealed class IsoWorld
 
     private readonly IsoTrack _track;
     private readonly bool _close;
+    private readonly bool _model;
     private readonly double _margin;
     private readonly double _runOff;
     private readonly double _half;
@@ -37,14 +51,14 @@ public sealed class IsoWorld
     /// <summary>Something standing on the ground, drawn only when it can be seen.</summary>
     private sealed record Item(double X, double Y, double Reach, Action<IsoScene> Draw);
 
-    /// <param name="close">Full detail for the camera that follows a car; without it, only what shows from far away.</param>
-    public IsoWorld(IsoTrack track, bool close)
+    public IsoWorld(IsoTrack track, IsoDetail detail)
     {
         _track = track;
-        _close = close;
-        _margin = close ? 40 : 11;
+        _close = detail == IsoDetail.Close;
+        _model = detail == IsoDetail.Model;
+        _margin = _close ? 40 : 11;
         _half = track.RoadWidth / 2;
-        _runOff = close ? 7 : 5;
+        _runOff = _close ? 7 : _model ? 5.2 : 5;
         AddBuildings();
         AddTrees();
         AddGantry();
@@ -72,7 +86,7 @@ public sealed class IsoWorld
 
     private void DrawGround(IsoScene scene)
     {
-        double tile = _close ? 12 : 9;
+        double tile = _close ? 12 : _model ? 6 : 9;
         (double right, double bottom) = (_track.Width + _margin, _track.Height + _margin);
         scene.Ground((x, y) => x < -_margin || x > right || y < -_margin || y > bottom
             ? null
@@ -97,7 +111,8 @@ public sealed class IsoWorld
         void Ribbon(int index, double from, double to, Rgb colour, double lift) => scene.Quad(
             Edge(index, from), Edge(index + 1, from), Edge(index + 1, to), Edge(index, to), colour, lift);
 
-        double kerb = _close ? 1.1 : 1.4;
+        double kerb = _close ? 1.1 : _model ? 0.9 : 1.4;
+        double kerbBend = _model ? 10 : 7;
         foreach (int index in seen)
         {
             double bend = _track.BendAt(index);
@@ -108,7 +123,7 @@ public sealed class IsoWorld
                 Ribbon(index, outside * _half, outside * (_half + _runOff * 0.75), ((index >> 1) & 1) == 1 ? Gravel : GravelDark, 0.002);
             }
 
-            if (Math.Abs(bend) > KerbBend && !OnPitStraight(index))
+            if (Math.Abs(bend) > kerbBend && !OnPitStraight(index))
             {
                 Rgb colour = ((index / 2) & 1) == 1 ? KerbRed : Paint;
                 Ribbon(index, _half, _half + kerb, colour, 0.003);
@@ -120,11 +135,16 @@ public sealed class IsoWorld
                 Ribbon(index, _half + _runOff * 0.45, _half + _runOff * 0.95, PitRoad, 0.004);
             }
 
-            Ribbon(index, -_half, _half, Asphalt, 0.005);
-            if (_close)
+            Ribbon(index, -_half, _half, _close || _model ? Asphalt : SketchAsphalt, 0.005);
+            if (_close || _model)
             {
                 double line = _track.LineAt(index) * _half * 0.62;
-                Ribbon(index, line - 1.1, line + 1.1, RubberedIn, 0.006);
+                double rubber = _close ? 1.1 : 0.8;
+                Ribbon(index, line - rubber, line + rubber, RubberedIn, 0.006);
+            }
+
+            if (_close)
+            {
                 Ribbon(index, -_half, -_half + 0.35, Paint, 0.007);
                 Ribbon(index, _half - 0.35, _half, Paint, 0.007);
             }
@@ -150,7 +170,7 @@ public sealed class IsoWorld
     private void DrawStartLine(IsoScene scene)
     {
         Func<double, double, double, Point3> place = Beside(0);
-        double square = _close ? 1 : 1.5;
+        double square = _close ? 1 : _model ? 0.8 : 1.5;
         for (int row = 0; row < 2; row++)
         {
             int column = 0;
@@ -189,7 +209,7 @@ public sealed class IsoWorld
 
     private void AddBuildings()
     {
-        double size = _close ? 1 : 0.5;
+        double size = _close ? 1 : _model ? 0.42 : 0.5;
         Build(0, 1, _half + _runOff + 1.5, 90 * size, 11 * size, PitBuilding);
         double stand = _half + _runOff + 1;
         foreach (double at in new[] { -0.045, 0, 0.045 })
@@ -201,7 +221,12 @@ public sealed class IsoWorld
         for (double at = 0.12; at < 0.9; at += 0.09)
         {
             RoadSpot spot = _track.At(at);
-            Build(at, spot.Bend > 0 ? -1 : 1, stand + 1, 26 * size, 8 * size, Stand);
+            int side = spot.Bend > 0 ? -1 : 1;
+            // In detail, only where the seats and not the back wall are seen.
+            if (!_model || (Math.Cos(spot.Heading) - Math.Sin(spot.Heading)) * side < -0.3)
+            {
+                Build(at, side, stand + 1, 26 * size, 8 * size, Stand);
+            }
         }
     }
 
@@ -239,11 +264,11 @@ public sealed class IsoWorld
 
     private void Stand(IsoScene scene, Func<double, double, double, Point3> place, double length, double depth)
     {
-        const int Rows = 5;
-        double step = _close ? 1.05 : 0.8;
-        double row = depth / Rows;
-        double person = _close ? 0.9 : 1.2;
-        for (int tier = 0; tier < Rows; tier++)
+        int tiers = _model ? 6 : 5;
+        double step = _close ? 1.05 : _model ? 0.7 : 0.8;
+        double row = depth / tiers;
+        double person = _close ? 0.9 : _model ? 0.8 : 1.2;
+        for (int tier = 0; tier < tiers; tier++)
         {
             double top = (tier + 1) * step;
             Block(tier * row, (tier + 1) * row, 0, top, -length / 2, length / 2, Concrete);
@@ -258,7 +283,7 @@ public sealed class IsoWorld
             }
         }
 
-        double roof = Rows * step + (_close ? 3.6 : 2.2);
+        double roof = tiers * step + (_close ? 3.6 : 2.2);
         Block(depth, depth + 0.5, 0, roof, -length / 2, length / 2, Rgb.Hex(0x46464e));
         Block(depth * 0.5, depth + 0.5, roof, roof + 0.5, -length / 2, length / 2, Rgb.Hex(0xb07a14));
 
@@ -268,7 +293,7 @@ public sealed class IsoWorld
 
     private void PitBuilding(IsoScene scene, Func<double, double, double, Point3> place, double length, double depth)
     {
-        double height = _close ? 3 : 2;
+        double height = _close ? 3 : _model ? 1.6 : 2;
         Block(0, depth, 0, height, -length / 2, length / 2, Rgb.Hex(0x686972));
         Block(-0.4, depth + 0.4, height, height + 0.4, -length / 2 - 0.4, length / 2 + 0.4, Rgb.Hex(0xa07014));
         double garage = length / 10;
@@ -289,7 +314,7 @@ public sealed class IsoWorld
         Func<double, double, double, Point3> place = Beside(0);
         RoadSpot spot = _track.At(0);
         double reach = _half + 1.4;
-        double height = _close ? 6.4 : 5;
+        double height = _close ? 6.4 : _model ? 4 : 5;
         _items.Add(new Item(spot.X, spot.Y, 16, scene =>
         {
             foreach (int side in new[] { -1, 1 })
@@ -298,7 +323,7 @@ public sealed class IsoWorld
                 scene.Solid(place, -0.3, 0.3, post, post, Rgb.Hex(0x787880));
             }
 
-            var beam = new SolidEnd(-reach, reach, height - 1.4, height);
+            var beam = new SolidEnd(-reach, reach, height - (_model ? 0.9 : 1.4), height);
             scene.Solid(place, -0.4, 0.4, beam, beam, Amber);
         }));
     }
@@ -308,15 +333,15 @@ public sealed class IsoWorld
         // A fixed scatter of its own: scenery is not part of the race's dice.
         int state = 7;
         double Next() => (state = (int)(state * 16807L % 2147483647)) / 2147483647d;
-        double step = _close ? 11 : 9;
-        double clear = _half + _runOff + (_close ? 4 : 2.5);
-        double room = _close ? 6 : 4;
+        double step = _close ? 11 : _model ? 5.4 : 9;
+        double clear = _half + _runOff + (_close ? 4 : _model ? 1.5 : 2.5);
+        double room = _close ? 6 : _model ? 2.6 : 4;
         for (double x = 3 - _margin; x < _track.Width + _margin - 3; x += step)
         {
             for (double y = 3 - _margin; y < _track.Height + _margin - 3; y += step)
             {
                 (double treeX, double treeY) = (x + Next() * step * 0.8, y + Next() * step * 0.8);
-                double size = (_close ? 1.5 : 1.35) * (0.75 + Next() * 0.5);
+                double size = (_close ? 1.5 : _model ? 0.85 : 1.35) * (0.75 + Next() * 0.5);
                 (double kind, double skip) = (Next(), Next());
                 // Nor where a tree would stand in front of the road.
                 if (skip < 0.25 || _track.DistanceTo(treeX, treeY) < clear ||

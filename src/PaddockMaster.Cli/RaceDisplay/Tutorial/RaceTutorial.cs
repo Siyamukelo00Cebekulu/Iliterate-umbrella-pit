@@ -184,7 +184,7 @@ public sealed class RaceTutorial
             new[]
             {
                 "{MAP} shows every car on the circuit, with {YOUR CARS} below it.",
-                "{TIMING} is on the right, with {STRATEGY} and {RADIO} below."
+                "{TIMING} is on the right with {STRATEGY} below it. {RADIO} is lower down."
             },
             "Press `SPACE` to start the race.",
             (_, now) => !now.Paused),

@@ -129,7 +129,8 @@ public sealed partial class PitWallScreenRenderer
 
     private sealed record TimingColumn(string Heading, int Width, bool Right, Func<RaceTimingRow, string> Cell);
 
-    private Panel WallTiming(RaceView view, IReadOnlyList<RaceTimingRow> rows, int inner, int height)
+    /// <param name="teams">Whether the teams matter more than the lap times, as they do beside the track view.</param>
+    private Panel WallTiming(RaceView view, IReadOnlyList<RaceTimingRow> rows, int inner, int height, bool teams = false)
     {
         if (rows.Count == 0)
         {
@@ -177,7 +178,7 @@ public sealed partial class PitWallScreenRenderer
                 (5, new TimingColumn("BEST", 8, true, row => Lap(row, row.BestLap, last: false))),
                 (7, new TimingColumn("PIT", 3, true, row => Text(row, FormatNumber(row.PitStops)))),
                 (4, new TimingColumn("TREND", 6, false, Trend)),
-                (6, team)
+                (teams ? 2 : 6, team)
             };
 
         const int DriverMinimum = 12;
@@ -348,12 +349,12 @@ public sealed partial class PitWallScreenRenderer
 
     // ---- Cars ------------------------------------------------------------------
 
-    private Panel WallCars(RaceView view, int inner, int height)
+    private Panel WallCars(RaceView view, int inner, int height, string title = "CARS")
     {
         OwnCarView[] cars = (view.OwnCars ?? Array.Empty<OwnCarView>()).Take(2).ToArray();
         if (cars.Length == 0)
         {
-            return BuildPanel("CARS", "No cars of yours in this race.");
+            return BuildPanel(title, "No cars of yours in this race.");
         }
 
         int label = inner >= 60 ? 9 : 6;
@@ -449,7 +450,7 @@ public sealed partial class PitWallScreenRenderer
         }
 
         return WallPanel(
-            "CARS",
+            title,
             new[]
             {
                 new WallLine(0, Line(string.Empty, car => new[]
@@ -744,14 +745,16 @@ public sealed partial class PitWallScreenRenderer
                     "  " + _theme.Muted($"pass chance by L{battle.ChanceByLap} ") +
                         (odds >= 15 ? Coloured($"{_theme.PercentBar(odds, 10)} {odds}%") : _theme.Muted($"{_theme.PercentBar(odds, 10)} {odds}%")),
                     call)
-                : "  " + _theme.Muted("no pass chance yet") + "  " + call));
+                : "  " + _theme.Muted(inner >= 36 ? "no pass chance yet" : "no chance yet") + "  " + call));
             lines.Add(new WallLine(9, string.Empty));
         }
 
         if (view.OnGrid)
         {
             lines.Add(new WallLine(3, string.Empty));
-            lines.Add(new WallLine(2, _theme.Muted(Fit("Gaps show from lap 1, closing rates and pass chances from lap 2.", inner))));
+            const string Gaps = "Gaps show from lap 1, closing rates and pass chances from lap 2.";
+            string[] told = inner >= Gaps.Length ? new[] { Gaps } : new[] { "Gaps show from lap 1,", "pass chances from lap 2." };
+            lines.AddRange(told.Select(line => new WallLine(2, _theme.Muted(Fit(line, inner)))));
         }
 
         return WallPanel(title, lines, height);

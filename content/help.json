@@ -334,6 +334,32 @@
       ]
     },
     {
+      "id": "picture",
+      "title": "The track picture",
+      "aliases": [
+        "camera",
+        "3d",
+        "sixel",
+        "images",
+        "blurry"
+      ],
+      "body": [
+        "The race is drawn in real pixels in a terminal that can show",
+        "images, and in coloured blocks, which look coarse, in one that",
+        "cannot. The game asks the terminal before every race.",
+        "",
+        "WINDOWS TERMINAL  Shows images from version 1.22. Nothing to set.",
+        "VS CODE           Open Settings, search for",
+        "                  terminal.integrated.enableImages",
+        "                  and tick it. Then open a new terminal.",
+        "",
+        "F3 moves the camera beside your selected car and back; 1 and 2",
+        "choose the car. It follows at 1x and 2x: faster races show the",
+        "whole circuit. With --ascii, --no-color or 16 colours, or in a",
+        "small window without images, the circuit is drawn flat."
+      ]
+    },
+    {
       "id": "screen",
       "title": "The race screens",
       "aliases": [
@@ -354,8 +380,7 @@
         "MAP      The circuit with every car on it. Your cars are 1 and 2,",
         "         the safety car SC. F3 moves the camera beside your",
         "         selected car (at 1x and 2x) and back; 1 and 2 choose",
-        "         the car. In a small window the circuit is drawn flat,",
-        "         and with few colours or none the camera stays off.",
+        "         the car. For the sharp picture see help picture.",
         "TIMING   The running order. Your cars are marked with >.",
         "",
         "ON THE PIT WALL",
