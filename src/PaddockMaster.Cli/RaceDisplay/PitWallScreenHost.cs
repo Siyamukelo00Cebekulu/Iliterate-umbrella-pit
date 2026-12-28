@@ -24,13 +24,6 @@ public sealed class PitWallScreenHost
     private readonly PitWallCommandController _commandController;
     private const int CommandHistoryLimit = 20;
     private const int AnimationFrameMs = 200;
-
-    /// <summary>In real pixels a car moves in smaller steps, so it is drawn more often.</summary>
-    private const int PixelFrameMs = 90;
-
-    /// <summary>Beside a car the ground moves fast, so it is drawn as often as the loop allows.</summary>
-    private const int FollowFrameMs = 30;
-    private const int FollowDelayMs = 1;
     private readonly StringBuilder _commandBuffer = new();
     private readonly List<string> _commandHistory = new();
     private int _historyIndex;
@@ -214,7 +207,7 @@ public sealed class PitWallScreenHost
                     bool refresh = Interlocked.Exchange(ref refreshRequested, 0) != 0;
                     // Cars on the map and the telemetry move between ticks, a few times a second.
                     if (!_commandController.IsPaused &&
-                        Environment.TickCount64 - lastAnimationFrame >= (IsFollowing ? FollowFrameMs : _theme.Pixels is { Supported: true } ? PixelFrameMs : AnimationFrameMs))
+                        Environment.TickCount64 - lastAnimationFrame >= IsoRaceMap.Pace(_theme, IsFollowing, AnimationFrameMs).FrameMs)
                     {
                         lastAnimationFrame = Environment.TickCount64;
                         refresh = true;
@@ -264,7 +257,7 @@ public sealed class PitWallScreenHost
                     }
 
                     await _frameDelay(
-                        TimeSpan.FromMilliseconds(IsFollowing ? FollowDelayMs : 50),
+                        TimeSpan.FromMilliseconds(IsoRaceMap.Pace(_theme, IsFollowing, AnimationFrameMs).RestMs),
                         runCancellation.Token).ConfigureAwait(false);
                 }
 

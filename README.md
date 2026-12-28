@@ -345,7 +345,10 @@ car, and two development slots for new parts.
 Practice and qualifying run live on the same map screen as the race. You send each car out
 with `run`, set its pace with `+` and `-`, and watch the laps come in; the red drop zone
 shows who is out of Q1 and Q2. In practice the drivers say what is wrong with the car, and
-`setup` works on it. This is qualifying at 80x24; a larger terminal shows more.
+`setup` works on it. The circuit is the same picture as in the race, and `F3` moves
+the camera beside your selected car while it is out. This is qualifying at 80x24 with
+the flat map; a larger terminal, or one that shows images, has the picture (see
+[The pit wall](#the-pit-wall)).
 
 <details>
 <summary>Show qualifying</summary>

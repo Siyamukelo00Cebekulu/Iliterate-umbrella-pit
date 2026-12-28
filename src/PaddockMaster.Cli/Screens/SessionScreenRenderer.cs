@@ -1,5 +1,6 @@
 using System.Globalization;
 using PaddockMaster.Cli.RaceDisplay;
+using PaddockMaster.Cli.RaceDisplay.Iso;
 using PaddockMaster.Cli.Title;
 using PaddockMaster.Core;
 using Spectre.Console;
@@ -15,7 +16,8 @@ public sealed record SessionScreenState(
     bool Paused = false,
     int Speed = 1,
     IReadOnlyList<string>? Messages = null,
-    double SectorFraction = 0);
+    double SectorFraction = 0,
+    RaceCamera Camera = RaceCamera.Circuit);
 
 /// <summary>
 /// The practice and qualifying screen, 80x24 and up, laid out like the race's
@@ -31,24 +33,44 @@ public sealed partial class SessionScreenRenderer
     private const int CommandHeight = 3;
     private const int Chrome = 4;
     private readonly Theme _theme;
+    private readonly IsoRaceMap _isoMap;
 
     public SessionScreenRenderer(Theme theme)
     {
         _theme = theme;
+        _isoMap = new IsoRaceMap(theme.Pixels);
     }
 
+    /// <summary>The screen as text, with the circuit drawn flat.</summary>
     public IReadOnlyList<string> Lines(TrackSessionSnapshot snapshot, SessionScreenState state, int width = 80, int height = 24)
+    {
+        (int columns, int rows) = MapSize(width, height);
+        return Screen(snapshot, state, width, height, MapTitle(state), MapRows(snapshot, state, columns, rows));
+    }
+
+    private static (int Width, int MapWidth, int SideWidth, int MainHeight) Shape(int width, int height)
     {
         width = Math.Max(80, width);
         // One row stays free under a whole screen; above a tutorial card the
         // session gets fewer than 24 rows and uses them all.
         int total = height < 24 ? Math.Max(18, height) : height - 1;
-        int mainHeight = total - 1 - CarsHeight - CommandHeight;
         int sideWidth = width >= 150 ? 50 : Math.Clamp(width * 2 / 5, 40, 48);
-        int mapWidth = width - sideWidth;
+        return (width, width - sideWidth, sideWidth, total - 1 - CarsHeight - CommandHeight);
+    }
 
+    /// <summary>The cells inside the map panel.</summary>
+    private static (int Columns, int Rows) MapSize(int width, int height)
+    {
+        (_, int mapWidth, _, int mainHeight) = Shape(width, height);
+        return (mapWidth - Chrome, mainHeight - 2);
+    }
+
+    private IReadOnlyList<string> Screen(
+        TrackSessionSnapshot snapshot, SessionScreenState state, int width, int height, string mapTitle, IReadOnlyList<string> mapRows)
+    {
+        (width, int mapWidth, int sideWidth, int mainHeight) = Shape(width, height);
         var lines = new List<string> { StatusLine(snapshot, state, width) };
-        IReadOnlyList<string> map = Box(MapTitle(state), MapRows(snapshot, state, mapWidth - Chrome, mainHeight - 2), mapWidth, mainHeight);
+        IReadOnlyList<string> map = Box(mapTitle, mapRows, mapWidth, mainHeight);
         IReadOnlyList<string> side = Box(
             snapshot.Kind == SessionKind.Practice ? "TIMING · BEST LAPS" : $"TIMING · {PartName(snapshot)}",
             SideRows(snapshot, state, sideWidth - Chrome, mainHeight - 2),
@@ -165,24 +187,26 @@ public sealed partial class SessionScreenRenderer
     {
         double moving = snapshot.Finished ? 0 : Math.Clamp(sectorFraction, 0, 1);
         return snapshot.Cars
-            .Where(car => car.State is SessionCarState.OutLap or SessionCarState.Flying or SessionCarState.InLap)
+            .Where(IsOut)
             .Select(car =>
             {
-                int sector = car.State switch
-                {
-                    SessionCarState.OutLap => RaceSimulation.SectorsPerLap - 1,
-                    SessionCarState.InLap => 0,
-                    _ => car.Sector
-                };
                 bool timed = car.State == SessionCarState.Flying;
                 return new MapMarker(
-                    (sector + moving) / RaceSimulation.SectorsPerLap,
+                    (SectorOf(car) + moving) / RaceSimulation.SectorsPerLap,
                     car.CarNumber?.ToString(CultureInfo.InvariantCulture) ??
                         (ascii ? timed ? "o" : "c" : timed ? "●" : "○"),
                     car.CarNumber is null ? MapMarkerStyle.Field : MapMarkerStyle.Player);
             })
             .ToArray();
     }
+
+    /// <summary>The sector a car on track is driving.</summary>
+    private static int SectorOf(SessionCarSnapshot car) => car.State switch
+    {
+        SessionCarState.OutLap => RaceSimulation.SectorsPerLap - 1,
+        SessionCarState.InLap => 0,
+        _ => car.Sector
+    };
 
     // ---- Timing --------------------------------------------------------------
 

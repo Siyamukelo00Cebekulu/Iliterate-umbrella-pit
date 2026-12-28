@@ -288,6 +288,7 @@
         "  speed 1|2|4|8             Session speed",
         "  skip                      Team runs both cars to the end",
         "  1 / 2, Space, ?           Select car, pause, help",
+        "  F3                        Camera: the circuit, or beside your car",
         "",
         "PRACTICE (60 min): every lap adds setup for that car. Setup gives",
         "up to +5 race pace at 100%. A better race engineer learns faster.",
@@ -344,9 +345,9 @@
         "blurry"
       ],
       "body": [
-        "The race is drawn in real pixels in a terminal that can show",
-        "images, and in coloured blocks, which look coarse, in one that",
-        "cannot. The game asks the terminal before every race.",
+        "Races, practice and qualifying are drawn in real pixels in a",
+        "terminal that can show images, and in coloured blocks, which look",
+        "coarse, in one that cannot. The game asks the terminal each time.",
         "",
         "WINDOWS TERMINAL  Shows images from version 1.22. Nothing to set.",
         "VS CODE           Open Settings, search for",
@@ -354,9 +355,10 @@
         "                  and tick it. Then open a new terminal.",
         "",
         "F3 moves the camera beside your selected car and back; 1 and 2",
-        "choose the car. It follows at 1x and 2x: faster races show the",
-        "whole circuit. With --ascii, --no-color or 16 colours, or in a",
-        "small window without images, the circuit is drawn flat."
+        "choose the car. It follows at 1x and 2x: above that, and while the",
+        "car is in the garage, you see the whole circuit. With --ascii,",
+        "--no-color or 16 colours, or in a small window without images, the",
+        "circuit is drawn flat."
       ]
     },
     {

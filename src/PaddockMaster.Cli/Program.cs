@@ -1468,6 +1468,11 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                     : new PaddockMaster.Cli.RaceDisplay.Tutorial.RaceTutorial(kind == SessionKind.Practice
                         ? FirstSessionTutorial.PracticeSteps()
                         : FirstSessionTutorial.QualifyingSteps()));
+            if (pixels is not null)
+            {
+                PixelConsole.Ask(pixels);
+            }
+
             ClearScreen();
             using var cancellation = new CancellationTokenSource();
             ConsoleCancelEventHandler cancel = (_, eventArgs) =>
