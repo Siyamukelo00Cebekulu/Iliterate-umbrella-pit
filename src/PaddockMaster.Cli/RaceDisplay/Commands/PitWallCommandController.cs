@@ -3,14 +3,14 @@ using PaddockMaster.Cli.RaceDisplay.Session;
 namespace PaddockMaster.Cli.RaceDisplay.Commands;
 
 /// <summary>
-/// Turns typed pit-wall input into session submissions. Holds the client-side
-/// state of the pit wall: race speed, pause, the selected car, and pending pit
-/// calls per car. Typed car commands never name a car; they are sent for the
-/// car selected with 1 or 2.
+/// Turns the orders picked on the pit wall into session submissions. Holds the
+/// client-side state of the pit wall: race speed, pause, the selected car, and
+/// pending pit calls per car. Car orders never name a car; they are sent for
+/// the car selected with 1 or 2.
 /// </summary>
 public sealed class PitWallCommandController
 {
-    private const string PausedFeedback = "PAUSED · Space or `resume` to continue";
+    private const string PausedFeedback = "PAUSED · Space to continue";
 
     /// <summary>Sectors an answer stays on the command line: a lap, then it is old news.</summary>
     public const int FeedbackTicks = 3;
@@ -311,7 +311,7 @@ public sealed class PitWallCommandController
     /// <summary>
     /// Once the leader starts the last lap, a race running faster than
     /// <see cref="FinalLapSpeed"/> drops to it, once, so the run to the flag
-    /// can be watched rather than missed; `speed 8` hurries it again.
+    /// can be watched rather than missed; the player can set 8x again.
     /// <paramref name="completedLaps"/> is the laps the leader has finished.
     /// Returns true when it slowed the race.
     /// </summary>
@@ -331,7 +331,7 @@ public sealed class PitWallCommandController
             }
 
             _speedMultiplier = FinalLapSpeed;
-            _feedback = $"LAST LAP · {FinalLapSpeed}x to watch the finish · `speed 8` hurries it";
+            _feedback = $"LAST LAP · {FinalLapSpeed}x to watch the finish";
             return true;
         }
     }

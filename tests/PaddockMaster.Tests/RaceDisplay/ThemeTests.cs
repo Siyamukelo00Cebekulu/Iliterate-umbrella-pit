@@ -44,12 +44,34 @@ public sealed class ThemeTests
 
             Assert.Equal(width, bar.Length);
             Assert.Contains("Save fuel?", bar);
-            Assert.Contains("Y Box this lap (Medium)", bar);
-            Assert.Contains("N Stay out", bar);
-            Assert.Equal(width > 78, bar.Contains("radio 2 Set Conserve pace"));
+            Assert.Contains(theme.NoColor ? "[Y] Box this lap (Medium)" : " Y  Box this lap (Medium) ", bar);
+            Assert.Contains(theme.NoColor ? "[N] Stay out" : " N  Stay out ", bar);
+            Assert.DoesNotContain("Set Conserve pace", bar);
         }
 
-        Assert.Equal(new[] { "radio 2 Set Conserve pace" }, DecisionBar.Typed(decision.Answers));
+        Assert.Equal(new[] { "Or Set Conserve pace: ENTER, Reply" }, DecisionBar.Others(decision.Answers));
+        Assert.Empty(DecisionBar.Others(new[] { "Box", "Stay out" }));
+    }
+
+    /// <summary>Terminals draw bold "black" as dark grey, which cannot be read on amber.</summary>
+    [Fact]
+    public void QuestionsKeysAndAnswersCanBeReadInEveryTerminal()
+    {
+        var theme = new Theme();
+        foreach (string markup in new[]
+        {
+            theme.Decision("x"), theme.Answer("Y", "x", yes: true), theme.Answer("N", "x", yes: false), theme.Key("x"), theme.TutorialHeading("x")
+        })
+        {
+            foreach (Match style in Regex.Matches(markup, @"\[bold ([^\]]+)\]"))
+            {
+                int[][] colours = Regex.Matches(style.Groups[1].Value, @"rgb\((\d+),(\d+),(\d+)\)")
+                    .Select(match => match.Groups.Values.Skip(1).Select(group => int.Parse(group.Value)).ToArray()).ToArray();
+                Assert.Equal(2, colours.Length);
+                double[] light = colours.Select(colour => Luminance(colour) + 0.05).Order().ToArray();
+                Assert.True(light[1] / light[0] >= 7, markup);
+            }
+        }
     }
 
     private static double Luminance(params int[] colour)

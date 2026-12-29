@@ -723,7 +723,7 @@ public sealed class RaceSimulationSession : IRaceSession
             {
                 PitWallPaceMode pace = ToPitWallPaceMode(recommendedMode);
                 options.Add((
-                    $"Set {recommendedMode} pace",
+                    $"{recommendedMode switch { CorePaceMode.Neutral => "Standard", CorePaceMode.Conserve => "Save", _ => recommendedMode.ToString() }} pace",
                     new SetPaceCommand(carNumber, pace)));
             }
 

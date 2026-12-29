@@ -318,7 +318,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 "4x   a lap every 7.5 seconds",
                 "8x   a lap every 3.75 seconds"
             },
-            detail: "You can change it during the race with `speed 1|2|4|8`.");
+            detail: "You can change it during the race: press ENTER, then pick Race.");
         return picked is int index ? 1 << index : null;
     }
 

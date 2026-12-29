@@ -162,7 +162,7 @@ public sealed class RaceSimulationSessionTests
         Assert.Contains(
             message.QuickOptions!,
             option => option.StartsWith("Box this lap", StringComparison.Ordinal));
-        Assert.Contains("Set Conserve pace", message.QuickOptions!);
+        Assert.Contains("Save pace", message.QuickOptions!);
         Assert.Contains("Stay out", message.QuickOptions!);
         Assert.Contains("the fuel will not last", initial.Strategy!.Recommendation);
 
@@ -181,7 +181,7 @@ public sealed class RaceSimulationSessionTests
         RadioMessageView nextAdvice = Assert.Single(
             history.Where(message => message.NeedsReply));
         Assert.StartsWith("Back to standard pace?", nextAdvice.Text);
-        Assert.Contains("Set Neutral pace", nextAdvice.QuickOptions!);
+        Assert.Contains("Standard pace", nextAdvice.QuickOptions!);
     }
 
     [Fact]

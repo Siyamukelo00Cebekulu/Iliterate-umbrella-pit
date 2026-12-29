@@ -268,7 +268,7 @@ public sealed partial class PitWallScreenRenderer
         if (pending is not null)
         {
             string heading = RadioHeading(pending, inner);
-            string[] options = TypedAnswers(pending).Select(Markup.Escape).ToArray();
+            string[] options = OtherAnswers(pending).Select(Markup.Escape).ToArray();
             List<string> choices = Flow(options, inner);
             int room = Math.Max(1, height - choices.Count);
             // The call follows its heading when there is width for it.

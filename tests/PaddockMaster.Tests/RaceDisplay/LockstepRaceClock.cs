@@ -79,25 +79,11 @@ internal sealed class LockstepRaceClock : IRaceKeyInput
             {
                 foreach (char character in waiting[due])
                 {
-                    writer.TryWrite(ToKey(character));
+                    writer.TryWrite(MenuKeys.ToKey(character));
                 }
 
                 waiting.Remove(due);
             }
         };
-    }
-
-    private static ConsoleKeyInfo ToKey(char character)
-    {
-        ConsoleKey key = character switch
-        {
-            '\r' => ConsoleKey.Enter,
-            '\u001b' => ConsoleKey.Escape,
-            ' ' => ConsoleKey.Spacebar,
-            '?' => ConsoleKey.Oem2,
-            >= '0' and <= '9' => ConsoleKey.D0 + (character - '0'),
-            _ => (ConsoleKey)char.ToUpperInvariant(character)
-        };
-        return new ConsoleKeyInfo(character, key, false, false, false);
     }
 }

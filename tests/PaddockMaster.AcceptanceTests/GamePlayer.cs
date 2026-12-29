@@ -71,6 +71,18 @@ internal sealed class GamePlayer : IDisposable
         Send(Enter);
     }
 
+    /// <summary>The last choice of the last list in the order menu of a race or session.</summary>
+    public void PickLast(string label)
+    {
+        Send(Enter);
+        See("▸");
+        Send(Left);
+        Send(Enter);
+        See(label);
+        Send(Left);
+        Send(Enter);
+    }
+
     /// <summary>
     /// Moves the bar to a menu item with the arrow keys and presses Enter.
     /// The bar's place is read off the screen after every key, once it has

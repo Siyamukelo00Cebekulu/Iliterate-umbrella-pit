@@ -1,7 +1,7 @@
 namespace PaddockMaster.Cli.RaceDisplay.Commands;
 
 /// <summary>
-/// A pit-wall command. A car command's CarNumber is null as typed and is
+/// A pit-wall command. A car command's CarNumber is null as picked and is
 /// filled with the selected car before it reaches the race.
 /// </summary>
 public abstract record PitWallCommand;

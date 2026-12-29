@@ -65,8 +65,8 @@ public sealed class FullRaceTests
     {
         PlayedRace played = await PlayScriptedRaceAsync(new Dictionary<int, string>
         {
-            [4] = "quit\r",
-            [5] = "quit\r"
+            [4] = MenuKeys.Race("quit"),
+            [5] = "y"
         });
 
         Assert.True(played.Host.QuitRequested);
@@ -130,8 +130,8 @@ public sealed class FullRaceTests
             () => raceSession.IsFinished,
             script ?? new Dictionary<int, string>
             {
-                [0] = "2pace push\r",
-                [7] = "1pit now soft\r",
+                [0] = "2" + MenuKeys.Race("pace push"),
+                [7] = "1" + MenuKeys.Race("pit now soft"),
                 [12] = "?\u001b",
                 [20] = "  "
             });

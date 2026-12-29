@@ -122,7 +122,7 @@ public sealed class RaceConditionsViewTests
             session.GetView(TeamId, quiet), 80, 24, 1, PitWallScreenFocus.PitWall));
         CommandProcessingResult reply = controller.Process("radio 1");
 
-        Assert.Contains("Y Box this lap", console.Output);
+        Assert.Contains(" Y  Box this lap", console.Output);
         Assert.True(reply.Succeeded, reply.Feedback);
         Assert.StartsWith(asking == 1 ? "Driver A:" : "Driver B:", reply.Feedback);
         Assert.True(controller.HasPitCall(asking));

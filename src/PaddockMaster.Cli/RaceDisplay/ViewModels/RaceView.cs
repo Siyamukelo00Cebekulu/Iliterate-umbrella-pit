@@ -43,7 +43,6 @@ public sealed record RaceView(
     TelemetryView? Telemetry = null,
     RaceControlLogView? RaceControl = null,
     IReadOnlyList<RaceClassificationRow>? Classification = null,
-    string? CommandInput = null,
     int CurrentSector = 0,
     bool IsPaused = false,
     int SelectedCar = 0,

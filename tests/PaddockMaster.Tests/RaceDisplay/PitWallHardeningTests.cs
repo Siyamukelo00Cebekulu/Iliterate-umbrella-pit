@@ -148,19 +148,14 @@ public sealed class PitWallHardeningTests
     }
 
     [Fact]
-    public async Task EnterSubmitsTypedCommandWhileRaceIsRunning()
+    public async Task AnOrderPickedFromTheMenuIsSentWhileTheRaceIsRunning()
     {
         var console = new TestConsole()
             .Width(150)
             .Height(50);
         var session = new FakeRaceSession();
         var input = new BufferedRaceKeyInput(
-            "pace push\r".Select(character => new ConsoleKeyInfo(
-                character,
-                character == '\r' ? ConsoleKey.Enter : (ConsoleKey)char.ToUpperInvariant(character),
-                false,
-                false,
-                false)));
+            MenuKeys.Keys(MenuKeys.Race("pace push")));
         var host = new PitWallScreenHost(
             console,
             session,
@@ -180,7 +175,7 @@ public sealed class PitWallHardeningTests
     [Theory]
     [InlineData(ConsoleKey.Spacebar, ' ')]
     [InlineData(ConsoleKey.F6, '\0')]
-    public async Task PauseKeyOnEmptyCommandLineStopsTheRaceClock(ConsoleKey key, char character)
+    public async Task ThePauseKeysStopTheRaceClock(ConsoleKey key, char character)
     {
         var console = new TestConsole()
             .Width(150)

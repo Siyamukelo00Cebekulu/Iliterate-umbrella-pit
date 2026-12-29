@@ -32,7 +32,7 @@ public sealed class SessionScreenTests
             var renderer = new SessionScreenRenderer(theme);
             IReadOnlyList<string> lines = renderer.Lines(
                 track.GetSnapshot(),
-                new SessionScreenState("Silverstone", Input: "run soft 2", Messages: new[] { "Q1 is green.", "D. Driver 1:21.004 PB" }));
+                new SessionScreenState("Silverstone", Messages: new[] { "Q1 is green.", "D. Driver 1:21.004 PB" }));
             Assert.Equal(23, lines.Count);
             Assert.All(lines, line => Assert.Equal(80, Markup.Remove(line).Length));
             string text = string.Join('\n', lines.Select(Markup.Remove));
@@ -40,7 +40,7 @@ public sealed class SessionScreenTests
             Assert.Contains("TIMING", text);
             Assert.Contains("YOUR CARS", text);
             Assert.Contains("MAP · SILVERSTONE".Replace('·', theme.Ascii ? '-' : '·'), text);
-            Assert.Contains("> run soft 2", text);
+            Assert.Contains("> Press ENTER for ", text);
             foreach (PlayerSessionCarSnapshot own in track.GetSnapshot().PlayerCars)
             {
                 // Your cars always stay on the timing table.
@@ -127,10 +127,10 @@ public sealed class SessionScreenTests
     }
 
     [Fact]
-    public async Task LiveLoopTakesTypedCommandsAndSkipEndsTheSession()
+    public async Task LiveLoopTakesOrdersFromTheMenuAndSkipEndsTheSession()
     {
         (GameSession game, TrackSession track) = Create(SessionKind.Practice);
-        string keys = "run medium 3\rskip\r";
+        string keys = PaddockMaster.Tests.RaceDisplay.MenuKeys.Session("run medium 3", track) + PaddockMaster.Tests.RaceDisplay.MenuKeys.Session("skip", track);
         var host = new SessionScreenHost(
             new TestConsole().Width(80).Height(24),
             track,
@@ -138,8 +138,7 @@ public sealed class SessionScreenTests
             "Monza",
             new Theme(noColor: true),
             pacer: new RacePacer((_, token) => Task.Delay(TimeSpan.FromMilliseconds(1), token)),
-            keyInput: new PaddockMaster.Tests.RaceDisplay.BufferedKeys(keys.Select(character => new ConsoleKeyInfo(
-                character, character == '\r' ? ConsoleKey.Enter : ConsoleKey.A, false, false, false))),
+            keyInput: new PaddockMaster.Tests.RaceDisplay.BufferedKeys(PaddockMaster.Tests.RaceDisplay.MenuKeys.Keys(keys)),
             frameDelay: (_, token) => Task.Delay(TimeSpan.FromMilliseconds(1), token));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await host.RunAsync(8, timeout.Token);
@@ -245,7 +244,7 @@ public sealed class SessionScreenTests
     {
         (_, TrackSession track) = Create(SessionKind.Practice);
         var host = new SessionScreenHost(new TestConsole(), track, "Northstar", "Monza", new Theme());
-        Assert.Contains("? help  1/2 car  run soft 3  long run", Text(host));
+        Assert.Contains("Press ENTER for all orders  1/2 car  ? help", Text(host));
         host.Submit("run soft 1");
         Assert.Contains("OUT LAP", Text(host));
         while (track.GetSnapshot().Cars.Single(car => car.CarNumber == 1).Laps == 0)

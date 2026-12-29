@@ -1,4 +1,3 @@
-using System.Globalization;
 using Spectre.Console;
 
 namespace PaddockMaster.Cli.RaceDisplay;
@@ -6,7 +5,7 @@ namespace PaddockMaster.Cli.RaceDisplay;
 /// <summary>
 /// A question the game waits on: who asks, the question first and then the
 /// reason, and the answers. Y gives the first answer and N the last; any
-/// between them are typed as <c>radio 2</c>.
+/// between them are picked under Reply in the order menu.
 /// </summary>
 public sealed record DecisionView(string Who, string Question, IReadOnlyList<string> Answers);
 
@@ -22,33 +21,25 @@ public static class DecisionBar
     {
         // Without colour the bar is only a line of text, so it gets a mark.
         string who = $" {(theme.NoColor ? "! " : string.Empty)}{decision.Who}  ";
-        int LengthOf(IReadOnlyList<(string Key, string Text)> answers) => answers.Sum(answer => answer.Key.Length + answer.Text.Length + 3);
-
-        IReadOnlyList<(string Key, string Text)> all = Answers(decision.Answers);
+        string[] shown = decision.Answers.Count < 2
+            ? decision.Answers.ToArray()
+            : new[] { decision.Answers[0], decision.Answers[^1] };
+        // Each answer is a button: its key, its text and a gap after it.
         int needed = Asked(decision.Question).Length;
-        IReadOnlyList<(string Key, string Text)> shown = who.Length + needed + 2 + LengthOf(all) <= width
-            ? all
-            : all.Where(answer => answer.Key.Length == 1).ToArray();
-        int room = Math.Max(0, width - who.Length - LengthOf(shown) - 1);
+        int room = Math.Max(0, width - who.Length - shown.Sum(answer => answer.Length + 6) - 1);
         string question = decision.Question.Length <= room ? decision.Question
             : needed <= room ? Asked(decision.Question)
             : PitWallScreenRenderer.Fit(Asked(decision.Question), room);
         question = theme.Ascii ? question.Replace('·', '-') : question;
         return theme.Decision(who + question.PadRight(room + 1)) +
-            string.Concat(shown.Select(answer => theme.DecisionKey(answer.Key) + theme.Decision($" {answer.Text}  ")));
+            string.Concat(shown.Select((answer, index) =>
+                theme.Answer(index == 0 ? "Y" : "N", answer, yes: index == 0) + theme.Decision(" ")));
     }
 
-    /// <summary>The answers that have to be typed because they are neither the first nor the last.</summary>
-    public static IReadOnlyList<string> Typed(IReadOnlyList<string> answers) =>
-        Answers(answers).Where(answer => answer.Key.Length > 1).Select(answer => $"{answer.Key} {answer.Text}").ToArray();
-
-    private static IReadOnlyList<(string Key, string Text)> Answers(IReadOnlyList<string> answers) => answers
-        .Select((answer, index) => (
-            index == 0 ? "Y"
-                : index == answers.Count - 1 ? "N"
-                : string.Create(CultureInfo.InvariantCulture, $"radio {index + 1}"),
-            answer))
-        .ToArray();
+    /// <summary>The answers without a key of their own, for the radio to list.</summary>
+    public static IReadOnlyList<string> Others(IReadOnlyList<string> answers) => answers.Count < 3
+        ? Array.Empty<string>()
+        : answers.Skip(1).SkipLast(1).Select(answer => $"Or {answer}: ENTER, Reply").ToArray();
 
     /// <summary>The question without the reason after it.</summary>
     private static string Asked(string question)

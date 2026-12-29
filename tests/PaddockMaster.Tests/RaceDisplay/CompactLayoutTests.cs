@@ -19,8 +19,7 @@ public sealed class CompactLayoutTests
         (RaceSimulationSession session, Guid teamId) = CreateTwoCarSession();
         RaceView view = session.GetView(teamId, 2) with
         {
-            SelectedCar = 2,
-            CommandInput = "pace pu"
+            SelectedCar = 2
         };
         var console = new TestConsole().Width(width).Height(height);
 
@@ -41,7 +40,7 @@ public sealed class CompactLayoutTests
 
         Assert.Contains("STRATEGY", output);
         Assert.Contains("RADIO", output);
-        Assert.Contains("CAR 2 > pace pu", output);
+        Assert.Contains("CAR 2 > Press ENTER for ", output);
         Assert.DoesNotContain("Terminal too small", output);
     }
 

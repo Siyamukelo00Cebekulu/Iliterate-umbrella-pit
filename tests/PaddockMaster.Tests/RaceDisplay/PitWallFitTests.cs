@@ -145,8 +145,8 @@ public sealed class PitWallFitTests
         string output = string.Join('\n', Render(view, 80, 24, PitWallScreenFocus.PitWall));
 
         Assert.Contains("…", output);
-        Assert.Contains("Y Box this lap", output);
-        Assert.Contains("N Stay out", output);
+        Assert.Contains(" Y  Box this lap", output);
+        Assert.Contains(" N  Stay out", output);
     }
 
     [Theory]
@@ -216,7 +216,7 @@ public sealed class PitWallFitTests
         AssertFits(asked, width, height);
         int bar = height - 3;
         Assert.Contains("QUIT? Both cars retire (DNF).", asked[bar]);
-        Assert.Contains("Y Leave the race  N Stay", asked[bar]);
+        Assert.Contains(" Y  Leave the race ", asked[bar]);
         Assert.Equal(quiet.Where((_, row) => row != bar), asked.Where((_, row) => row != bar));
     }
 
@@ -238,7 +238,7 @@ public sealed class PitWallFitTests
 
         // A narrow bar keeps the question and the keys; the radio has the reason.
         string[] small = Render(asking, 80, 24, PitWallScreenFocus.Map);
-        Assert.Matches(new Regex(@"^╭ CAR 2  Box for softs\? +Y Box this lap \(Soft\)  N Stay out  ╮$"), small[21]);
+        Assert.Matches(new Regex(@"^╭ CAR 2  Box for softs\? + Y  Box this lap \(Soft\) + N  Stay out +╮$"), small[21]);
         Assert.Contains("quicker to the flag.", string.Join('\n', small));
         Assert.Contains("about 7s quicker to the flag.", Render(asking, 126, 44, PitWallScreenFocus.Map)[41]);
         Assert.Contains("CAR 2  Box for softs?", Render(asking, 80, 24, PitWallScreenFocus.PitWall)[21]);
@@ -444,6 +444,6 @@ public sealed class PitWallFitTests
             race.Step();
         }
 
-        return race.GetView(team.Id, 1) with { CommandInput = "pit now soft" };
+        return race.GetView(team.Id, 1);
     }
 }

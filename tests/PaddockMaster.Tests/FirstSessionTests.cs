@@ -474,7 +474,7 @@ public sealed class FirstSessionTests : IDisposable
         Assert.Contains("YOUR CARS", text);
         Assert.Contains("MAP · SPA", text);
         Assert.Contains(kind == SessionKind.Practice ? "SETUP car 1" : "DROP ZONE", text);
-        Assert.Contains("? help  1/2 car  run soft", text);
+        Assert.Contains("Press ENTER for all orders  1/2 car  ? help", text);
         Assert.Contains("Nothing in it counts for your career.", text);
         Assert.DoesNotContain("...", text);
     }
@@ -560,7 +560,7 @@ public sealed class FirstSessionTests : IDisposable
             {
                 if (track.IsFinished)
                 {
-                    Type(writer, "ENTER");
+                    Press(writer, "\r");
                 }
 
                 return;
@@ -577,22 +577,30 @@ public sealed class FirstSessionTests : IDisposable
                 return;
             }
 
-            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(step.Task, "`([^`]+)`"))
+            string[] marked = System.Text.RegularExpressions.Regex.Matches(step.Task, "`([^`]+)`").Select(match => match.Groups[1].Value).ToArray();
+            foreach (string keys in marked)
             {
-                Type(writer, match.Groups[1].Value);
+                // The cards still say to type an order and press ENTER: the menu takes both.
+                bool order = keys.Length > 1 && keys.All(letter => !char.IsUpper(letter));
+                if (keys == "ENTER" && marked.Length > 1)
+                {
+                    continue;
+                }
+
+                Press(writer, keys switch
+                {
+                    "SPACE" => " ",
+                    "ENTER" => "\r",
+                    "ESC" => "\u001b",
+                    "run soft" => RaceDisplay.MenuKeys.Session("run soft 1", track),
+                    _ => order ? RaceDisplay.MenuKeys.Session(keys, track) : keys
+                });
             }
         }
 
-        private static void Type(System.Threading.Channels.ChannelWriter<ConsoleKeyInfo> writer, string keys)
+        private static void Press(System.Threading.Channels.ChannelWriter<ConsoleKeyInfo> writer, string keys)
         {
-            IEnumerable<ConsoleKeyInfo> pressed = keys switch
-            {
-                "SPACE" => new[] { new ConsoleKeyInfo(' ', ConsoleKey.Spacebar, false, false, false) },
-                "ENTER" => new[] { new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false) },
-                "ESC" => new[] { new ConsoleKeyInfo('\u001b', ConsoleKey.Escape, false, false, false) },
-                _ => keys.Select(character => new ConsoleKeyInfo(character, ConsoleKey.A, false, false, false))
-            };
-            foreach (ConsoleKeyInfo key in pressed)
+            foreach (ConsoleKeyInfo key in RaceDisplay.MenuKeys.Keys(keys))
             {
                 writer.TryWrite(key);
             }

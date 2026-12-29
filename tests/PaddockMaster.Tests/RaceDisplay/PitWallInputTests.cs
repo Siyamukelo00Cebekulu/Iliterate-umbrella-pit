@@ -10,13 +10,12 @@ namespace PaddockMaster.Tests.RaceDisplay;
 public sealed class PitWallInputTests
 {
     [Fact]
-    public async Task LineStartKeysSelectCarAndStepPaceButAreTypedInsideACommand()
+    public async Task KeysAndTheMenuActOnTheSelectedCar()
     {
         var session = new TwoCarSession();
         PitWallScreenHost host = CreateHost(
             session,
-            // The 1 in `pit in 1` is typed: it neither selects car 1 nor names a car.
-            Keys("2+pit in 1\r1pace std\r"),
+            MenuKeys.Keys("2+" + MenuKeys.Race("pit in 1 medium") + "1" + MenuKeys.Race("fuel rich") + MenuKeys.Race("orders swap") + MenuKeys.Race("attack")),
             out TestConsole console);
 
         await RunBrieflyAsync(host);
@@ -26,43 +25,48 @@ public sealed class PitWallInputTests
             new PitWallCommand[]
             {
                 new SetPaceCommand(2, PitWallPaceMode.Push),
-                new PitCallCommand(2, 1, null),
-                new SetPaceCommand(1, PitWallPaceMode.Standard)
+                new PitCallCommand(2, 1, PitWallTyre.Medium),
+                new SetFuelMixCommand(1, FuelMixMode.Rich),
+                new SetTeamOrdersCommand(TeamOrder.Swap),
+                new BattleCommand(1, Attack: true)
             },
             session.Submitted);
         Assert.Contains("CAR 1 >", console.Output);
     }
 
     [Fact]
-    public async Task UpArrowRecallsThePreviousCommand()
+    public async Task TypingAnOrderDoesNothingButSayWhereTheOrdersAre()
     {
         var session = new TwoCarSession();
-        IEnumerable<ConsoleKeyInfo> keys = Keys("pace push\r")
-            .Append(new ConsoleKeyInfo('\0', ConsoleKey.UpArrow, false, false, false))
-            .Concat(Keys("\r"));
-        PitWallScreenHost host = CreateHost(session, keys, out _);
+        await RunBrieflyAsync(CreateHost(session, MenuKeys.Keys("box"), out TestConsole console));
 
-        await RunBrieflyAsync(host);
+        Assert.Empty(session.Submitted);
+        Assert.Contains(OrderMenu.NoTyping, console.Output);
 
-        Assert.Equal(
-            new PitWallCommand[]
-            {
-                new SetPaceCommand(1, PitWallPaceMode.Push),
-                new SetPaceCommand(1, PitWallPaceMode.Push)
-            },
-            session.Submitted);
+        // Enter then opens the menu; letters over it do nothing either. (Y and N would answer a question.)
+        await RunBrieflyAsync(CreateHost(session, MenuKeys.Keys("box\rpace"), out console));
+
+        Assert.Empty(session.Submitted);
+        Assert.Contains("▸Pit", console.Output);
     }
 
     [Fact]
-    public async Task SpaceInsideACommandIsTypedNotAPause()
+    public async Task TheOrderLineSaysHowToOpenTheMenuAndWhatItHolds()
     {
-        var session = new TwoCarSession();
-        PitWallScreenHost host = CreateHost(session, Keys("2pit now\r"), out _);
+        PitWallScreenHost host = CreateHost(new TwoCarSession(), Array.Empty<ConsoleKeyInfo>(), out TestConsole console);
 
         await RunBrieflyAsync(host);
 
-        Assert.False(host.IsPaused);
-        Assert.Equal(new PitWallCommand[] { new PitCallCommand(2, 0, null) }, session.Submitted);
+        Assert.Contains("CAR 1 > Press ENTER for the order menu: pit, pace, battery, fuel, battle, team orders and race speed", console.Output);
+        foreach (int width in new[] { 68, 90, 110, 140 })
+        {
+            string line = Spectre.Console.Markup.Remove(OrderMenu.DrawClosed(new Theme(), null, OrderMenu.RaceOrders, width));
+            Assert.StartsWith("Press ENTER for ", line);
+            Assert.EndsWith("1/2 car  ? help  +/- pace  SPACE pause", line);
+            Assert.True(line.Length <= width, line);
+            string answered = Spectre.Console.Markup.Remove(OrderMenu.DrawClosed(new Theme(), "N. Mensah: battery on attack.", OrderMenu.RaceOrders, width));
+            Assert.Equal("N. Mensah: battery on attack.   ENTER for orders", answered);
+        }
     }
 
     private static PitWallScreenHost CreateHost(
@@ -85,23 +89,6 @@ public sealed class PitWallInputTests
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => host.RunAsync(1, cancellation.Token));
-    }
-
-    private static IEnumerable<ConsoleKeyInfo> Keys(string text)
-    {
-        return text.Select(character => new ConsoleKeyInfo(
-            character,
-            character switch
-            {
-                '\r' => ConsoleKey.Enter,
-                ' ' => ConsoleKey.Spacebar,
-                '+' => ConsoleKey.OemPlus,
-                >= '0' and <= '9' => ConsoleKey.D0 + (character - '0'),
-                _ => (ConsoleKey)char.ToUpperInvariant(character)
-            },
-            false,
-            false,
-            false));
     }
 
     private sealed class TwoCarSession : IRaceSession

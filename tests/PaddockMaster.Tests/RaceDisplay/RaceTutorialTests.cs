@@ -312,9 +312,9 @@ public sealed class RaceTutorialTests
         Press("YOUR CARS", Char('2'));
         Press("PACE", Char('+'));
         Press("ORDERS", Key(ConsoleKey.Enter));
-        Press("THE PIT WALL SCREEN", Key(ConsoleKey.F2));
+        Press("THE PIT WALL SCREEN", Key(ConsoleKey.Escape), Key(ConsoleKey.F2));
         Press("BACK TO THE RACE", Key(ConsoleKey.F1));
-        Press("RACE SPEED", Type("speed 4"));
+        Press("RACE SPEED", Order("speed 4"));
         Press("HELP", Char('?'));
         script.Add((() => host?.IsHelpOpen == true, Key(ConsoleKey.Escape)));
         Press("PIT STOPS", Char('y'));
@@ -351,11 +351,10 @@ public sealed class RaceTutorialTests
         Press(
             "THE RACE",
             new[] { Char('2'), Char('+') }
-                .Concat(Type("speed 4"))
-                .Concat(Type("pit now hard"))
+                .Concat(Order("speed 4"))
+                .Concat(Order("pit now hard"))
                 .Append(Char(' '))
                 .ToArray());
-        Press("ORDERS", Key(ConsoleKey.Enter));
         Press("THE PIT WALL SCREEN", Key(ConsoleKey.F2));
         Press("BACK TO THE RACE", Key(ConsoleKey.F1));
         Press("HELP", Char('?'));
@@ -370,6 +369,7 @@ public sealed class RaceTutorialTests
         Assert.Contains("TUTORIAL · 11/11 · YOU'RE READY", console.Output);
         Assert.DoesNotContain("TUTORIAL · 2/11 · YOUR CARS", console.Output);
         Assert.DoesNotContain("TUTORIAL · 3/11 · PACE", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 4/11 · ORDERS", console.Output);
         Assert.DoesNotContain("TUTORIAL · 7/11 · RACE SPEED", console.Output);
         Assert.DoesNotContain("TUTORIAL · 9/11 · WAIT FOR THE CALL", console.Output);
         Assert.DoesNotContain("TUTORIAL · 10/11 · PIT STOPS", console.Output);
@@ -379,8 +379,7 @@ public sealed class RaceTutorialTests
 
     private static ConsoleKeyInfo Key(ConsoleKey key) => new('\0', key, false, false, false);
 
-    private static ConsoleKeyInfo[] Type(string text) =>
-        text.Select(Char).Append(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false)).ToArray();
+    private static ConsoleKeyInfo[] Order(string order) => MenuKeys.Keys(MenuKeys.Race(order)).ToArray();
 
     /// <summary>
     /// The tutorial race with a player who presses each key once its condition

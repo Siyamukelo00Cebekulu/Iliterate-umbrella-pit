@@ -3,8 +3,8 @@ using System.Globalization;
 namespace PaddockMaster.Cli.RaceDisplay.Commands;
 
 /// <summary>
-/// Reads a typed pit-wall line. Car commands never name a car: they act on
-/// the car picked with 1 or 2, which the controller fills in.
+/// Reads an order in words, as the order menu sends it. Car orders never name
+/// a car: they act on the car picked with 1 or 2, which the controller fills in.
 /// </summary>
 public static class CommandParser
 {
@@ -33,7 +33,7 @@ public static class CommandParser
             return Success(new ShowHelpCommand(topic.Length == 0 ? null : topic));
         }
 
-        // Pause and resume must be typed in full so they never steal the
+        // Pause and resume must be given in full so they never steal the
         // existing `pa`/`p`/`r` abbreviations for pace, pit, and radio.
         if (tokens[0].Equals("pause", StringComparison.OrdinalIgnoreCase) ||
             tokens[0].Equals("resume", StringComparison.OrdinalIgnoreCase))
