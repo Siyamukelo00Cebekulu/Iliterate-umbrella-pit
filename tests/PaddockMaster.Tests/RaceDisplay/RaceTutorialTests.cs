@@ -1,4 +1,3 @@
-using System.Threading.Channels;
 using PaddockMaster.Cli;
 using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
@@ -320,16 +319,9 @@ public sealed class RaceTutorialTests
         script.Add((() => host?.IsHelpOpen == true, Key(ConsoleKey.Escape)));
         Press("PIT STOPS", Char('y'));
 
-        host = RaceViewer.CreateTutorialHost(
-            console,
-            RaceViewer.TutorialLaps,
-            seed,
-            new Theme(noColor: true),
-            new RacePacer(async (_, _) => await Task.Yield()),
-            new ScriptedKeys(script),
-            // A slow frame once the last card is up: the rest of the race runs
-            // between two frames, as it can on a busy machine.
-            (_, token) => Task.Delay(At("YOU'RE READY") ? 500 : 1, token));
+        // Once the last card is up the screen draws nothing until the flag: the
+        // rest of the race runs between two frames, as it can on a busy machine.
+        host = CreateHost(console, seed, script, raceAlone: () => At("YOU'RE READY"));
 
         await host.RunAsync(1).WaitAsync(TimeSpan.FromSeconds(60));
 
@@ -369,14 +361,7 @@ public sealed class RaceTutorialTests
         Press("HELP", Char('?'));
         script.Add((() => host?.IsHelpOpen == true, Key(ConsoleKey.Escape)));
 
-        host = RaceViewer.CreateTutorialHost(
-            console,
-            RaceViewer.TutorialLaps,
-            7,
-            new Theme(noColor: true),
-            new RacePacer(async (_, _) => await Task.Yield()),
-            new ScriptedKeys(script),
-            (_, token) => Task.Delay(1, token));
+        host = CreateHost(console, 7, script, raceAlone: () => false);
 
         // Picked 4x on the speed menu, as a season race does.
         await host.RunAsync(4).WaitAsync(TimeSpan.FromSeconds(60));
@@ -397,29 +382,46 @@ public sealed class RaceTutorialTests
     private static ConsoleKeyInfo[] Type(string text) =>
         text.Select(Char).Append(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false)).ToArray();
 
-    /// <summary>Sends each key once its condition holds, like a player reading the card first.</summary>
-    private sealed class ScriptedKeys : IRaceKeyInput
+    /// <summary>
+    /// The tutorial race with a player who presses each key once its condition
+    /// holds, like someone reading the card first. The race and the screen take
+    /// strict turns, so the race cannot run past a card on a slow machine. When
+    /// <paramref name="raceAlone"/> turns true the race runs to the flag at once.
+    /// </summary>
+    private static PitWallScreenHost CreateHost(
+        TestConsole console,
+        int seed,
+        IReadOnlyList<(Func<bool> Ready, ConsoleKeyInfo Key)> script,
+        Func<bool> raceAlone)
     {
-        private readonly IReadOnlyList<(Func<bool> Ready, ConsoleKeyInfo Key)> _script;
-
-        public ScriptedKeys(IReadOnlyList<(Func<bool> Ready, ConsoleKeyInfo Key)> script)
-        {
-            _script = script;
-        }
-
-        public async Task ReadKeysAsync(ChannelWriter<ConsoleKeyInfo> writer, CancellationToken cancellationToken)
-        {
-            foreach ((Func<bool> ready, ConsoleKeyInfo key) in _script)
+        RaceSimulationSession session = RaceViewer.CreateTutorialSession(RaceViewer.TutorialLaps, seed);
+        int next = 0;
+        bool alone = false;
+        var clock = new LockstepRaceClock(
+            () => session.IsFinished,
+            writer =>
             {
-                while (!ready())
+                if (next < script.Count && script[next].Ready())
                 {
-                    await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+                    writer.TryWrite(script[next++].Key);
                 }
-
-                writer.TryWrite(key);
-            }
-
-            writer.TryComplete();
-        }
+            });
+        return new PitWallScreenHost(
+            console,
+            session,
+            Guid.Empty,
+            new Theme(noColor: true),
+            new RacePacer((slice, token) => alone ? Task.CompletedTask : clock.PacerDelay(slice, token)),
+            clock,
+            frameDelay: (frame, token) =>
+            {
+                // Set while the race waits its turn, so it sees this on its next one.
+                alone |= raceAlone();
+                return clock.HostDelay(frame, token);
+            },
+            tutorial: new RaceTutorial())
+        {
+            WaitAtFlag = false
+        };
     }
 }

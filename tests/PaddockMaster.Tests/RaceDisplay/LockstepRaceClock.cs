@@ -51,13 +51,14 @@ internal sealed class LockstepRaceClock : IRaceKeyInput
         }
 
         _pacerStarted = true;
-        await _pacerTurn.WaitAsync(cancellationToken);
+        // Never back on xUnit's own threads, which longer tests can hold for many seconds.
+        await _pacerTurn.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task HostDelay(TimeSpan frame, CancellationToken cancellationToken)
     {
         _pacerTurn.Release();
-        while (!await _hostTurn.WaitAsync(TimeSpan.FromMilliseconds(20), cancellationToken))
+        while (!await _hostTurn.WaitAsync(TimeSpan.FromMilliseconds(20), cancellationToken).ConfigureAwait(false))
         {
             if (_finished())
             {
