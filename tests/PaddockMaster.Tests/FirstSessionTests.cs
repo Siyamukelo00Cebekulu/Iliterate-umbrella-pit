@@ -306,7 +306,7 @@ public sealed class FirstSessionTests : IDisposable
 
         string text = string.Join('\n', LastFrame(console.Output));
         Assert.Contains("Season started.", text);
-        Assert.Contains("Back to factory", text);
+        Assert.Contains("Exit", text);
         Assert.Contains("TUTORIAL 1 OF 8 · TEAM HQ", text);
     }
 
@@ -390,7 +390,8 @@ public sealed class FirstSessionTests : IDisposable
         // Only the session that is due shows, locked, with no sim beside it.
         Assert.Equal(tutorial.WeekendLock, Item(items, "Practice").Locked);
         Assert.DoesNotContain(items, item => item.Label is "Qualifying" or "Start the race" or
-            "Sim practice" or "Sim qualifying" or "Tutorial race");
+            "Sim practice" or "Sim qualifying");
+        Assert.Equal(tutorial.WeekendLock, Item(items, "Tutorial race").Locked);
 
         tutorial.Complete(TutorialStop.Practice);
         items = HomeMenu.Build(session, tutorial);
@@ -404,7 +405,8 @@ public sealed class FirstSessionTests : IDisposable
         tutorial.Complete(TutorialStop.Race);
         items = HomeMenu.Build(session, tutorial);
         Assert.DoesNotContain(items, item => item.Label.StartsWith("Try ", StringComparison.Ordinal));
-        Assert.All(items, item => Assert.Null(item.Locked));
+        // Nothing waits for the tutorial any more; the summary waits for a race.
+        Assert.Equal("Race summary", Assert.Single(items, item => item.Locked is not null).Label);
         Assert.Equal("Practice", items[HomeLayout.From(items).Primary!.Value].Label);
         Assert.Contains(items, item => item.Label == "Sim practice");
     }
@@ -434,7 +436,8 @@ public sealed class FirstSessionTests : IDisposable
         Assert.Contains("Try practice comes first.", text);
         Assert.Contains("× Try the race", text);
         Assert.Contains("× Practice", text);
-        Assert.Contains("Back to factory", text);
+        Assert.Contains("× Tutorial race", text);
+        Assert.Contains("Exit", text);
         Assert.Contains("TUTORIAL 6 OF 8 · NEXT: PRACTICE", text);
     }
 

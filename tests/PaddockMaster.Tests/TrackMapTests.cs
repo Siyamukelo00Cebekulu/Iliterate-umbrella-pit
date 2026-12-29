@@ -203,7 +203,7 @@ public sealed class TrackMapTests
             Assert.All(frame, line => Assert.Equal(BootSequence.Width, Visible(line)));
         });
         string last = string.Join('\n', frames[^1].Select(Plain));
-        Assert.Contains("NORTHSTAR", last);
+        Assert.Contains("Northstar", last);
         Assert.Contains("ROUND 1 OF 10", last);
         Assert.Contains("ENTERING TEAM HQ", last);
 

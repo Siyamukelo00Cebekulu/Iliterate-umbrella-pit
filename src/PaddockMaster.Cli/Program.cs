@@ -281,12 +281,12 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         {
             'C' => "Car & parts",
             'S' => "Staff",
-            'V' => "View",
+            'V' => HomeMenu.TeamViewLabel,
             'G' => "Circuit guide",
             'R' => RivalTeamsRenderer.MenuLabel,
             _ => null
         };
-        return label is not null && (label == "View" || items.Any(item => item.Label == label)) ? label : null;
+        return label is not null && items.Any(item => item.Label == label && item.Locked is null) ? label : null;
     }
 
     void SaveCareer()
@@ -386,9 +386,6 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 ReadingAScreen();
                 screen.SetStatus("Tutorial from step 1: follow the card at the foot of the screen.", StatusKind.Good);
                 break;
-            case "Drivers":
-                TeamView(TeamTab.Drivers);
-                break;
             case "Driver market":
                 DriverMarket();
                 break;
@@ -401,30 +398,12 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             case RivalTeamsRenderer.MenuLabel:
                 RivalTeams();
                 break;
-            case "Standings":
-                TeamView(TeamTab.Standings);
-                break;
-            case "Finances":
-                TeamView(TeamTab.Finances);
-                break;
             case "Facilities":
             case "Upgrade facility":
                 TeamView(TeamTab.Facilities);
                 break;
-            case "View":
+            case HomeMenu.TeamViewLabel:
                 TeamView();
-                break;
-            case "Calendar":
-            case "Season calendar":
-                if (session.GetSnapshot().Team is null)
-                {
-                    screen.ShowSection(DashboardSection.Calendar);
-                }
-                else
-                {
-                    TeamView(TeamTab.Calendar);
-                }
-
                 break;
             case CarSetupScreen.MenuLabel:
                 GameState beforeSetup = session.State;
@@ -447,13 +426,18 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                         "Official   44 to 71 laps, about two stops"
                     },
                     initial: (int)session.State.RaceLength,
-                    detail: "Changes every round whose weekend has not begun. A lap takes 30 seconds at 1x.");
+                    detail: (session.State.Season is null
+                            ? "Counts from round 1."
+                            : session.RaceLengthFromRound is int from
+                                ? $"Counts from round {from}: a weekend that has begun keeps its laps."
+                                : "Counts from next season: every weekend left has begun.") +
+                        " A lap takes 30 seconds at 1x.");
                 if (pickedLength is int lengthIndex && lengths[lengthIndex] != session.State.RaceLength)
                 {
                     CommandResult changed = session.Execute(new SetRaceLengthCommand(lengths[lengthIndex]));
                     SaveCareer();
                     screen.SetStatus(
-                        changed.Error ?? $"Races now run {HomeMenu.Name(session.State.RaceLength)}. Autosaved.",
+                        changed.Error ?? HomeMenu.LengthChanged(session),
                         changed.Succeeded ? StatusKind.Good : StatusKind.Bad);
                 }
 
@@ -491,25 +475,11 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
 
                 return;
             }
-            case "Advance to Management":
-            case "Back to factory":
-            case "Return to Management":
+            case HomeMenu.SetUpLabel:
                 Report(
                     session.Execute(new AdvancePhaseCommand(GamePhase.Management)),
-                    "Back at the factory: sign drivers, develop the car, then Continue race weekend.",
-                    "Unable to go back to the factory.");
-                break;
-            case "Continue race weekend":
-                Report(
-                    session.Execute(new AdvancePhaseCommand(GamePhase.RaceWeekend)),
-                    "Race weekend: run practice, then the race.",
-                    "Unable to return to the race weekend.");
-                break;
-            case "Continue between-races":
-                Report(
-                    session.Execute(new AdvancePhaseCommand(GamePhase.BetweenRaces)),
-                    "Between races.",
-                    "Unable to go to between races.");
+                    "The team is set up: the markets and the car are open. Start season when ready.",
+                    "Unable to set up the team.");
                 break;
             case "Apply recurring costs":
                 Report(
@@ -555,7 +525,9 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             case "Advance to next season event":
                 Report(
                     session.Execute(new AdvanceToNextSeasonEventCommand()),
-                    "On to the next round.",
+                    session.State.Season is Season { CurrentEventIndex: var round } moved
+                        ? $"Round {round + 1}, {SeasonCalendar.Find(moved.Calendar[round].Name).Name}: practice is next."
+                        : "On to the next round.",
                     "Unable to advance.");
                 break;
             case "Practice":
@@ -591,12 +563,13 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             case "Circuit guide":
             {
                 Season guideSeason = session.State.Season!;
-                SeasonEvent guideEvent = guideSeason.Calendar[guideSeason.CurrentEventIndex];
+                int guideRound = session.NextRaceIndex ?? guideSeason.CurrentEventIndex;
+                SeasonEvent guideEvent = guideSeason.Calendar[guideRound];
                 Circuit guideCircuit = SeasonCalendar.Find(guideEvent.Name);
                 tutorial.Visit(TutorialStop.Practice);
                 IReadOnlyList<string> lines = new CircuitPreviewRenderer(theme).Lines(
                     guideCircuit,
-                    guideSeason.CurrentEventIndex + 1,
+                    guideRound + 1,
                     guideSeason.Calendar.Count,
                     guideEvent.LapCount,
                     session.GetWeekendForecast(),
@@ -605,7 +578,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 screen.ShowPage($"Circuit guide · {guideCircuit.Name}", new Markup(string.Join("\n", lines)));
                 break;
             }
-            case "Sign driver":
+            case HomeMenu.SignDriverLabel:
                 DriverMarket();
                 break;
             case "Release driver":
@@ -668,7 +641,8 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 (index, width) => view.Body(session.GetSnapshot(), current, index, width, screen.BodyRows, car),
                 TeamViewRenderer.Hints(current),
                 key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab ||
-                    (current is TeamTab.Drivers or TeamTab.Staff && char.ToUpperInvariant(key.KeyChar) == 'M') ||
+                    TeamViewRenderer.ForKey(key.KeyChar) is not null ||
+                    (current == TeamTab.Drivers && char.ToUpperInvariant(key.KeyChar) == 'M') ||
                     (current == TeamTab.Car && char.ToUpperInvariant(key.KeyChar) == 'P'),
                 index => TeamViewRenderer.Advice(session.GetSnapshot(), current, index, car));
             if (picked is not var (key, selected))
@@ -683,6 +657,12 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 bool back = key.Key == ConsoleKey.LeftArrow ||
                     (key.Key == ConsoleKey.Tab && key.Modifiers.HasFlag(ConsoleModifiers.Shift));
                 tab = TeamViewRenderer.Step(current, back ? -1 : 1);
+                continue;
+            }
+
+            if (TeamViewRenderer.ForKey(key.KeyChar) is TeamTab wanted)
+            {
+                tab = wanted;
                 continue;
             }
 
@@ -705,12 +685,6 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                     break;
                 case TeamTab.Facilities when key.Key == ConsoleKey.Enter:
                     UpgradeFacility(selected);
-                    break;
-                case TeamTab.Staff when char.ToUpperInvariant(key.KeyChar) == 'M':
-                    StaffMarket();
-                    break;
-                case TeamTab.Staff when key.Key == ConsoleKey.Enter:
-                    StaffScreen();
                     break;
             }
         }
@@ -735,7 +709,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 "Staff",
                 StaffRenderer.SeatCount,
                 selected,
-                (index, width) => renderer.Roster(session.GetSnapshot(), index, width),
+                (index, width) => renderer.Roster(session.GetSnapshot(), index, width, screen.BodyRows),
                 StaffRenderer.RosterHints,
                 key => char.ToUpperInvariant(key.KeyChar) is 'M' or 'F' or 'V',
                 _ => StaffRenderer.Advice(session.GetSnapshot()));
@@ -754,7 +728,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                     TeamView(TeamTab.Drivers);
                     break;
                 case 'M':
-                    StaffMarket(role, seat);
+                    RoleMarket(role, seat);
                     break;
                 case 'F' when member is not null:
                     ReleaseStaff(member);
@@ -773,7 +747,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
     {
         if (member is null)
         {
-            StaffMarket(role, seat);
+            RoleMarket(role, seat);
             return;
         }
 
@@ -793,7 +767,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             }));
         }
 
-        options.Add(("Find a replacement in the market", () => StaffMarket(role, seat)));
+        options.Add(("Find a replacement in the market", () => RoleMarket(role, seat)));
         options.Add(($"Release {member.Name} (severance {CarPartsRenderer.Money(member.Severance)})", () => ReleaseStaff(member)));
         options.Add(("Back", () => { }));
         int? answer = screen.Choose(
@@ -822,8 +796,27 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         }
     }
 
-    // The staff market: LEFT/RIGHT for the role, UP/DOWN for a candidate.
-    void StaffMarket(string? role = null, int seat = 0)
+    // The staff market's front page: every role with its best upgrade. ENTER
+    // opens the role's candidates; signing someone comes back here.
+    void StaffMarket()
+    {
+        var renderer = new StaffRenderer(theme);
+        int role = 0;
+        while (screen.Browse(
+            "Staff market",
+            StaffRules.Roles.Count,
+            role,
+            (index, width) => renderer.Overview(session.GetSnapshot(), index, width, screen.BodyRows),
+            StaffRenderer.OverviewHints) is (_, int picked))
+        {
+            role = picked;
+            RoleMarket(StaffRules.Roles[role].Name);
+        }
+    }
+
+    // The candidates for one role: LEFT/RIGHT for another role, UP/DOWN for a
+    // candidate. Closes once someone signs.
+    void RoleMarket(string role, int seat = 0)
     {
         var renderer = new StaffRenderer(theme);
         int roleIndex = Math.Max(0, StaffRules.Roles.ToList().FindIndex(item => item.Name == role));
@@ -836,7 +829,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 "Staff market",
                 StaffRenderer.Candidates(session.GetSnapshot(), current).Count,
                 selectedByRole.GetValueOrDefault(current),
-                (index, width) => renderer.Market(session.GetSnapshot(), current, index, currentSeat, width),
+                (index, width) => renderer.Market(session.GetSnapshot(), current, index, currentSeat, width, screen.BodyRows),
                 StaffRenderer.MarketHints,
                 key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab);
             if (picked is not var (key, selected))
@@ -1117,7 +1110,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 "Driver market",
                 DriverMarketRenderer.Drivers(session.GetSnapshot()).Count,
                 selected,
-                (index, width) => renderer.Body(session.GetSnapshot(), index, width),
+                (index, width) => renderer.Body(session.GetSnapshot(), index, width, screen.BodyRows),
                 DriverMarketRenderer.Hints,
                 advice: _ => DriverMarketRenderer.Advice(session.GetSnapshot()));
             if (picked is not var (_, index))
@@ -1145,7 +1138,8 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 continue;
             }
 
-            if (SignDriver(snapshot, drivers[index]))
+            // With a seat still empty, the market stays open for the second driver.
+            if (SignDriver(snapshot, drivers[index]) && DriverMarketRenderer.SeatsFull(session.GetSnapshot()))
             {
                 return;
             }

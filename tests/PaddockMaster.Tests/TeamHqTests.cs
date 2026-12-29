@@ -56,15 +56,15 @@ public sealed class TeamHqTests
         Assert.True(session.Execute(new StartSeasonCommand(8, 8)).Succeeded);
 
         Assert.Equal("Practice", Primary(session));
-        Assert.Equal(new[] { "Sim practice", "Tutorial race", "Back to factory" }, SeasonColumn(session));
+        Assert.Equal(new[] { "Sim practice", "Race summary", "Tutorial race" }, SeasonColumn(session));
 
         Assert.True(session.Execute(new RunTrackSessionCommand(SessionKind.Practice, Simulate: true)).Succeeded);
         Assert.Equal("Qualifying", Primary(session));
-        Assert.Equal(new[] { "Sim qualifying", "Tutorial race", "Back to factory" }, SeasonColumn(session));
+        Assert.Equal(new[] { "Sim qualifying", "Race summary", "Tutorial race" }, SeasonColumn(session));
 
         Assert.True(session.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true)).Succeeded);
         Assert.Equal("Start the race", Primary(session));
-        Assert.Equal(new[] { "Tutorial race", "Back to factory" }, SeasonColumn(session));
+        Assert.Equal(new[] { "Race summary", "Tutorial race" }, SeasonColumn(session));
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public sealed class TeamHqTests
         Assert.Contains("Sim practice", text);
         Assert.DoesNotContain("Sim qualifying", text);
         Assert.DoesNotContain("Start the race", text);
-        Assert.Contains("Back to factory", text);
+        Assert.DoesNotContain("factory", text);
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public sealed class TeamHqTests
         // Info, action and system items alike are regular text: the frame's
         // amber, or the terminal default after a styled stretch ends.
         string[] regular = { "\u001b[38;2;255;176;0m", "\u001b[0m" };
-        foreach (string item in new[] { "Drivers", "Driver market", "Sim practice", "Back to factory", "Finances", "Exit" })
+        foreach (string item in new[] { "Team view", "Driver market", "Sim practice", "Tutorial race", "Help", "Exit" })
         {
             Assert.Contains(StyleBefore(output, "   " + item), regular);
         }

@@ -154,13 +154,17 @@ public static class CarDevelopment
                 : "Closed: the fitted design went another way.";
         }
 
-        if (ProjectsOf(team).Count >= Slots(team))
+        if (SlotsFreeIn(team) is int races)
         {
-            return "All development slots are busy.";
+            return $"Slots full: next free in {races} race{(races == 1 ? string.Empty : "s")}.";
         }
 
         return null;
     }
+
+    /// <summary>Races until a project slot opens when all of them are taken; null when one is free now.</summary>
+    public static int? SlotsFreeIn(Team team) =>
+        ProjectsOf(team).Count < Slots(team) ? null : ProjectsOf(team).Min(project => project.RacesRemaining);
 
     /// <summary>Chance of success in percent, from the supporting facility and the staff.</summary>
     public static int SuccessChance(Team team, PartSpec spec)

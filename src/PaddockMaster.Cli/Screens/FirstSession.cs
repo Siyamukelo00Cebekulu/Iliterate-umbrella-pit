@@ -202,7 +202,7 @@ public sealed class FirstSessionTutorial
             "Press `V` for the team view"),
         TutorialStop.TeamView => new(5, "TEAM VIEW", new[]
             {
-                "Nine tabs, one team: drivers to calendar. {LEFT/RIGHT} flips between",
+                "Eight tabs, one team: drivers to history. {LEFT/RIGHT} flips between",
                 "them, and the lit tab is where you are. Each tab lists its own keys."
             },
             "`RIGHT` for the next tab, `ESC` when you are done"),

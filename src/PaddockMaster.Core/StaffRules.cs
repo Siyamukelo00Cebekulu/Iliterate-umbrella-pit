@@ -332,10 +332,36 @@ public static class StaffRules
             : member;
     }
 
+    /// <summary>
+    /// <paramref name="name"/> if nobody has it, else the next free name after
+    /// it in a fixed order. The name it returns is added to <paramref name="taken"/>.
+    /// </summary>
+    internal static string Unique(string name, ISet<string> taken)
+    {
+        int count = FirstNames.Length * LastNames.Length;
+        int start = StableHash(name) % count;
+        string free = name;
+        // The step shares no factor with the 900 names, so it tries them all.
+        for (int tries = 0; taken.Contains(free) && tries < count; tries++)
+        {
+            int index = (start + tries * 371) % count;
+            free = $"{FirstNames[index / LastNames.Length]} {LastNames[index % LastNames.Length]}";
+        }
+
+        taken.Add(free);
+        return free;
+    }
+
     /// <summary>A new member of staff with a generated name, age and contract.</summary>
-    public static Staff Generate(SeededRandom random, string role, int seat, int rating)
+    /// <param name="taken">Names already in use: a clash gets the next free one, without more dice.</param>
+    public static Staff Generate(SeededRandom random, string role, int seat, int rating, ISet<string>? taken = null)
     {
         string name = $"{FirstNames[random.NextInt(0, FirstNames.Length)]} {LastNames[random.NextInt(0, LastNames.Length)]}";
+        if (taken is not null)
+        {
+            name = Unique(name, taken);
+        }
+
         return new Staff(
             random.NextGuid(),
             name,
@@ -352,9 +378,15 @@ public static class StaffRules
 
     /// <summary>
     /// Tops the market up to <see cref="CandidatesPerRole"/> free agents per
-    /// role. A better HR manager finds better candidates.
+    /// role. A better HR manager finds better candidates. Nobody new shares a
+    /// name with someone on the market or in <paramref name="employed"/>.
     /// </summary>
-    public static IReadOnlyList<Staff> RefreshMarket(IReadOnlyList<Staff>? market, int seed, int round, int hrRating)
+    public static IReadOnlyList<Staff> RefreshMarket(
+        IReadOnlyList<Staff>? market,
+        int seed,
+        int round,
+        int hrRating,
+        IEnumerable<string>? employed = null)
     {
         var random = new SeededRandom(StableHash($"market:{seed}:{round}"));
         var pool = (market ?? Array.Empty<Staff>()).ToList();
@@ -371,13 +403,15 @@ public static class StaffRules
             }
         }
 
+        var taken = new HashSet<string>(
+            pool.Select(member => member.Name).Concat(employed ?? Array.Empty<string>()), StringComparer.Ordinal);
         int shift = (hrRating - 60) / 5;
         foreach (StaffRoleInfo role in Roles)
         {
             while (pool.Count(member => member.Role == role.Name) < CandidatesPerRole)
             {
                 int rating = Math.Clamp(random.NextInt(42, 84) + shift, 35, 92);
-                pool.Add(Generate(random, role.Name, 0, rating) with { RacesRemaining = 0 });
+                pool.Add(Generate(random, role.Name, 0, rating, taken) with { RacesRemaining = 0 });
             }
         }
 

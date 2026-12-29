@@ -23,7 +23,7 @@ public sealed class NewCareerTests
             game.Press("S");
             game.See("TEAM HQ", "Tutorial skipped");
 
-            game.Choose("ADVANCE TO MANAGEMENT");
+            game.Choose("SET UP YOUR TEAM");
             game.See("START SEASON");
             game.Choose("Rival teams");
             game.See("RIVAL TEAMS", "CONSTRUCTORS");
@@ -61,7 +61,7 @@ public sealed class NewCareerTests
 
             // The race saved itself; this change is not saved until the game asks.
             game.Choose("NEXT ROUND");
-            game.See("ROUND 2 OF 10");
+            game.See("ROUND 2 OF 10", "PRACTICE · ");
             game.Choose("Exit");
             game.See("Save and quit");
             game.Choose("Save and quit");
@@ -80,7 +80,7 @@ public sealed class NewCareerTests
         {
             game.See("CONTINUE");
             game.Choose("CONTINUE");
-            game.See("TEAM HQ", TeamName.ToUpperInvariant(), "ROUND 2 OF 10");
+            game.See("TEAM HQ", TeamName, "ROUND 2 OF 10", "PRACTICE · ");
             game.Choose("Exit");
             game.See("CONTINUE");
             game.Choose("EXIT");

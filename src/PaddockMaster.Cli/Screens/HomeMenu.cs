@@ -2,9 +2,20 @@ using PaddockMaster.Core;
 
 namespace PaddockMaster.Cli.Screens;
 
-/// <summary>The Team HQ menu for the current phase: the main action first, then the groups.</summary>
+/// <summary>
+/// The Team HQ menu: one menu all year. The main action follows the season,
+/// and the four columns under it keep the same items in the same places; what
+/// cannot be used yet is locked and says why.
+/// </summary>
 public static class HomeMenu
 {
+    public const string SetUpLabel = "Set up your team";
+    public const string TeamViewLabel = "Team view";
+    public const string SignDriverLabel = "Sign a driver";
+    private const string SeasonGroup = "SEASON";
+    private const string TeamGroup = "TEAM";
+    private const string CarGroup = "CAR";
+    private const string OfficeGroup = "OFFICE";
     public const string RaceLengthLabel = "Race length";
 
     /// <summary>The setting in words, as the menu and its status line show it.</summary>
@@ -15,6 +26,26 @@ public static class HomeMenu
         _ => "short, 20 laps"
     };
 
+    /// <summary>The status line after a change: which round it starts with, and what the weekend under way keeps.</summary>
+    public static string LengthChanged(GameSession session)
+    {
+        string length = Name(session.State.RaceLength);
+        if (session.State.Season is not Season season || session.RaceLengthFromRound == 1)
+        {
+            return $"Races now run {length}. Autosaved.";
+        }
+
+        if (session.RaceLengthFromRound is not int from)
+        {
+            return $"From next season: {length}. The last weekend has begun. Autosaved.";
+        }
+
+        SeasonEvent current = season.Calendar[season.CurrentEventIndex];
+        return $"From round {from}: {length}." +
+            (current.RaceCompleted ? string.Empty : $" {SeasonCalendar.Find(current.Name).Name} keeps its {current.LapCount} laps.") +
+            " Autosaved.";
+    }
+
     /// <param name="tutorial">
     /// The career's first-session tutorial. While it runs, the rehearsal
     /// weekend leads the menu and the season's own sessions are locked; once
@@ -22,40 +53,25 @@ public static class HomeMenu
     /// </param>
     public static List<MenuItem> Build(GameSession session, FirstSessionTutorial? tutorial = null)
     {
-        const string Team = "TEAM";
-        const string Car = "CAR";
-        const string SeasonGroup = "SEASON";
-        const string Office = "OFFICE";
         var items = new List<MenuItem>();
         GameState state = session.State;
         Season? season = state.Season;
         SeasonEvent? current = season is not null && season.CurrentEventIndex < season.Calendar.Count
             ? season.Calendar[season.CurrentEventIndex]
             : null;
-        bool raceOpen = current is { RaceCompleted: false };
-        string nextName = current is null ? string.Empty : SeasonCalendar.Find(current.Name).Name;
-
-        // The rehearsal weekend comes first, one session at a time.
-        if (tutorial?.Current is TutorialStop step && step >= TutorialStop.Practice)
+        string? setUp = state.Phase == GamePhase.TeamCreation ? $"{SetUpLabel} first." : null;
+        // While the tutorial runs, the season's own sessions wait for it.
+        string? wait = tutorial?.WeekendLock;
+        // Nothing races without two drivers, so signing one comes before the rest.
+        string? noDrivers = setUp is null && season?.Review is null && !DriverContractRules.HasValidLineup(state.PlayerTeam)
+            ? "You need two drivers to race: sign one first."
+            : null;
+        if (noDrivers is not null)
         {
-            const string Rehearsal = "tutorial weekend · nothing counts";
-            if (step == TutorialStop.Practice)
-            {
-                items.Add(new(FirstSessionTutorial.TryPractice, MenuKind.Race, SeasonGroup, Rehearsal));
-            }
-
-            if (step <= TutorialStop.Qualifying)
-            {
-                items.Add(new(FirstSessionTutorial.TryQualifying, MenuKind.Race, SeasonGroup, Rehearsal,
-                    step < TutorialStop.Qualifying ? $"{FirstSessionTutorial.TryPractice} comes first." : null));
-            }
-
-            items.Add(new(FirstSessionTutorial.TryRace, MenuKind.Race, SeasonGroup, Rehearsal,
-                step < TutorialStop.Race ? $"{FirstSessionTutorial.TryQualifying} comes first." : null));
+            items.Add(new(SignDriverLabel, MenuKind.Race, SeasonGroup, "you need two to race"));
         }
 
-        // While the tutorial runs, the season's own sessions wait for it.
-        string? locked = tutorial?.WeekendLock;
+        AddRehearsal(items, tutorial);
 
         // After the last race the board's review and the next season lead;
         // otherwise the first open Race item is the main action on the green bar.
@@ -70,154 +86,115 @@ public static class HomeMenu
                     $"season {review.Season + 1} · deals, car and money roll over"));
             }
         }
+        else if (setUp is not null)
+        {
+            items.Add(new(SetUpLabel, MenuKind.Race, SeasonGroup, "opens the car, the markets and the season"));
+        }
+        else if (season is null)
+        {
+            SeasonReview? last = state.CareerHistory?.LastOrDefault()?.Review;
+            items.Add(new("Start season", MenuKind.Race, SeasonGroup,
+                last is null
+                    ? $"{SeasonCalendar.Circuits.Count} rounds from {SeasonCalendar.Circuits[0].Name}"
+                    : $"season {state.SeasonNumber} · board target P{last.NextConstructorsTarget} · {SeasonCalendar.Circuits.Count} rounds",
+                noDrivers));
+        }
+        else if (current is { RaceCompleted: false })
+        {
+            AddSessions(items, current, wait ?? noDrivers);
+        }
         else
         {
-            AddPhaseItems(items, state, season, current, raceOpen, nextName, locked);
+            items.Add(new("Next round", MenuKind.Race, SeasonGroup,
+                session.NextRaceIndex is int next
+                    ? $"on to {SeasonCalendar.Find(season.Calendar[next].Name).Name}"
+                    : "the season's last round is done",
+                noDrivers));
         }
 
-        if (season?.Calendar.Any(seasonEvent => seasonEvent.Report is not null) == true)
-        {
-            items.Add(new("Race summary", MenuKind.Info, SeasonGroup));
-        }
+        items.Add(new("Race summary", MenuKind.Info, SeasonGroup, "how the last race was won and lost",
+            season?.Calendar.Any(seasonEvent => seasonEvent.Report is not null) == true ? null : "Opens after your first race."));
+        items.Add(new("Tutorial race", MenuKind.Info, SeasonGroup, "learn the pit wall; no effect on your career", wait));
 
-        items.Add(new("Drivers", MenuKind.Info, Team));
-        if (state.Phase != GamePhase.TeamCreation)
-        {
-            items.Add(new("Driver market", MenuKind.Action, Team));
-        }
+        items.Add(new(TeamViewLabel, MenuKind.Info, TeamGroup, "drivers, car, money, sponsors, standings, calendar, history"));
+        items.Add(new("Driver market", MenuKind.Action, TeamGroup, "every free driver, quickest first", setUp));
+        items.Add(new("Staff", MenuKind.Info, TeamGroup, "your thirteen seats and what each person changes"));
+        items.Add(new("Staff market", MenuKind.Action, TeamGroup, "all twelve roles and the best upgrade for each", setUp));
+        items.Add(new(RivalTeamsRenderer.MenuLabel, MenuKind.Info, TeamGroup, "their drivers and staff, and who you could poach",
+            state.AiTeams is { Count: > 0 } ? null : setUp ?? "There are no rivals yet."));
 
-        items.Add(new("Staff", MenuKind.Info, Team));
-        if (state.Phase != GamePhase.TeamCreation)
-        {
-            items.Add(new("Staff market", MenuKind.Action, Team));
-        }
+        items.Add(new("Car & parts", MenuKind.Action, CarGroup, "wear, repairs and upgrades", setUp));
+        items.Add(new("Facilities", MenuKind.Action, CarGroup, "factory and wind tunnel", setUp));
+        items.Add(new("Circuit guide", MenuKind.Info, CarGroup, "the next track, corner by corner",
+            session.NextRaceIndex is null ? setUp ?? "Opens when the season starts." : null));
+        items.Add(new(CarSetupScreen.MenuLabel, MenuKind.Action, CarGroup, current?.Weekend?.Grid is null
+                ? "wings, suspension, gears, brakes, tyres"
+                : "parc ferme: look only",
+            setUp ?? wait ?? (current is { RaceCompleted: false } ? null : "Opens at the next race weekend.")));
 
-        items.Add(new("Standings", MenuKind.Info, Team));
-        if (state.AiTeams is { Count: > 0 })
-        {
-            items.Add(new(RivalTeamsRenderer.MenuLabel, MenuKind.Info, Team));
-        }
-
-        if (state.Phase != GamePhase.TeamCreation)
-        {
-            items.Add(new("Car & parts", MenuKind.Action, Car));
-            items.Add(new("Facilities", MenuKind.Action, Car));
-            if (current is not null)
-            {
-                items.Add(new("Circuit guide", MenuKind.Info, Car));
-            }
-        }
-
-        items.Add(new("Finances", MenuKind.Info, Office));
-        items.Add(new("Calendar", MenuKind.Info, Office));
-        items.Add(new(RaceLengthLabel, MenuKind.Info, Office, Name(state.RaceLength)));
-        items.Add(new("Help", MenuKind.Info, Office));
+        items.Add(new(RaceLengthLabel, MenuKind.Info, OfficeGroup, $"now {Name(state.RaceLength)}"));
+        items.Add(new("Help", MenuKind.Info, OfficeGroup, "how everything works"));
         if (tutorial is { Active: false })
         {
-            items.Add(new("Tutorial", MenuKind.Info, Office));
+            items.Add(new("Tutorial", MenuKind.Info, OfficeGroup, "the guided first session, from step 1"));
         }
 
-        items.Add(new("Save game", MenuKind.System, Office));
-        items.Add(new("Exit", MenuKind.System, Office));
+        items.Add(new("Save game", MenuKind.System, OfficeGroup, "the game also saves after every race"));
+        items.Add(new("Exit", MenuKind.System, OfficeGroup, "back to the title screen"));
         return items;
     }
 
-    /// <summary>The main actions for the phase of a season still in progress.</summary>
-    private static void AddPhaseItems(
-        List<MenuItem> items,
-        GameState state,
-        Season? season,
-        SeasonEvent? current,
-        bool raceOpen,
-        string nextName,
-        string? locked)
+    /// <summary>The tutorial's rehearsal weekend, one session at a time.</summary>
+    private static void AddRehearsal(List<MenuItem> items, FirstSessionTutorial? tutorial)
     {
-        const string SeasonGroup = "SEASON";
-        switch (state.Phase)
+        const string Rehearsal = "tutorial weekend · nothing counts";
+        if (tutorial?.Current is not TutorialStop step || step < TutorialStop.Practice)
         {
-            case GamePhase.TeamCreation:
-                items.Add(new("Advance to Management", MenuKind.Race, Detail: "set up the team"));
-                break;
-            case GamePhase.Management:
-                if (season is null)
-                {
-                    SeasonReview? last = state.CareerHistory?.LastOrDefault()?.Review;
-                    items.Add(new("Start season", MenuKind.Race,
-                        Detail: last is null
-                            ? $"{SeasonCalendar.Circuits.Count} rounds from {SeasonCalendar.Circuits[0].Name}"
-                            : $"season {state.SeasonNumber} · board target P{last.NextConstructorsTarget} · {SeasonCalendar.Circuits.Count} rounds"));
-                }
-                else if (raceOpen)
-                {
-                    string stage = current!.Weekend?.Grid is not null
-                        ? "Race"
-                        : current.Weekend?.PracticeDone == true ? "Qualifying" : "Practice";
-                    items.Add(new("Continue race weekend", MenuKind.Race, Detail: $"{stage} at {nextName}"));
-                }
-                else if (current is not null)
-                {
-                    items.Add(new("Continue between-races", MenuKind.Race, Detail: $"{nextName} is done"));
-                }
+            return;
+        }
 
-                break;
-            case GamePhase.RaceWeekend:
-                if (raceOpen)
-                {
-                    // The weekend runs in order: only the session that is due
-                    // is offered, live on the green bar or simulated beside it.
-                    WeekendState? weekend = current!.Weekend;
-                    if (weekend?.Grid is not null)
-                    {
-                        items.Add(new("Start the race", MenuKind.Race, SeasonGroup,
-                            $"{nextName} · {current.LapCount} laps", locked));
-                    }
-                    else if (weekend?.PracticeDone == true)
-                    {
-                        items.Add(new("Qualifying", MenuKind.Race, SeasonGroup,
-                            $"{nextName} · Q1, Q2, Q3 · sets the grid", locked));
-                        if (locked is null)
-                        {
-                            items.Add(new("Sim qualifying", MenuKind.Race, SeasonGroup, "the team runs both cars"));
-                        }
-                    }
-                    else
-                    {
-                        items.Add(new("Practice", MenuKind.Race, SeasonGroup,
-                            $"{nextName} · laps build setup, learn the tyres", locked));
-                        if (locked is null)
-                        {
-                            items.Add(new("Sim practice", MenuKind.Race, SeasonGroup, "the team runs both cars"));
-                        }
-                    }
-                }
+        if (step == TutorialStop.Practice)
+        {
+            items.Add(new(FirstSessionTutorial.TryPractice, MenuKind.Race, SeasonGroup, Rehearsal));
+        }
 
-                if (raceOpen && locked is null)
-                {
-                    items.Add(new(CarSetupScreen.MenuLabel, MenuKind.Action, "CAR", current!.Weekend?.Grid is null
-                        ? "wings, suspension, gears, brakes, tyres"
-                        : "parc ferme: look only"));
-                }
+        if (step <= TutorialStop.Qualifying)
+        {
+            items.Add(new(FirstSessionTutorial.TryQualifying, MenuKind.Race, SeasonGroup, Rehearsal,
+                step < TutorialStop.Qualifying ? $"{FirstSessionTutorial.TryPractice} comes first." : null));
+        }
 
-                if (locked is null)
-                {
-                    items.Add(new("Tutorial race", MenuKind.Race, SeasonGroup, "learn the pit wall · no career effect"));
-                }
+        items.Add(new(FirstSessionTutorial.TryRace, MenuKind.Race, SeasonGroup, Rehearsal,
+            step < TutorialStop.Race ? $"{FirstSessionTutorial.TryQualifying} comes first." : null));
+    }
 
-                items.Add(new("Back to factory", MenuKind.System, SeasonGroup));
-                break;
-            case GamePhase.BetweenRaces:
-                if (season is not null && season.CurrentEventIndex + 1 < season.Calendar.Count)
-                {
-                    string following = SeasonCalendar.Find(season.Calendar[season.CurrentEventIndex + 1].Name).Name;
-                    items.Add(new("Next round", MenuKind.Race, Detail: $"on to {following}"));
-                }
-                else
-                {
-                    items.Add(new("Next round", MenuKind.Race, Detail: "the season's last round is done"));
-                }
+    /// <summary>
+    /// The weekend runs in order: only the session that is due is offered,
+    /// live on the green bar or simulated beside it.
+    /// </summary>
+    private static void AddSessions(List<MenuItem> items, SeasonEvent current, string? locked)
+    {
+        string circuit = SeasonCalendar.Find(current.Name).Name;
+        void Add(string label, string detail, string? sim)
+        {
+            items.Add(new(label, MenuKind.Race, SeasonGroup, $"{circuit} · {detail}", locked));
+            if (sim is not null && locked is null)
+            {
+                items.Add(new(sim, MenuKind.Race, SeasonGroup, "the team runs both cars"));
+            }
+        }
 
-                items.Add(new("Back to factory", MenuKind.System, SeasonGroup));
-                break;
+        if (current.Weekend?.Grid is not null)
+        {
+            Add("Start the race", $"{current.LapCount} laps", null);
+        }
+        else if (current.Weekend?.PracticeDone == true)
+        {
+            Add("Qualifying", "Q1, Q2, Q3 · sets the grid", "Sim qualifying");
+        }
+        else
+        {
+            Add("Practice", "laps build setup, learn the tyres", "Sim practice");
         }
     }
 }

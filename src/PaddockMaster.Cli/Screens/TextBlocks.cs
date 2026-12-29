@@ -58,6 +58,37 @@ internal static class TextBlocks
         }
     }
 
+    /// <summary>
+    /// The part of a list that fits <paramref name="room"/> lines around the
+    /// selected row, with "▲ 2 more" and "▼ 3 more" where rows are left out.
+    /// </summary>
+    public static IReadOnlyList<string> Scrolled(Theme theme, IReadOnlyList<string> rows, int selected, int room)
+    {
+        if (rows.Count <= room || room < 3)
+        {
+            return rows.Take(Math.Max(0, room)).ToArray();
+        }
+
+        string More(string arrow, int count) => theme.Muted($"{arrow} {count} more");
+        int shown = room - 2;
+        int first = Math.Clamp(selected - shown / 2, 0, rows.Count - shown);
+        // Next to an end, the arrow's line is worth more as a row.
+        if (first <= 1)
+        {
+            return rows.Take(room - 1).Append(More(theme.Ascii ? "v" : "▼", rows.Count - room + 1)).ToArray();
+        }
+
+        if (first + shown >= rows.Count - 1)
+        {
+            return rows.Skip(rows.Count - room + 1).Prepend(More(theme.Ascii ? "^" : "▲", rows.Count - room + 1)).ToArray();
+        }
+
+        return rows.Skip(first).Take(shown)
+            .Prepend(More(theme.Ascii ? "^" : "▲", first))
+            .Append(More(theme.Ascii ? "v" : "▼", rows.Count - first - shown))
+            .ToArray();
+    }
+
     public static string Pad(string text, int width) =>
         text.Length >= width ? text[..width] : text.PadRight(width);
 

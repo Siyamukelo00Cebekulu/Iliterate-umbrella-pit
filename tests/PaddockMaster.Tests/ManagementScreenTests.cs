@@ -32,7 +32,7 @@ public sealed class ManagementScreenTests
         Assert.All(frame, line => Assert.True(line.Length <= 80, line));
         string text = string.Join('\n', frame);
         Assert.Contains("PADDOCK MASTER · TEAM HQ", text);
-        Assert.Contains("NORTHSTAR", text);
+        Assert.Contains("Northstar", text);
         Assert.Contains("NEXT EVENT", text);
         Assert.Contains("BUDGET", text);
         Assert.Contains("RACES [SIL]", text);

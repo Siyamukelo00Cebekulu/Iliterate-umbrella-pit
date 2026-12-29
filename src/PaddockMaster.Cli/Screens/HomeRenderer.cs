@@ -31,10 +31,17 @@ public sealed class HomeRenderer
 
         if (width >= 60)
         {
+            // When the money is about to run out, its box takes the heavy frame and says so.
             int eventWidth = width - BudgetWidth - 2;
+            string? trouble = MoneyTrouble(snapshot);
             lines.AddRange(TextBlocks.Side(
-                TextBlocks.Box(_theme, _theme.Header("NEXT EVENT"), NextEvent(snapshot, eventWidth - 4), eventWidth, heavy: true),
-                TextBlocks.Box(_theme, _theme.Section("BUDGET"), Budget(snapshot, BudgetWidth - 4), BudgetWidth),
+                TextBlocks.Box(_theme, _theme.Header("NEXT EVENT"), NextEvent(snapshot, eventWidth - 4), eventWidth, heavy: trouble is null),
+                TextBlocks.Box(
+                    _theme,
+                    trouble is null ? _theme.Section("BUDGET") : _theme.Bad(trouble),
+                    Budget(snapshot, BudgetWidth - 4),
+                    BudgetWidth,
+                    heavy: trouble is not null),
                 eventWidth));
         }
         else
@@ -78,9 +85,20 @@ public sealed class HomeRenderer
             return "You need two drivers to race: sign one in Driver market.";
         }
 
+        if (MoneyTrouble(snapshot) is not null)
+        {
+            (int perRace, _) = TeamViewRenderer.NetPerRace(snapshot);
+            string loss = $"You lose {CarPartsRenderer.Money(-perRace)} a race";
+            return TeamViewRenderer.Runway(team.Budget, perRace) switch
+            {
+                0 => $"{loss}: can't pay for the next. Cut costs: V, FINANCES.",
+                int left => $"{loss}: money for {left} more. Cut costs: V, FINANCES."
+            };
+        }
+
         if (snapshot.StaffOffer is StaffOfferSnapshot offer)
         {
-            return $"{offer.RivalTeam} want {offer.StaffName}: answer in Staff before the next race or they go.";
+            return $"{offer.RivalTeam} want {offer.StaffName}: answer in Staff before the next race.";
         }
 
         string where = NextCircuit(snapshot) is Circuit circuit ? $" before {circuit.Name}" : string.Empty;
@@ -98,7 +116,25 @@ public sealed class HomeRenderer
             .FirstOrDefault();
         return ending is null
             ? null
-            : $"{ending.DriverName}'s contract ends after the next race: extend it in Drivers.";
+            : $"{ending.DriverName}'s contract ends after the next race: extend it in Team view.";
+    }
+
+    /// <summary>A short warning once the money covers three races or fewer at the season's rate; null before that.</summary>
+    internal static string? MoneyTrouble(GameSnapshot snapshot)
+    {
+        (int perRace, int races) = TeamViewRenderer.NetPerRace(snapshot);
+        if (snapshot.Team is not TeamSnapshot team || races == 0 || perRace >= 0 || snapshot.Season?.Review is not null)
+        {
+            return null;
+        }
+
+        return TeamViewRenderer.Runway(team.Budget, perRace) switch
+        {
+            0 => "CAN'T PAY FOR NEXT RACE",
+            1 => "MONEY FOR 1 MORE RACE",
+            <= 3 and int left => $"MONEY FOR {left} MORE RACES",
+            _ => null
+        };
     }
 
     private IReadOnlyList<string> NextEvent(GameSnapshot snapshot, int inner)
@@ -142,11 +178,20 @@ public sealed class HomeRenderer
             };
         }
 
-        SeasonEventSnapshot current = season.Calendar[season.CurrentEventIndex];
+        // Once a race has been run the next round is the next event.
+        int index = season.CurrentEventIndex;
+        SeasonEventSnapshot? finished = null;
+        if (season.Calendar[index].RaceCompleted && index + 1 < season.Calendar.Count)
+        {
+            finished = season.Calendar[index++];
+        }
+
+        SeasonEventSnapshot current = season.Calendar[index];
         Circuit circuit = SeasonCalendar.Find(current.Name);
-        string title = $"ROUND {season.CurrentEventIndex + 1} OF {season.Calendar.Count} · " +
-            $"{circuit.Name.ToUpperInvariant()} · {circuit.Country.ToUpperInvariant()}";
         string laps = $"{current.LapCount} LAPS";
+        string title = $"ROUND {index + 1} OF {season.Calendar.Count} · {circuit.Name.ToUpperInvariant()}";
+        string country = $" · {circuit.Country.ToUpperInvariant()}";
+        title += title.Length + country.Length < inner - laps.Length ? country : string.Empty;
         // This race's forecast, the same figure as the circuit guide and the car setup.
         string rain = current.RaceForecast is not SessionForecast forecast ? "Rain --"
             : forecast.PeakRain < 0.1 ? "Dry race"
@@ -170,7 +215,9 @@ public sealed class HomeRenderer
         {
             TextBlocks.Spread(_theme.Section(Fit(title, inner - laps.Length - 1)), _theme.Section(laps), inner),
             TextBlocks.Spread(Markup.Escape(Fit(circuit.Character.Traits, inner - rain.Length - 1)), _theme.Header(rain), inner),
-            $"{practice}  {qualifying}  {race}",
+            finished is null
+                ? $"{practice}  {qualifying}  {race}"
+                : _theme.Good(Fit($"{done} {finished.Name.ToUpperInvariant()} DONE", inner)),
             CarNeeds(circuit, inner)
         };
     }
@@ -223,27 +270,26 @@ public sealed class HomeRenderer
                 : _theme.Header(Fit(balance, inner))
         };
         (int perRace, int races) = TeamViewRenderer.NetPerRace(snapshot);
-        string Label(string text) => _theme.Muted(TextBlocks.Pad(text, 11));
+        string Label(string text) => _theme.Muted(TextBlocks.Pad(text, 12));
         string net = races == 0
             ? _theme.Muted("--")
             : perRace >= 0
                 ? _theme.Good("+ " + CarPartsRenderer.Money(perRace))
                 : _theme.Bad("- " + CarPartsRenderer.Money(-perRace));
         lines.Add(Label("Net/race") + net);
-        string runway = races == 0 ? "--"
-            : perRace >= 0 ? "growing"
-            : $"{TeamViewRenderer.Runway(team.Budget, perRace)} races";
-        lines.Add(Label("Runway") + (races > 0 && perRace < 0 && TeamViewRenderer.Runway(team.Budget, perRace) <= 3
-            ? _theme.Bad(runway)
-            : Markup.Escape(runway)));
+        string lasts = TeamViewRenderer.Lasts(snapshot);
+        lines.Add(Label("Money lasts") + (MoneyTrouble(snapshot) is null ? Markup.Escape(lasts) : _theme.Bad(lasts)));
         SponsorSnapshot? sponsor = team.Sponsors?.FirstOrDefault(item => !item.Paid);
         string sponsors = team.Sponsors is not { Count: > 0 }
             ? _theme.Muted("none")
             : sponsor is null
                 ? _theme.Good(_theme.Ascii ? "all paid" : "✓ all paid")
-                : sponsor.ObjectiveMet
-                    ? _theme.Good($"{CarPartsRenderer.Money(sponsor.PaymentAmount)} due")
-                    : _theme.Warning($"{CarPartsRenderer.Money(sponsor.PaymentAmount)} at risk");
+                // Nothing is at risk before a race has been run: name the target instead.
+                : races == 0
+                    ? Markup.Escape($"target top {sponsor.MinimumPosition}")
+                    : sponsor.ObjectiveMet
+                        ? _theme.Good($"{CarPartsRenderer.Money(sponsor.PaymentAmount)} due")
+                        : _theme.Warning($"{CarPartsRenderer.Money(sponsor.PaymentAmount)} at risk");
         lines.Add(Label("Sponsors") + sponsors);
         return lines;
     }
@@ -306,6 +352,11 @@ public sealed class HomeRenderer
                 : Fit($"season {last.Season}: P{last.ConstructorsPosition} · season {snapshot.SeasonNumber} starts with round 1", width - 15));
         }
 
+        if (!TeamViewRenderer.Raced(snapshot))
+        {
+            return label + _theme.Muted(Fit("places count from the first race", width - 15));
+        }
+
         ChampionshipStandingSnapshot[] drivers = season.DriverStandings.ToArray();
         string driverText = string.Join(" · ", drivers
             .Select((standing, index) => (standing, index))
@@ -324,12 +375,142 @@ public sealed class HomeRenderer
         return label + Markup.Escape(Fit(text, width - 15));
     }
 
+    // ---- Taller windows --------------------------------------------------
+
+    /// <summary>The fewest rows worth a box: two edges and five lines.</summary>
+    private const int SmallestBox = 7;
+
+    /// <summary>
+    /// Up to <paramref name="rows"/> lines for the space a taller window has
+    /// over: the next track and the car, then the two championship tables.
+    /// Nothing when there is too little room for a box.
+    /// </summary>
+    public IReadOnlyList<string> Extras(GameSnapshot snapshot, int width, int rows)
+    {
+        if (snapshot.Team?.Development is null || width < 76 || rows < SmallestBox)
+        {
+            return Array.Empty<string>();
+        }
+
+        CalendarRow? next = snapshot.Calendar?.Rows.FirstOrDefault(row => row.Status == CalendarStatus.Next);
+        Draw? track = next is null ? null : (boxWidth, height) => TextBlocks.Box(
+            _theme,
+            _theme.Header($"NEXT TRACK · {next.Circuit.ToUpperInvariant()}"),
+            TrackMaps.Render(_theme, TrackMaps.For(next.Code), boxWidth - 4, height - 2),
+            boxWidth);
+        Draw car = (boxWidth, height) => TextBlocks.Box(
+            _theme, _theme.Header("YOUR CAR"), Filled(CarRows(snapshot.Team, boxWidth - 4, height - 2), height - 2), boxWidth);
+        Draw? Standings(string title, IReadOnlyList<ChampionshipStandingSnapshot>? table) => table is null
+            ? null
+            : (boxWidth, height) => TextBlocks.Box(
+                _theme, _theme.Header(title), Filled(Table(snapshot, table, boxWidth - 4, height - 2), height - 2), boxWidth);
+        Draw? constructors = Standings("CONSTRUCTORS", snapshot.Season?.ConstructorStandings);
+        Draw? drivers = Standings("DRIVERS", snapshot.Season?.DriverStandings);
+
+        // A wide window has the tables in a column of their own; the others have them under the track and the car.
+        Draw[][] columns = (width >= 110
+                ? new[] { new[] { track }, new[] { car }, new[] { constructors, drivers } }
+                : new[] { new[] { track, constructors }, new[] { car, drivers } })
+            .Select(column => column.OfType<Draw>().ToArray())
+            .Where(column => column.Length > 0)
+            .ToArray();
+        // A table needs no more than its ten teams.
+        const int TableRows = 13;
+        int height = Math.Min(rows, 24 + (width >= 110 ? 0 : TableRows));
+        int lower = height >= 2 * (SmallestBox + 2) ? Math.Min(TableRows, height / 2) : 0;
+        int columnWidth = (width - 1 - columns.Length) / columns.Length;
+        IReadOnlyList<string>[] drawn = columns
+            .Select((column, index) =>
+            {
+                int own = index == columns.Length - 1 ? width - 1 - (columnWidth + 1) * index : columnWidth;
+                return column.Length < 2 || lower == 0
+                    ? column[0](own, height)
+                    : column[0](own, height - lower).Concat(column[1](own, lower)).ToArray();
+            })
+            .ToArray();
+        return Enumerable.Range(0, height)
+            .Select(line => " " + string.Join(" ", drawn.Select(column => column[line])))
+            .ToArray();
+    }
+
+    /// <summary>Draws a box of the given width and height.</summary>
+    private delegate IReadOnlyList<string> Draw(int width, int height);
+
+    private static IReadOnlyList<string> Filled(IReadOnlyList<string> body, int rows) =>
+        body.Concat(Enumerable.Repeat(string.Empty, rows)).Take(rows).ToArray();
+
+    /// <summary>The most worn parts first, then the projects being built.</summary>
+    private IReadOnlyList<string> CarRows(TeamSnapshot team, int inner, int rows)
+    {
+        CarDevelopmentSnapshot development = team.Development!;
+        List<string> projects = development.Projects
+            .Select(project => Markup.Escape(Fit(
+                $"{project.PartName} {project.Spec} ready in {project.RacesRemaining} race{(project.RacesRemaining == 1 ? string.Empty : "s")}",
+                inner)))
+            .ToList();
+        if (development.Projects.Count < development.Slots)
+        {
+            int free = development.Slots - development.Projects.Count;
+            projects.Add(_theme.Good(Fit($"{free} upgrade slot{(free == 1 ? string.Empty : "s")} free: C, then D", inner)));
+        }
+
+        projects = projects.Take(Math.Max(1, rows - 3)).ToList();
+        int bar = Math.Max(4, inner - 30);
+        var lines = new List<string>
+        {
+            _theme.Muted(TextBlocks.Pad("PART", 11) + TextBlocks.Pad("CONDITION", bar + 6) + "RACES LEFT")
+        };
+        lines.AddRange(development.Parts
+            .OrderBy(part => part.Condition)
+            .Take(rows - 1 - projects.Count)
+            .Select(part =>
+            {
+                string text = $"{_theme.PercentBar(part.Condition, bar)} {part.Condition,3}%";
+                string styled = part.Risk switch
+                {
+                    "HIGH" => _theme.Bad(text),
+                    "med" => _theme.Warning(text),
+                    _ => _theme.Good(text)
+                };
+                return Markup.Escape(TextBlocks.Pad(part.Name, 11)) + styled + Markup.Escape($" {part.RacesLeft,10}");
+            }));
+        lines.AddRange(projects);
+        return lines;
+    }
+
+    /// <summary>The top of a championship table, always with the player's own rows.</summary>
+    private IReadOnlyList<string> Table(
+        GameSnapshot snapshot,
+        IReadOnlyList<ChampionshipStandingSnapshot> standings,
+        int inner,
+        int rows)
+    {
+        bool raced = TeamViewRenderer.Raced(snapshot);
+        string team = snapshot.Team!.Name;
+        bool Own(ChampionshipStandingSnapshot standing) => standing.TeamName == team || standing.Name == team;
+        (ChampionshipStandingSnapshot Standing, int Place)[] all = standings.Select((standing, index) => (standing, index + 1)).ToArray();
+        int own = all.Skip(rows - 1).Count(item => Own(item.Standing));
+        var lines = new List<string>
+        {
+            _theme.Muted(TextBlocks.Pad("  #", 5) + TextBlocks.Pad("NAME", inner - 11) + "POINTS")
+        };
+        lines.AddRange(all
+            .Where((item, index) => index < rows - 1 - own || Own(item.Standing))
+            .Take(rows - 1)
+            .Select(item =>
+            {
+                string place = raced ? item.Place.ToString() : "-";
+                string row = $"{place,3}  {TextBlocks.Pad(Fit(item.Standing.Name, inner - 12), inner - 11)}{item.Standing.Points,6}";
+                return Own(item.Standing) ? _theme.Good(row) : Markup.Escape(row);
+            }));
+        return lines;
+    }
+
     private static Circuit? NextCircuit(GameSnapshot snapshot)
     {
         SeasonSnapshot? season = snapshot.Season;
-        return season is not null && season.CurrentEventIndex < season.Calendar.Count
-            ? SeasonCalendar.Find(season.Calendar[season.CurrentEventIndex].Name)
-            : null;
+        SeasonEventSnapshot? next = season?.Calendar.Skip(season.CurrentEventIndex).FirstOrDefault(item => !item.RaceCompleted);
+        return next is null ? null : SeasonCalendar.Find(next.Name);
     }
 
     private string Divider(int width) => _theme.Muted(new string(_theme.Ascii ? '-' : '─', width));
@@ -357,6 +538,9 @@ public sealed class HomeLayout
     public IReadOnlyList<(string Name, IReadOnlyList<int> Items)> Columns { get; }
 
     public int Rows => Columns.Count == 0 ? 0 : Columns.Max(column => column.Items.Count);
+
+    /// <summary>The Team HQ columns, left to right in every phase; any other group stands before them.</summary>
+    private static readonly string[] Order = { "SEASON", "TEAM", "CAR", "OFFICE" };
 
     public static HomeLayout From(IReadOnlyList<MenuItem> items)
     {
@@ -397,7 +581,10 @@ public sealed class HomeLayout
 
         return new HomeLayout(
             primary < 0 ? null : primary,
-            columns.Select(column => (column.Name, (IReadOnlyList<int>)column.Items)).ToArray());
+            columns
+                .OrderBy(column => Array.IndexOf(Order, column.Name))
+                .Select(column => (column.Name, (IReadOnlyList<int>)column.Items))
+                .ToArray());
     }
 
     public int Up(int selected)

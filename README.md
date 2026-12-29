@@ -11,25 +11,25 @@ give the same races and the same season.
 
 ```text
 ╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · TEAM HQ                       NORTHSTAR RACING · R7 028 500 ║
+║ PADDOCK MASTER · TEAM HQ                       Northstar Racing · R9 545 500 ║
 ║ ──────────────────────────────────────────────────────────────────────────── ║
 ║  ┏━ NEXT EVENT ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┌─ BUDGET ────────────────────┐ ║
-║  ┃ ROUND 4 OF 10 · SUZUKA · JAPAN  27 LAPS ┃ │ R7 028 500                  │ ║
-║  ┃ Esses and 130R; high-speed ha… Rain 30% ┃ │ Net/race   - R 990k         │ ║
-║  ┃ □ PRACTICE  □ QUALI  □ RACE             ┃ │ Runway     7 races          │ ║
-║  ┃ Car needs HIGH-SPEED  DOWNFORCE  GRIP   ┃ │ Sponsors   R 750k at risk   │ ║
+║  ┃ ROUND 4 OF 10 · SUZUKA · JAPAN  27 LAPS ┃ │ R9 545 500                  │ ║
+║  ┃ Esses and 130R; high-speed ha… Dry race ┃ │ Net/race    - R 151k        │ ║
+║  ┃ □ PRACTICE  □ QUALI  □ RACE             ┃ │ Money lasts 63 races        │ ║
+║  ┃ Car needs HIGH-SPEED  DOWNFORCE  GRIP   ┃ │ Sponsors    ✓ all paid      │ ║
 ║  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ └─────────────────────────────┘ ║
-║  RACES SIL P17  MNZ P13  SPA P9  [SUZ]  AUS  INT  BCN  MTL  MEL  BHR         ║
-║  CHAMPIONSHIP  Nakamura P12 (2) · Hassan P25 (0)   constructors P7 (2)       ║
+║  RACES SIL DNF  MNZ P11  SPA P9  [SUZ]  AUS  INT  BCN  MTL  MEL  BHR         ║
+║  CHAMPIONSHIP  Nakamura P11 (2) · Hassan P20 (0)   constructors P6 (2)       ║
 ║ ──────────────────────────────────────────────────────────────────────────── ║
 ║   ▶ PRACTICE · Suzuka · laps build setup, learn the tyres           ENTER    ║
 ║   SEASON             TEAM               CAR                OFFICE            ║
-║    Sim practice       Drivers            Car & parts        Finances         ║
-║    Tutorial race      Driver market      Facilities         Calendar         ║
-║    Back to factory    Staff              Circuit guide      Help             ║
-║                       Staff market                          Save game        ║
-║                       Standings                             Exit             ║
-║                       Rival teams                                            ║
+║    Sim practice       Team view          Car & parts        Race length      ║
+║    Race summary       Driver market      Facilities         Help             ║
+║    Tutorial race      Staff              Circuit guide      Tutorial         ║
+║                       Staff market       Car setup          Save game        ║
+║                       Rival teams                           Exit             ║
+║                                                                              ║
 ║ ARROWS move  ENTER select  ? help                                            ║
 ║ NEWS ▸ R3 TEAM Amelie Silva leaves for Granite Racing; they pay 30k   ◆   R3 ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
@@ -171,8 +171,8 @@ line up.
 
 ### Team view
 
-Nine tabs: Drivers, Car, Facilities, Finances, Sponsors, Standings, Staff,
-Calendar and History.
+Eight tabs: Drivers, Car, Facilities, Finances, Sponsors, Standings, Calendar
+and History. Left/Right or `1`-`8` switch between them.
 
 The **Car** tab ranks your car against the field in each area, lists the
 circuits that suit it, and passes on the upgrades your staff and drivers ask
@@ -183,26 +183,27 @@ for.
 
 ```text
 ╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · TEAM VIEW                     NORTHSTAR RACING · R7 028 500 ║
-║  DRIVERS  CAR  FACILITIES FINANCES SPONSORS STANDINGS STAFF CALENDAR HISTORY ║ ──────────────────────────────────────────────────────────────────────────── ║
+║ PADDOCK MASTER · TEAM VIEW                     Northstar Racing · R9 545 500 ║
+║  ◀ DRIVERS  CAR  FACILITIES FINANCES SPONSORS STANDINGS CALENDAR HISTORY ▶   ║
+║ ──────────────────────────────────────────────────────────────────────────── ║
 ║ CAR PROFILE · NR-01       vs avg rank     │ BEST TRACKS FOR THIS CAR     fit ║
-║ Straights    ██████░░░░ 63   -7    8th    │ SUZ ███████░░░  65 Rd 4 · now    ║
-║ Fast corners ███████░░░ 68   -2    6th    │ SIL ██████░░░░  64 Rd 1 · P17    ║
-║ Slow corners ██████░░░░ 62   -8    9th    │ BCN ██████░░░░  61 Rd 7 · mixed  ║
-║ Braking      ██████░░░░ 59  -10    10th   │ SPA ██████░░░░  59 Rd 3 · P9     ║
-║ Tyre care    ███████░░░ 66   -4    8th    │ INT ██████░░░░  59 Rd 6 · mixed  ║
-║ Reliability  ███████░░░ 71   -2    6th    │ MEL ██████░░░░  59 Rd 9 · slow   ║
-║ STRONG  nothing stands out                │ MNZ ██████░░░░  58 Rd 2 · P13    ║
-║ WEAK    braking, slow corners             │ AUS ██████░░░░  57 Rd 5 · heat   ║
-║ NEEDS   stronger brakes, front-end grip   │ BHR █████░░░░░  53 Rd10 · mixed  ║
-║                                           │ MTL █████░░░░░  47 Rd 8 · power  ║
+║ Straights    ▄▄▄▄▄▄▁▁▁▁ 63   -7    8th    │ SUZ ▄▄▄▄▄▄▄▁▁▁  65 Rd 4 · now    ║
+║ Fast corners ▄▄▄▄▄▄▄▁▁▁ 68   -2    6th    │ SIL ▄▄▄▄▄▄▁▁▁▁  64 Rd 1 · P18    ║
+║ Slow corners ▄▄▄▄▄▄▁▁▁▁ 62   -8    9th    │ BCN ▄▄▄▄▄▄▁▁▁▁  61 Rd 7 · mixed  ║
+║ Braking      ▄▄▄▄▄▄▁▁▁▁ 59  -10    10th   │ SPA ▄▄▄▄▄▄▁▁▁▁  59 Rd 3 · P9     ║
+║ Tyre care    ▄▄▄▄▄▄▄▁▁▁ 66   -4    8th    │ INT ▄▄▄▄▄▄▁▁▁▁  59 Rd 6 · mixed  ║
+║ Reliability  ▄▄▄▄▄▄▄▁▁▁ 71   -2    6th    │ MEL ▄▄▄▄▄▄▁▁▁▁  59 Rd 9 · slow   ║
+║ STRONG  nothing stands out                │ MNZ ▄▄▄▄▄▄▁▁▁▁  58 Rd 2 · P11    ║
+║ WEAK    braking, slow corners             │ AUS ▄▄▄▄▄▄▁▁▁▁  57 Rd 5 · heat   ║
+║ NEEDS   stronger brakes, front-end grip   │ BHR ▄▄▄▄▄▁▁▁▁▁  53 Rd10 · mixed  ║
+║                                           │ MTL ▄▄▄▄▄▁▁▁▁▁  47 Rd 8 · power  ║
 ║ ─ SUGGESTED UPGRADES · staff and drivers ─┴───────────────────────────────── ║
 ║ ▸ Grant · TD      Brakes v2a     Braking cost 0.10s a lap    braking +3      ║
 ║   Brandt · aero   Front wing v2a Fast turns cost 0.03s a lap fast corners +2 ║
 ║   Hassan · #1     Brakes v2a     "Locking up into hairpins"  braking +3      ║
 ║   Nakamura · #2   Suspension v2a "No front end in hairpins"  slow corners +2 ║
 ║ Grant, Hassan and Diaz all ask for Brakes v2a: R 450k, 3 races.              ║
-║ LEFT/RIGHT tab  UP/DOWN pick  ENTER develop  P parts  ESC back               ║
+║ LEFT/RIGHT or 1-8 tab  UP/DOWN pick  ENTER develop  P parts  ESC back        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
@@ -216,14 +217,14 @@ selected circuit.
 
 ```text
 ╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · TEAM VIEW                     NORTHSTAR RACING · R7 028 500 ║
-║  DRIVERS CAR FACILITIES FINANCES SPONSORS STANDINGS STAFF  CALENDAR  HISTORY ║
+║ PADDOCK MASTER · TEAM VIEW                     Northstar Racing · R9 545 500 ║
+║  ◀ DRIVERS CAR FACILITIES FINANCES SPONSORS STANDINGS  CALENDAR  HISTORY ▶   ║
 ║ ──────────────────────────────────────────────────────────────────────────── ║
 ║  SEASON                             2 PTS ┌─ R1 SILVERSTONE ───────────────┐ ║
 ║  RND     CIRCUIT           YOU        PTS │             ⣀⡤⠤⠴▮⠒⠒⢲⡀          │ ║
-║  R1  SIL Silverstone       P17 DNF      0 │            ⡼⣡⢤⡀     ⢧          │
-║  R2  MNZ Monza             P13 P16      0 │            ⠓⠃ ⠈⠳⣄   ⢸          │
-║  R3  SPA Spa               P9 P17       2 │                 ⠈⠳⣄ ⠸⡄         │ ║
+║  R1  SIL Silverstone       DNF DNF      0 │            ⡼⣡⢤⡀     ⢧          │ ║
+║  R2  MNZ Monza             P11 P15      0 │            ⠓⠃ ⠈⠳⣄   ⢸          │ ║
+║  R3  SPA Spa               P9 P15       2 │                 ⠈⠳⣄ ⠸⡄         │ ║
 ║  R4  SUZ Suzuka            NEXT           │                  ⣀⣈⢳⢀⠇         │ ║
 ║  R5  AUS Austin                           │             ⣠⠤⠤⠤⠞⠁⠘⠋⠈⣧         │ ║
 ║  R6  INT Interlagos                       │           ⢠⠞⠁      ⢠⠞⠁         │ ║
@@ -233,10 +234,10 @@ selected circuit.
 ║  R10 BHR Bahrain                          │             ⠈⢧⣀⡼⠁              │ ║
 ║                                           │ UK · 5.9 km · 26 laps          │ ║
 ║                                           │ Winner Lina Laurent            │ ║
-║                                           │ You    P17 DNF · 0 pts         │ ║
+║                                           │ You    DNF DNF · 0 pts         │ ║
 ║                                           └────────────────────────────────┘ ║
 ║                                                                              ║
-║ LEFT/RIGHT tab  UP/DOWN round  ESC back                                      ║
+║ LEFT/RIGHT or 1-8 tab  UP/DOWN round  ENTER race summary  ESC back           ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
@@ -247,27 +248,27 @@ selected circuit.
 
 ```text
 ╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · TEAM VIEW                     NORTHSTAR RACING · R7 028 500 ║
-║  DRIVERS CAR FACILITIES FINANCES SPONSORS  STANDINGS  STAFF CALENDAR HISTORY ║
+║ PADDOCK MASTER · TEAM VIEW                     Northstar Racing · R9 545 500 ║
+║  ◀ DRIVERS CAR FACILITIES FINANCES SPONSORS  STANDINGS  CALENDAR HISTORY ▶   ║
 ║ ──────────────────────────────────────────────────────────────────────────── ║
-║    # DRIVER           TEAM       PTS  GAP │   # CONSTRUCTOR        PTS   GAP ║
-║    1 Lina Laurent     Granite R…  68    - │   1 Granite Racing     121     - ║
-║    2 Niko Berg        Granite R…  53  -15 │   2 Jupiter GP          72   -49 ║
-║    3 Sofia Okafor     Jupiter GP  45  -23 │   3 Eclipse Motorspo…   43   -78 ║
-║    4 Ruben Laurent    Jupiter GP  27  -41 │   4 Comet Grand Prix    33   -88 ║
-║    5 Lina Tanaka      Eclipse M…  23  -45 │   5 Bluebird Racing     27   -94 ║
-║    6 Elias Tanaka     Comet Gra…  20  -48 │   6 Dynamic Racing       4  -117 ║
-║    7 Niko Costa       Eclipse M…  20  -48 │   7 Northstar Racing     2  -119 ║
-║    8 Quinn Foster     Bluebird …  19  -49 │   8 Kestrel Racing       1  -120 ║
-║    9 Luca Costa       Comet Gra…  13  -55 │   9 Apex Motorsport      0  -121 ║
-║   10 Zara Costa       Bluebird …   8  -60 │  10 Helix Motorsport     0  -121 ║
-║   11 Oscar Berg       Dynamic R…   4  -64 │                                  ║
-║   12 Kai Nakamura     Northstar…   2  -66 │                                  ║
-║   13 Rafael Torres    Kestrel R…   1  -67 │                                  ║
-║    …                                      │                                  ║
-║   25 Idris Hassan     Northstar…   0  -68 │                                  ║
-║ Kai Nakamura is 2 points behind Oscar Berg for P11.                          ║
-║ LEFT/RIGHT tab  ESC back                                                     ║
+║    # DRIVER        TEAM            PTS  GAP │   # CONSTRUCTOR      PTS   GAP ║
+║    1 Lina Laurent  Granite Racing   68    - │   1 Granite Racing   129     - ║
+║    2 Niko Berg     Granite Racing   61   -7 │   2 Jupiter GP        63   -66 ║
+║    3 Ruben Laurent Jupiter GP       37  -31 │   3 Comet Grand Pr…   48   -81 ║
+║    4 Elias Tanaka  Comet Grand Pr…  26  -42 │   4 Eclipse Motors…   33   -96 ║
+║    5 Sofia Okafor  Jupiter GP       26  -42 │   5 Bluebird Racing   28  -101 ║
+║    6 Luca Costa    Comet Grand Pr…  22  -46 │   6 Northstar Raci…    2  -127 ║
+║    7 Niko Costa    Eclipse Motors…  22  -46 │   7 Apex Motorsport    0  -129 ║
+║    8 Quinn Foster  Bluebird Racing  21  -47 │   8 Dynamic Racing     0  -129 ║
+║    9 Lina Tanaka   Eclipse Motors…  11  -57 │   9 Helix Motorspo…    0  -129 ║
+║   10 Zara Costa    Bluebird Racing   7  -61 │  10 Kestrel Racing     0  -129 ║
+║   11 Kai Nakamura  Northstar Raci…   2  -66 │                                ║
+║   12 Daniel Costa  Apex Motorsport   0  -68 │                                ║
+║   13 Sofia Berg    Apex Motorsport   0  -68 │                                ║
+║    …                                        │                                ║
+║   20 Idris Hassan  Northstar Raci…   0  -68 │                                ║
+║ Kai Nakamura is 5 points behind Zara Costa for P10.                          ║
+║ LEFT/RIGHT or 1-8 tab  ESC back                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
@@ -278,27 +279,94 @@ selected circuit.
 
 ```text
 ╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · TEAM VIEW                     NORTHSTAR RACING · R7 028 500 ║
-║  DRIVERS CAR FACILITIES  FINANCES  SPONSORS STANDINGS STAFF CALENDAR HISTORY ║
+║ PADDOCK MASTER · TEAM VIEW                     Northstar Racing · R9 545 500 ║
+║  ◀ DRIVERS CAR FACILITIES  FINANCES  SPONSORS STANDINGS CALENDAR HISTORY ▶   ║
 ║ ──────────────────────────────────────────────────────────────────────────── ║
-║  BALANCE R 7,03M   RACES RUN 3   NET/RACE - R 990k   RUNWAY 7 races          ║
+║  BALANCE R 9,55M  RACES RUN 3  NET/RACE - R 151k  MONEY LASTS 63 races       ║
 ║                                                                              ║
 ║  ┌─ PER RACE average ──────────┐ ┌─ RECENT ────────────────────────────────┐ ║
 ║  │ INCOME                      │ │ Race operations - R3          - 330 000 │ ║
-║  │ Prize money       + 305 000 │ │ Staff costs - R3              - 258 000 │ ║
-║  │ Staff              + 10 000 │ │ Release fee: Amelie Silva …    + 30 000 │ ║
-║  │ COSTS                       │ │ Prize money - Spa             + 396 000 │ ║
-║  │ Race operations   - 573 333 │ │ Kai Nakamura salary - Spa      - 90 000 │ ║
-║  │ Staff             - 557 666 │ │ Idris Hassan salary - Spa      - 84 500 │ ║
-║  │ Driver salary     - 174 500 │ │ Race operations - Round 3     - 278 000 │ ║
-║  │ NET               - 990 500 │ │ Staff costs - Round 3         - 283 000 │ ║
-║  └─────────────────────────────┘ └─────────────────────────────────────────┘ ║
+║  │ Prize money       + 333 000 │ │ Staff costs - R3              - 258 000 │ ║
+║  │ Sponsor           + 250 000 │ │ Release fee: Amelie Silva …    + 30 000 │ ║
+║  │ Staff              + 10 000 │ │ Prize money - Spa             + 438 000 │ ║
+║  │ COSTS                       │ │ Apex Industries objective …   + 750 000 │ ║
+║  │ Race operations   - 295 333 │ │ Kai Nakamura salary - Spa      - 90 000 │ ║
+║  │ Staff             - 274 666 │ │ Idris Hassan salary - Spa      - 84 500 │ ║
+║  │ Driver salary     - 174 500 │ │ Race operations - R2          - 278 000 │ ║
+║  │ NET               - 151 500 │ │ Staff costs - R2              - 283 000 │ ║
+║  └─────────────────────────────┘ │ Prize money - Monza           + 396 000 │ ║
+║                                  └─────────────────────────────────────────┘ ║
 ║                                                                              ║
 ║                                                                              ║
+║ Costs beat income by R 151k a race: money for about 63 more races.           ║
+║ LEFT/RIGHT or 1-8 tab  ESC back                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+```
+
+</details>
+
+### The markets
+
+The staff market opens on all twelve roles, with your rating and the best
+upgrade for each. The driver market lists every free agent, quickest first.
+
+<details>
+<summary>Show the staff market</summary>
+
+```text
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ PADDOCK MASTER · STAFF MARKET                  Northstar Racing · R9 545 500 ║
+║  WHO COULD MAKE THE TEAM BETTER                              BUDGET R 9,55M  ║
+║ ──────────────────────────────────────────────────────────────────────────── ║
+║  ROLE                 YOURS   BEST UPGRADE     RATING   WANTS     PAY NOW    ║
+║  Technical Director   75      Greta Kowalski   ~85 +10  R 26k     R 60k      ║
+║  Chief Aerodynamicist 81      Aisha Kowalski   ~87 +6   R 35k     R 128k     ║
+║  Vehicle Dynamics     82      none better                                    ║
+║  Powertrain           81      Amelie Novak     ~90 +9   R 36k     R 162k     ║
+║  Race Engineer        75/76   Tomas Moreau     ~87 +12  R 35k     R 50k      ║
+║  Head of Strategy     79      Jonas Achebe     ~86 +7   R 30k     R 53k      ║
+║  Pit Crew Chief       72      Kwame Rossi      ~88 +16  R 33k     R 134k     ║
+║  Tyre Performance     79      Kwame Ferreira   ~90 +11  R 36k     R 186k     ║
+║  Sporting Director    69      Mei Ivanova      ~88 +19  R 35k     R 81k      ║
+║  Chief Mechanic       83      Arjun Brandt     ~89 +6   R 34k     R 208k     ║
+║  Team Operations      vacant  Marta Ncube      ~78 +48  R 27k     R 90k      ║
+║  HR & Recruitment     70      Fatima Okoro     ~85 +15  R 30k     R 141k     ║
 ║                                                                              ║
+║  Wants is per race. Pay now is release fee plus your person's severance.     ║
+║  A rating with ~ is a scouted guess: a better HR manager makes it exact.     ║
 ║                                                                              ║
-║ Costs beat income by R 990k a race: money for about 7 more races.            ║
-║ LEFT/RIGHT tab  ESC back                                                     ║
+║ UP/DOWN role  ENTER candidates  ESC back                                     ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+```
+
+</details>
+
+<details>
+<summary>Show the driver market</summary>
+
+```text
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ PADDOCK MASTER · DRIVER MARKET                 Northstar Racing · R9 545 500 ║
+║  DRIVER MARKET · 18 FREE AGENTS                                   SEATS 2/2  ║
+║ ──────────────────────────────────────────────────────────────────────────── ║
+║  NAME             PACE POTENTIAL WANTS       ┌─ FREE AGENT ────────────────┐ ║
+║  Mateo Rossi      67   63-82     R 83k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ Mateo      │ ║
+║  Priya Shah       67   63-82     R 83k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ Rossi      │ ║
+║  Ruben Rossi      66   62-78     R 83k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀            │ ║
+║  Jade Laurent     64   60-79     R 82k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ PACE 67    │ ║
+║  Sofia Costa      64   60-76     R 82k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ POTENTIAL  │ ║
+║  Leila Novak      62   58-77     R 81k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ 63-82      │ ║
+║  Andre Laurent    59   55-71     R 79k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ R 83k      │ ║
+║  Sofia Rossi      59   55-71     R 79k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ / race     │ ║
+║  Carla Reyes      56   52-71     R 78k       │                             │ ║
+║  Andre Walker     55   51-67     R 77k       │ vs Idris Hassan: -2 pace    │ ║
+║  Sara Kovacs      52   48-67     R 76k       │ vs Kai Nakamura: -13 pace   │ ║
+║  Nia Mensah       51   47-66     R 75k       │ Seats full: release first   │ ║
+║  Gabriel Silva    50   46-65     R 75k       └─────────────────────────────┘ ║
+║  Alex Mercer      47   43-62     R 73k                                       ║
+║  ▼ 4 more                                                                    ║
+║ Your seats are full: release a driver first (Team view, then ENTER).         ║
+║ UP/DOWN driver  ENTER make an offer  ESC back                                ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
@@ -314,18 +382,18 @@ car, and two development slots for new parts.
 
 ```text
 ╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · CAR & PARTS                   NORTHSTAR RACING · R7 028 500 ║
-║ PART       SPC CONDITION     LEFT  RISK  │ POWER UNIT v1 · 4 races left      ║
-║ Power unit v1  ██████░░░░  57%   4  low  │                   ⢀⣀⡀             ║
-║ Gearbox    v1  ███████░░░  68%   4  low  │               ⢀⣀⣀⣀⣼⣿⣷⡤⣄⣀⣀   ⡖⠒⠒⠒⢲ ║
-║ Front wing v1  ███████░░░  72%   7  low  │      ⣰⣲⣶⣦⡤⠴⠒⠒⠒⠟⠚⠓⠓⠛⠛⢻⣿⣿⣿⣿⣯⡓⣶⣺⣶⣶⣤⣼ ║
-║ Rear wing  v1  ███████░░░  72%   8  low  │  ⡖⠒⠚⡟⣽⣐⣗⣗⣧⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣬⣭⣭⣭⣭⣽⣟⣿⣽⣇⣿⣟⣻ ║
-║ Floor      v1  ████████░░  80%  10  low  │ ⠉⠉⠉⠉⠉⠈⠚⠛⠋⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠚⠓⠋   ║
-║ Suspension v1  ███████░░░  71%   6  low  │ PERFORMANCE          ▸ key at SUZ ║
-║ Brakes     v1  ███████░░░  67%   4  low  │ POWER   60 ██████░░░░             ║
-║ Cooling    v1  ████████░░  75%   7  low  │ AERO    70 ███████░░░ ▸           ║
-║ ERS        v1  ██████░░░░  64%   5  low  │ CHASSIS 62 ██████░░░░ ▸           ║
-║                                          │ RELIAB  71 ███████░░░             ║
+║ PADDOCK MASTER · CAR & PARTS                   Northstar Racing · R9 545 500 ║
+║ PART      SPEC CONDITION     LEFT  RISK  │ POWER UNIT v1 · 4 races left      ║
+║ Power unit v1  ▄▄▄▄▄▄▁▁▁▁  58%   4  low  │                   ⢀⣀⡀             ║
+║ Gearbox    v1  ▄▄▄▄▄▄▄▁▁▁  68%   4  low  │               ⢀⣀⣀⣀⣼⣿⣷⡤⣄⣀⣀   ⡖⠒⠒⠒⢲ ║
+║ Front wing v1  ▄▄▄▄▄▄▄▁▁▁  74%   7  low  │      ⣰⣲⣶⣦⡤⠴⠒⠒⠒⠟⠚⠓⠓⠛⠛⢻⣿⣿⣿⣿⣯⡓⣶⣺⣶⣶⣤⣼ ║
+║ Rear wing  v1  ▄▄▄▄▄▄▄▄▁▁  75%   8  low  │  ⡖⠒⠚⡟⣽⣐⣗⣗⣧⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣬⣭⣭⣭⣭⣽⣟⣿⣽⣇⣿⣟⣻ ║
+║ Floor      v1  ▄▄▄▄▄▄▄▄▁▁  78%  10  low  │ ⠉⠉⠉⠉⠉⠈⠚⠛⠋⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠚⠓⠋   ║
+║ Suspension v1  ▄▄▄▄▄▄▄▁▁▁  68%   5  low  │ PERFORMANCE          ▸ key at SUZ ║
+║ Brakes     v1  ▄▄▄▄▄▄▄▁▁▁  69%   4  low  │ POWER   60 ▄▄▄▄▄▄▁▁▁▁             ║
+║ Cooling    v1  ▄▄▄▄▄▄▄▄▁▁  78%   8  low  │ AERO    70 ▄▄▄▄▄▄▄▁▁▁ ▸           ║
+║ ERS        v1  ▄▄▄▄▄▄▄▁▁▁  65%   5  low  │ CHASSIS 62 ▄▄▄▄▄▄▁▁▁▁ ▸           ║
+║                                          │ RELIAB  71 ▄▄▄▄▄▄▄▁▁▁             ║
 ║ ─────────────────────────────────────────┴────────────────────────────────── ║
 ║ IN DEVELOPMENT                                                     SLOTS 0/2 ║
 ║ free slot   start a project to use it                                        ║
@@ -655,16 +723,21 @@ Help is one key away: `?` at Team HQ, and `?` or `help <topic>` in a race.
 
 Team HQ is the home screen. It runs in one fixed amber frame the size of your
 terminal, redrawn in place so nothing scrolls away. The top shows the next
-event, your budget, the calendar strip and the championship; under them, the
-green bar is the next step of the season (start the season, practice,
-qualifying, the race, then the next round). The rest of the menu is grouped:
+event, your budget, the calendar strip and the championship. When there is
+money for three more races or fewer, the budget box says so in red. In a bigger
+window there is also a map of the next track, your car and the tables.
+
+Under them, the green bar is the next step of the season (set up the team,
+start the season, practice, qualifying, the race, then the next round). The
+rest of the menu keeps the same items in the same places all year. An item you
+can't use yet is dimmed, and says why when you move to it:
 
 | Group | Items |
 |---|---|
-| SEASON | The weekend one session at a time: practice, then qualifying, then the race sit on the green bar in turn, and beside it the team can run the same session for you (Sim practice, Sim qualifying). You cannot skip ahead. Also the tutorial race, Back to factory, Race summary once a race has been run, and after the last round, Season review and Next season |
-| TEAM | Drivers, Driver market, Staff, Staff market, Standings, Rival teams |
+| SEASON | The weekend one session at a time: practice, then qualifying, then the race sit on the green bar in turn, and beside it the team can run the same session for you (Sim practice, Sim qualifying). You cannot skip ahead. Also the tutorial race, Race summary once a race has been run, and after the last round, Season review and Next season |
+| TEAM | Team view (drivers, car, money, sponsors, standings, calendar, history), Driver market, Staff, Staff market, Rival teams |
 | CAR | Car & parts, Facilities, Circuit guide, and Car setup at a race weekend |
-| OFFICE | Finances, Calendar, Race length (20 laps, half distance or the official laps; half to begin with), Help, Tutorial, Save game, Exit |
+| OFFICE | Race length (20 laps, half distance or the official laps; half to begin with; a weekend that has begun keeps its laps), Help, Tutorial, Save game, Exit |
 
 | Key | Action |
 |---|---|
@@ -680,9 +753,8 @@ the cursor is lit black on amber. Choices and numbers (salary, contract length) 
 inside the frame; Esc cancels. Results of each action appear on the status
 line near the bottom, typed out like an old terminal.
 
-Drivers, Standings, Finances, Facilities and Calendar each open the Team view
-on that tab; Left/Right move between tabs. Long pages scroll with Up/Down and
-PageUp/PageDown.
+**Team view** opens on the Drivers tab, and **Facilities** opens it on the
+Facilities tab. Long pages scroll with Up/Down and PageUp/PageDown.
 
 After a race the career is saved automatically and the **race summary** opens.
 It has four pages (`1`-`4` or Left/Right):
@@ -744,15 +816,18 @@ rules apply to both:
 
 #### Signing a driver
 
-In the **Driver market**, pick a free agent and press Enter. Choose the
+The **Driver market** lists every free agent, quickest first, against your own
+drivers. Pick one and press Enter. Choose the
 contract length, then the salary: the offer screen starts at their current
 ask. After a counter-offer it comes back with their new ask, until they sign,
 walk out, or you press Esc.
 
 #### Hiring staff
 
-In the **Staff market**, Left/Right picks the role and Up/Down a candidate.
-Press Enter for three choices:
+The **Staff market** opens on all twelve roles, each with your rating and the
+best upgrade you could sign. Enter lists the candidates for a role, best first;
+Up/Down picks one and Left/Right moves to another role. Signing someone brings
+you back to the twelve roles. Press Enter on a candidate for three choices:
 
 - **Sign for … a race**: their current ask, which they always accept.
 - **Offer less**: type a salary. They sign, counter, or walk out, as above.
@@ -799,10 +874,8 @@ never scored they drop out of it; points they did score stay with them, listed
 as a free agent until another team signs them. Your constructors' points stay
 with you.
 
-Driver signings and releases, part development and facility upgrades happen
-at the factory. During a race weekend the driver market is still open to look
-at, but an offer there is refused with a reminder to choose **Back to
-factory** first. Staff can be hired at any time.
+Once the team is set up you can sign and release people, start parts and
+upgrade facilities at any time, race weekends included.
 
 ### Practice and qualifying
 

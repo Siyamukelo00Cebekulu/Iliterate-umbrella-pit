@@ -24,18 +24,62 @@ public sealed record SessionForecast(string Session, double PeakRain, double Wet
 public sealed partial class GameSession
 {
     /// <summary>
-    /// The weather for practice, qualifying and the race at the current event.
+    /// The round the team prepares for: the current one, or the one after it
+    /// once the current race has been run. Null when no race is left.
+    /// </summary>
+    public int? NextRaceIndex
+    {
+        get
+        {
+            Season? season = State.Season;
+            if (season is null || season.CurrentEventIndex >= season.Calendar.Count)
+            {
+                return null;
+            }
+
+            int index = season.CurrentEventIndex + (season.Calendar[season.CurrentEventIndex].RaceCompleted ? 1 : 0);
+            return index < season.Calendar.Count ? index : null;
+        }
+    }
+
+    /// <summary>
+    /// The first round, counting from 1, that a new race length would change;
+    /// null when no season is running or every weekend left has begun.
+    /// </summary>
+    public int? RaceLengthFromRound
+    {
+        get
+        {
+            int index = State.Season?.Calendar.ToList().FindIndex(seasonEvent => !HasBegun(seasonEvent)) ?? -1;
+            return index < 0 ? null : index + 1;
+        }
+    }
+
+    /// <summary>
+    /// Saves from when a weekend could be left for the factory: the season's
+    /// weekend, or the gap after its race, is opened again.
+    /// </summary>
+    private static GameState WithWeekendOpen(GameState state) =>
+        state is { Phase: GamePhase.Management, Season: { Outcome: SeasonOutcome.InProgress } season } &&
+            season.CurrentEventIndex < season.Calendar.Count
+            ? state with
+            {
+                Phase = season.Calendar[season.CurrentEventIndex].RaceCompleted ? GamePhase.BetweenRaces : GamePhase.RaceWeekend
+            }
+            : state;
+
+    /// <summary>
+    /// The weather for practice, qualifying and the race at the next race's round.
     /// It is the weather the sessions will have: the team's forecast is good.
     /// </summary>
     public IReadOnlyList<SessionForecast> GetWeekendForecast()
     {
-        Season? season = State.Season;
-        if (season is null || season.CurrentEventIndex >= season.Calendar.Count)
+        if (NextRaceIndex is not int next)
         {
             return Array.Empty<SessionForecast>();
         }
 
-        SeasonEvent seasonEvent = season.Calendar[season.CurrentEventIndex];
+        SeasonEvent seasonEvent = State.Season!.Calendar[next];
         CircuitProfile circuit = SeasonCalendar.Find(seasonEvent.Name).Character;
         return new[]
         {

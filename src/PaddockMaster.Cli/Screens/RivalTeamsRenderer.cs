@@ -127,7 +127,7 @@ public sealed class RivalTeamsRenderer
         List<string> body = Portrait(driver.Name, 0, Outfit.RaceSuit, inner, new[]
         {
             _theme.Muted("PACE ") + _theme.Header(driver.Pace.ToString()),
-            _theme.Muted("POT ") + _theme.Header($"{driver.Potential.Minimum}-{driver.Potential.Maximum}")
+            _theme.Muted(inner >= 34 ? "POTENTIAL " : "POT ") + _theme.Header($"{driver.Potential.Minimum}-{driver.Potential.Maximum}")
         });
         string dot = _theme.Ascii ? "-" : "·";
         body.Add(string.Empty);

@@ -66,7 +66,9 @@ public sealed class CarDevelopmentTests
         Assert.True(session.Execute(new StartPartProjectCommand(CarPart.Brakes, "v2a")).Succeeded);
         CommandResult full = session.Execute(new StartPartProjectCommand(CarPart.Gearbox, "v2a"));
         Assert.False(full.Succeeded);
-        Assert.Contains("slots", full.Error);
+        // The refusal says when to come back.
+        int races = session.State.PlayerTeam!.PartProjects!.Min(project => project.RacesRemaining);
+        Assert.Equal($"Slots full: next free in {races} races.", full.Error);
     }
 
     [Fact]
@@ -214,7 +216,7 @@ public sealed class CarDevelopmentTests
         Assert.All(frame, line => Assert.Equal(80, line.Length));
         string text = string.Join('\n', frame);
         Assert.Contains("CAR & PARTS · NO-01", text);
-        Assert.Contains("PART       SPC CONDITION     LEFT  RISK", text);
+        Assert.Contains("PART      SPEC CONDITION     LEFT  RISK", text);
         Assert.Contains("Power unit", text);
         Assert.Contains("ERS", text);
         Assert.Contains("GEARBOX v1 ·", text);

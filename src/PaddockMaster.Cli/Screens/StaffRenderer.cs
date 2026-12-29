@@ -7,11 +7,16 @@ namespace PaddockMaster.Cli.Screens;
 
 /// <summary>
 /// The staff screen (roster by department with a card for the chosen seat)
-/// and the staff market (candidates for one role at a time).
+/// and the staff market: every role with its best upgrade, then the
+/// candidates for one role.
 /// </summary>
 public sealed class StaffRenderer
 {
-    public const int RosterWidth = 41;
+    private const int RosterWidth = 41;
+
+    /// <summary>With the inner width of a 100-column window, the roster shows contracts and wages too.</summary>
+    private const int WideWidth = 96;
+    private const int WideRosterWidth = 59;
     private const int MarketRows = 8;
     private readonly Theme _theme;
 
@@ -23,6 +28,8 @@ public sealed class StaffRenderer
     public static int SeatCount => StaffRules.Seats.Count;
 
     public const string RosterHints = "UP/DOWN seat  ENTER options  M market  F release  ESC back";
+
+    public const string OverviewHints = "UP/DOWN role  ENTER candidates  ESC back";
 
     public const string MarketHints = "LEFT/RIGHT role  UP/DOWN candidate  ENTER offer  ESC back";
 
@@ -63,7 +70,8 @@ public sealed class StaffRenderer
 
     // ---- Roster ----------------------------------------------------------
 
-    public IReadOnlyList<string> Roster(GameSnapshot snapshot, int selected, int width)
+    /// <param name="height">Rows the screen has for the body; a taller one lists the best upgrades under the roster.</param>
+    public IReadOnlyList<string> Roster(GameSnapshot snapshot, int selected, int width, int height = 0)
     {
         TeamSnapshot? team = snapshot.Team;
         if (team is null)
@@ -82,6 +90,8 @@ public sealed class StaffRenderer
                 width - 2)
         };
 
+        bool wide = width >= WideWidth;
+        int rosterWidth = wide ? WideRosterWidth : RosterWidth;
         var left = new List<string>();
         string? department = null;
         for (int index = 0; index < SeatCount; index++)
@@ -94,27 +104,59 @@ public sealed class StaffRenderer
                 left.Add(_theme.Muted(department));
             }
 
-            left.Add(RosterRow(snapshot, team, index, index == selected));
+            left.Add(RosterRow(snapshot, team, index, index == selected, wide));
         }
 
-        int cardWidth = width - RosterWidth - 2;
-        lines.AddRange(Side(left, Card(snapshot, team, selected, cardWidth), RosterWidth));
+        int cardWidth = width - rosterWidth - 2;
+        lines.AddRange(Side(left, Card(snapshot, team, selected, cardWidth), rosterWidth));
+        lines.AddRange(BestUpgrades(snapshot, width, height - lines.Count));
         return lines;
     }
 
-    private string RosterRow(GameSnapshot snapshot, TeamSnapshot team, int index, bool selected)
+    /// <summary>The biggest steps up on the market, for the rows a taller window has over.</summary>
+    private IReadOnlyList<string> BestUpgrades(GameSnapshot snapshot, int width, int rows)
+    {
+        const int Smallest = 6;
+        TeamSnapshot team = snapshot.Team!;
+        var upgrades = Enumerable.Range(0, StaffRules.Roles.Count)
+            .Select(index => (Role: StaffRules.Roles[index], Best: BestUpgrade(snapshot, index), Now: Weakest(team, StaffRules.Roles[index].Name)))
+            .Where(item => item.Best is not null)
+            .OrderByDescending(item => item.Best!.ShownRating - (item.Now?.Rating ?? StaffRules.VacantRating))
+            .Take(rows - 3)
+            .ToArray();
+        if (rows < Smallest || upgrades.Length == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        var body = new List<string> { _theme.Muted(Pad("ROLE", 21) + Pad("NOW", 8) + Pad("COULD BE", 26) + "WANTS / RACE") };
+        body.AddRange(upgrades.Select(item =>
+        {
+            StaffCandidateSnapshot best = item.Best!;
+            return Markup.Escape(Pad(item.Role.Short, 21) + Pad(item.Now?.Rating.ToString() ?? "vacant", 8)) +
+                PadMarkup(Markup.Escape(Fit(_theme, best.Name, 16) + " ") + _theme.Header(Rating(best)) + " " + Step(best, item.Now), 26) +
+                Markup.Escape(CarPartsRenderer.Money(best.AskingSalary));
+        }));
+        return Box(_theme, _theme.Header("BEST UPGRADES ON THE MARKET"), body, width - 1).Select(line => " " + line).ToArray();
+    }
+
+    private string RosterRow(GameSnapshot snapshot, TeamSnapshot team, int index, bool selected, bool wide)
     {
         (string role, int seat) = StaffRules.Seats[index];
         StaffSnapshot? member = Holder(team, index);
         bool offered = member is not null && snapshot.StaffOffer?.StaffId == member.Id;
         string label = Pad(Fit(_theme, SeatLabel(role, seat), 20), 21);
-        string name = member is null ? Pad("vacant", 14) : Pad(Fit(_theme, member.Name, 13), 14);
+        int nameWidth = wide ? 16 : 14;
+        string name = Pad(member is null ? "vacant" : Fit(_theme, member.Name, nameWidth - 1), nameWidth);
         string rating = member is null ? " --" : member.Rating.ToString().PadLeft(3);
-        string flag = offered ? " !" : "  ";
-        string plain = " " + label + name + rating + flag;
+        string flag = (offered ? " !" : "  ") + (wide ? " " : string.Empty);
+        string terms = !wide || member is null
+            ? string.Empty
+            : Pad(member.RacesRemaining == 1 ? "1 race" : $"{member.RacesRemaining} races", 9) + CarPartsRenderer.Money(member.SalaryPerRace);
+        string plain = " " + label + name + rating + flag + terms;
         if (selected)
         {
-            return _theme.Selected(Pad(plain, RosterWidth));
+            return _theme.Selected(Pad(plain, wide ? WideRosterWidth : RosterWidth));
         }
 
         string ratingMarkup = member is null
@@ -123,7 +165,8 @@ public sealed class StaffRenderer
         return Markup.Escape(" " + label) +
             (member is null ? _theme.Warning(name) : Markup.Escape(name)) +
             ratingMarkup +
-            (offered ? _theme.Warning(flag) : flag);
+            (offered ? _theme.Warning(flag) : flag) +
+            _theme.Muted(terms);
     }
 
     private IReadOnlyList<string> Card(GameSnapshot snapshot, TeamSnapshot team, int selected, int width)
@@ -210,7 +253,114 @@ public sealed class StaffRenderer
         string role = StaffRules.Roles[Math.Clamp(roleIndex, 0, StaffRules.Roles.Count - 1)].Name;
         return (snapshot.StaffMarket ?? Array.Empty<StaffCandidateSnapshot>())
             .Where(candidate => candidate.Role == role)
+            .OrderByDescending(candidate => candidate.ShownRating)
             .ToArray();
+    }
+
+    /// <summary>The member of staff a signing would replace: the lower rated of the two race engineers.</summary>
+    private static StaffSnapshot? Weakest(TeamSnapshot team, string role)
+    {
+        StaffSnapshot[] holders = team.Staff.Where(member => member.Role == role).OrderBy(member => member.Rating).ToArray();
+        return holders.Length < StaffRules.Seats.Count(seat => seat.Role == role) ? null : holders.FirstOrDefault();
+    }
+
+    /// <summary>The highest rated candidate for a role who would talk and beats the person there now, or null.</summary>
+    public static StaffCandidateSnapshot? BestUpgrade(GameSnapshot snapshot, int roleIndex)
+    {
+        int now = snapshot.Team is null
+            ? 0
+            : Weakest(snapshot.Team, StaffRules.Roles[roleIndex].Name)?.Rating ?? StaffRules.VacantRating;
+        return Candidates(snapshot, roleIndex).FirstOrDefault(candidate => candidate.CanTalk && candidate.ShownRating > now);
+    }
+
+    private static string Rating(StaffCandidateSnapshot candidate) =>
+        (candidate.Estimated ? "~" : string.Empty) + candidate.ShownRating;
+
+    private string Step(StaffCandidateSnapshot candidate, StaffSnapshot? now) =>
+        Delta(candidate.ShownRating - (now?.Rating ?? StaffRules.VacantRating));
+
+    /// <summary>The market's front page: every role, who holds it now and the best upgrade on offer.</summary>
+    /// <param name="height">Rows the screen has for the body: a taller one lists the chosen role's candidates.</param>
+    public IReadOnlyList<string> Overview(GameSnapshot snapshot, int selected, int width, int height = 0)
+    {
+        TeamSnapshot? team = snapshot.Team;
+        if (team is null)
+        {
+            return new[] { " " + _theme.Muted("Create a team first.") };
+        }
+
+        const int RoleWidth = 21;
+        const int YouWidth = 8;
+        const int RatingWidth = 9;
+        const int WantsWidth = 10;
+        const int PayWidth = 10;
+        int nameWidth = Math.Clamp(width - 1 - RoleWidth - YouWidth - RatingWidth - WantsWidth - PayWidth, 12, 28);
+        var lines = new List<string>
+        {
+            " " + Spread(
+                _theme.Header("WHO COULD MAKE THE TEAM BETTER"),
+                _theme.Muted("BUDGET ") + _theme.Header(CarPartsRenderer.Money(team.Budget)),
+                width - 2),
+            _theme.Muted(new string(_theme.Ascii ? '-' : '─', width)),
+            " " + _theme.Muted(Pad("ROLE", RoleWidth) + Pad("YOURS", YouWidth) + Pad("BEST UPGRADE", nameWidth) +
+                Pad("RATING", RatingWidth) + Pad("WANTS", WantsWidth) + "PAY NOW")
+        };
+        for (int index = 0; index < StaffRules.Roles.Count; index++)
+        {
+            StaffRoleInfo role = StaffRules.Roles[index];
+            StaffSnapshot[] holders = team.Staff.Where(member => member.Role == role.Name).OrderBy(member => member.Seat).ToArray();
+            StaffSnapshot? weakest = Weakest(team, role.Name);
+            string yours = weakest is null ? "vacant" : string.Join("/", holders.Select(member => member.Rating));
+            StaffCandidateSnapshot? best = BestUpgrade(snapshot, index);
+            string name = best is null ? "none better" : Fit(_theme, best.Name, nameWidth - 1);
+            (int fee, int severance) = best is null ? (0, 0) : CostOf(team, best);
+            string pay = best is null ? string.Empty : CarPartsRenderer.Money(fee + severance);
+            string wants = best is null ? string.Empty : CarPartsRenderer.Money(best.AskingSalary);
+            if (index == selected)
+            {
+                string step = best is null ? string.Empty
+                    : $"{Rating(best)} {best.ShownRating - (weakest?.Rating ?? StaffRules.VacantRating):+0;-0;=}";
+                lines.Add(" " + _theme.Selected(Pad(
+                    Pad(role.Short, RoleWidth) + Pad(yours, YouWidth) + Pad(name, nameWidth) + Pad(step, RatingWidth) + Pad(wants, WantsWidth) + pay,
+                    width - 2)));
+                continue;
+            }
+
+            lines.Add(" " + Markup.Escape(Pad(role.Short, RoleWidth)) +
+                (weakest is null ? _theme.Warning(Pad(yours, YouWidth)) : _theme.Header(Pad(yours, YouWidth))) +
+                (best is null
+                    ? _theme.Muted(name)
+                    : Markup.Escape(Pad(name, nameWidth)) +
+                        PadMarkup(_theme.Header(Rating(best)) + " " + Step(best, weakest), RatingWidth) +
+                        Markup.Escape(Pad(wants, WantsWidth)) +
+                        (fee + severance > team.Budget ? _theme.Bad(pay) : Markup.Escape(pay))));
+        }
+
+        lines.Add(string.Empty);
+        lines.Add(" " + _theme.Muted(Fit(_theme, "Wants is per race. Pay now is release fee plus your person's severance.", width - 2)));
+        lines.Add(" " + _theme.Muted(Fit(_theme, "A rating with ~ is a scouted guess: a better HR manager makes it exact.", width - 2)));
+        IReadOnlyList<StaffCandidateSnapshot> chosen = Candidates(snapshot, selected);
+        int spare = height - lines.Count - 4;
+        if (chosen.Count > 0 && spare >= 3)
+        {
+            string role = StaffRules.Roles[selected].Name;
+            var body = new List<string>
+            {
+                _theme.Muted(Pad("NAME", 19) + Pad("AGE", 4) + Pad("NOW AT", 16) + Pad("RATING", 10) + Pad("WANTS/RACE", 12) + "FEE")
+            };
+            body.AddRange(chosen.Take(spare).Select(candidate => MarketRow(candidate, Weakest(team, role), false, width - 5)));
+            lines.Add(string.Empty);
+            lines.AddRange(Box(_theme, _theme.Header(role.ToUpperInvariant()) + _theme.Muted("  ENTER to choose"), body, width - 1)
+                .Select(line => " " + line));
+        }
+
+        return lines;
+
+        static (int Fee, int Severance) CostOf(TeamSnapshot team, StaffCandidateSnapshot candidate)
+        {
+            (int fee, int severance, _) = SigningCost(team, candidate, 0);
+            return (fee, severance);
+        }
     }
 
     public static int StepRole(int roleIndex, int delta) =>
@@ -223,13 +373,14 @@ public sealed class StaffRenderer
             ? seat is 1 or 2
                 ? team.Staff.FirstOrDefault(member => member.Role == candidate.Role && member.Seat == seat)
                 : team.Staff.Count(member => member.Role == candidate.Role) >= 2
-                    ? team.Staff.First(member => member.Role == candidate.Role && member.Seat == 2)
+                    ? Weakest(team, candidate.Role)
                     : null
             : team.Staff.FirstOrDefault(member => member.Role == candidate.Role);
         return (candidate.ReleaseFee, outgoing?.Severance ?? 0, outgoing);
     }
 
-    public IReadOnlyList<string> Market(GameSnapshot snapshot, int roleIndex, int selected, int seat, int width)
+    /// <param name="height">Rows the screen has for the body: a taller one lists more candidates.</param>
+    public IReadOnlyList<string> Market(GameSnapshot snapshot, int roleIndex, int selected, int seat, int width, int height = 0)
     {
         TeamSnapshot? team = snapshot.Team;
         if (team is null)
@@ -252,7 +403,7 @@ public sealed class StaffRenderer
                 _theme.Muted("NOW ") + Markup.Escape(Fit(_theme, now.Length == 0 ? "vacant" : now, 30)),
                 width - 2),
             _theme.Muted(new string(_theme.Ascii ? '-' : '─', width)),
-            " " + _theme.Muted(Pad("NAME", 19) + Pad("AGE", 5) + Pad("NOW AT", 16) + Pad("RATING", 8) + Pad("WANTS/RACE", 12) + "RELEASE FEE")
+            " " + _theme.Muted(Pad("NAME", 19) + Pad("AGE", 4) + Pad("NOW AT", 16) + Pad("RATING", 10) + Pad("WANTS/RACE", 12) + "RELEASE FEE")
         };
 
         if (candidates.Count == 0)
@@ -261,20 +412,28 @@ public sealed class StaffRenderer
             return lines;
         }
 
-        int first = Math.Clamp(selected - MarketRows / 2, 0, Math.Max(0, candidates.Count - MarketRows));
-        for (int index = first; index < Math.Min(candidates.Count, first + MarketRows); index++)
-        {
-            lines.Add(" " + MarketRow(candidates[index], index == selected, width - 1));
-        }
-
-        lines.Add(string.Empty);
-        StaffCandidateSnapshot chosen = candidates[Math.Clamp(selected, 0, candidates.Count - 1)];
+        selected = Math.Clamp(selected, 0, candidates.Count - 1);
+        StaffCandidateSnapshot chosen = candidates[selected];
         (int fee, int severance, StaffSnapshot? outgoing) = SigningCost(team, chosen, seat);
+        // The gap and the box under the list take seven rows.
+        int room = Math.Max(MarketRows, height - lines.Count - 7);
+        lines.AddRange(Scrolled(
+            _theme,
+            candidates.Select((candidate, index) => MarketRow(candidate, outgoing, index == selected, width - 1)).ToArray(),
+            selected,
+            room).Select(line => " " + line));
+        lines.Add(string.Empty);
         int inner = width - 5;
         string dot = _theme.Ascii ? " / " : " · ";
         var detail = new List<string>
         {
-            Markup.Escape(Fit(_theme, string.Join(dot, chosen.Effects), inner)),
+            // A race engineer's effect names the car: that of the engineer they would replace.
+            Markup.Escape(Fit(
+                _theme,
+                string.Join(dot, outgoing is { Seat: > 0 }
+                    ? StaffRules.Describe(chosen.Role, chosen.ShownRating, outgoing.Seat)
+                    : chosen.Effects),
+                inner)),
             outgoing is null
                 ? _theme.Good(Fit(_theme, "Fills an empty seat", inner))
                 : Markup.Escape($"Replaces {Fit(_theme, outgoing.Name, 18)} {outgoing.Rating} ") + Delta(chosen.ShownRating - outgoing.Rating) +
@@ -298,9 +457,21 @@ public sealed class StaffRenderer
                     inner))
         };
         string title = _theme.Header(chosen.Name.ToUpperInvariant()) + (chosen.TeamName is null ? string.Empty : _theme.Warning(" POACH"));
-        foreach (string line in Box(_theme, title, detail, width - 1))
+        lines.AddRange(Box(_theme, title, detail, width - 1).Select(line => " " + line));
+        if (outgoing is not null && height - lines.Count >= 6)
         {
-            lines.Add(" " + line);
+            // Room to set the person you have beside the one you could have.
+            lines.Add(string.Empty);
+            lines.AddRange(Box(
+                _theme,
+                _theme.Header(outgoing.Name.ToUpperInvariant()) + _theme.Muted($" {SeatLabel(outgoing.Role, outgoing.Seat).ToUpperInvariant()} NOW"),
+                new[]
+                {
+                    Markup.Escape(Fit(_theme, string.Join(dot, outgoing.Effects ?? Array.Empty<string>()), inner)),
+                    Markup.Escape(Fit(_theme, $"Rating {outgoing.Rating}, {CarPartsRenderer.Money(outgoing.SalaryPerRace)} / race", inner)),
+                    Markup.Escape(Fit(_theme, $"{outgoing.RacesRemaining} race{(outgoing.RacesRemaining == 1 ? string.Empty : "s")} left on the contract", inner))
+                },
+                width - 1).Select(line => " " + line));
         }
 
         return lines;
@@ -313,13 +484,13 @@ public sealed class StaffRenderer
         ? _theme.Good($"+{delta}")
         : delta < 0 ? _theme.Bad(delta.ToString()) : _theme.Muted("=");
 
-    private string MarketRow(StaffCandidateSnapshot candidate, bool selected, int width)
+    private string MarketRow(StaffCandidateSnapshot candidate, StaffSnapshot? now, bool selected, int width)
     {
-        string rating = (candidate.Estimated ? "~" : string.Empty) + candidate.ShownRating;
+        int delta = candidate.ShownRating - (now?.Rating ?? StaffRules.VacantRating);
         string plain = Pad(Fit(_theme, candidate.Name, 18), 19) +
-            Pad(candidate.Age > 0 ? candidate.Age.ToString() : "-", 5) +
+            Pad(candidate.Age > 0 ? candidate.Age.ToString() : "-", 4) +
             Pad(Fit(_theme, candidate.TeamName ?? "free agent", 15), 16) +
-            Pad(rating, 8) +
+            Pad($"{Rating(candidate)} {delta:+0;-0;=}", 10) +
             Pad(Wants(candidate), 12) +
             (candidate.TeamName is null ? "-" : CarPartsRenderer.Money(candidate.ReleaseFee));
         if (selected)
@@ -327,11 +498,11 @@ public sealed class StaffRenderer
             return _theme.Selected(Pad(plain, width));
         }
 
-        return Markup.Escape(Pad(Fit(_theme, candidate.Name, 18), 19) + Pad(candidate.Age > 0 ? candidate.Age.ToString() : "-", 5)) +
+        return Markup.Escape(Pad(Fit(_theme, candidate.Name, 18), 19) + Pad(candidate.Age > 0 ? candidate.Age.ToString() : "-", 4)) +
             (candidate.TeamName is null
                 ? _theme.Muted(Pad("free agent", 16))
                 : Markup.Escape(Pad(Fit(_theme, candidate.TeamName, 15), 16))) +
-            _theme.Header(Pad(rating, 8)) +
+            PadMarkup(_theme.Header(Rating(candidate)) + " " + Delta(delta), 10) +
             (candidate.CanTalk ? Markup.Escape(Pad(Wants(candidate), 12)) : _theme.Warning(Pad(Wants(candidate), 12))) +
             (candidate.TeamName is null ? _theme.Muted("-") : _theme.Warning(CarPartsRenderer.Money(candidate.ReleaseFee)));
     }

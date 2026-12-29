@@ -69,19 +69,8 @@ public sealed partial class GameSession
     }
 
     /// <summary>The circuit of the next race still to run, or null outside a season.</summary>
-    private Circuit? NextCircuit()
-    {
-        Season? season = State.Season;
-        if (season is null)
-        {
-            return null;
-        }
-
-        int index = season.CurrentEventIndex +
-            (season.CurrentEventIndex < season.Calendar.Count &&
-             season.Calendar[season.CurrentEventIndex].RaceCompleted ? 1 : 0);
-        return index < season.Calendar.Count ? SeasonCalendar.Find(season.Calendar[index].Name) : null;
-    }
+    private Circuit? NextCircuit() =>
+        NextRaceIndex is int index ? SeasonCalendar.Find(State.Season!.Calendar[index].Name) : null;
 
     public GameSnapshot GetSnapshot()
     {
@@ -212,7 +201,7 @@ public sealed partial class GameSession
                         seasonEvent.Weekend,
                         seasonEvent.Report,
                         // Only the round at hand has a forecast, the one the circuit guide shows.
-                        index == State.Season.CurrentEventIndex ? RaceForecast(seasonEvent) : null))
+                        index == NextRaceIndex ? RaceForecast(seasonEvent) : null))
                     .ToArray(),
                 State.Season.CurrentEventIndex,
                 State.Season.DriverStandings
@@ -296,7 +285,7 @@ public sealed partial class GameSession
 
     internal static GameSession Restore(GameState state, NamePools namePools)
     {
-        var session = new GameSession(WithFullStaff(WithPersonNames(state)), namePools);
+        var session = new GameSession(WithWeekendOpen(WithUniqueNames(WithFullStaff(WithPersonNames(state)))), namePools);
         if (session.ReviewFinishedSeason() is not null)
         {
             session.State = session.State with { RandomState = session._random.State };
@@ -491,7 +480,7 @@ public sealed partial class GameSession
             AiTeams = aiTeams,
             AiCommandHistory = Array.Empty<AiCommandRecord>()
         };
-        State = WithFullStaff(State);
+        State = WithUniqueNames(WithFullStaff(State));
         team = State.PlayerTeam!;
 
         var createdEvent = new TeamCreatedEvent(
@@ -690,9 +679,9 @@ public sealed partial class GameSession
             return new CommandResult(false, "Create a team before allocating R&D.", Array.Empty<GameEvent>());
         }
 
-        if (State.Phase != GamePhase.Management)
+        if (State.Phase == GamePhase.TeamCreation)
         {
-            return new CommandResult(false, FactoryOnly("R&D is allocated"), Array.Empty<GameEvent>());
+            return new CommandResult(false, SetUpFirst("R&D is allocated"), Array.Empty<GameEvent>());
         }
 
         if (command.Power < 0 || command.Aero < 0 || command.Reliability < 0 ||
@@ -977,9 +966,9 @@ public sealed partial class GameSession
             return new CommandResult(false, "Create a team before signing a driver.", Array.Empty<GameEvent>());
         }
 
-        if (State.Phase != GamePhase.Management)
+        if (State.Phase == GamePhase.TeamCreation)
         {
-            return new CommandResult(false, FactoryOnly("Drivers are signed"), Array.Empty<GameEvent>());
+            return new CommandResult(false, SetUpFirst("Drivers are signed"), Array.Empty<GameEvent>());
         }
 
         if (State.Season is not null && State.Season.Outcome != SeasonOutcome.InProgress)
@@ -1088,9 +1077,9 @@ public sealed partial class GameSession
             return new CommandResult(false, "Create a team before releasing a driver.", Array.Empty<GameEvent>());
         }
 
-        if (State.Phase != GamePhase.Management)
+        if (State.Phase == GamePhase.TeamCreation)
         {
-            return new CommandResult(false, FactoryOnly("Drivers are released"), Array.Empty<GameEvent>());
+            return new CommandResult(false, SetUpFirst("Drivers are released"), Array.Empty<GameEvent>());
         }
 
         Driver? driver = State.PlayerTeam.Drivers
@@ -1183,9 +1172,9 @@ public sealed partial class GameSession
             return new CommandResult(false, "Create a team before upgrading a facility.", Array.Empty<GameEvent>());
         }
 
-        if (State.Phase != GamePhase.Management)
+        if (State.Phase == GamePhase.TeamCreation)
         {
-            return new CommandResult(false, FactoryOnly("Facilities are upgraded"), Array.Empty<GameEvent>());
+            return new CommandResult(false, SetUpFirst("Facilities are upgraded"), Array.Empty<GameEvent>());
         }
 
         Facility? facility = State.PlayerTeam.Facilities.FirstOrDefault(
@@ -1257,9 +1246,9 @@ public sealed partial class GameSession
             return new CommandResult(false, "Create a team before starting development.", Array.Empty<GameEvent>());
         }
 
-        if (State.Phase != GamePhase.Management)
+        if (State.Phase == GamePhase.TeamCreation)
         {
-            return new CommandResult(false, FactoryOnly("Parts are developed"), Array.Empty<GameEvent>());
+            return new CommandResult(false, SetUpFirst("Parts are developed"), Array.Empty<GameEvent>());
         }
 
         if (State.PlayerTeam.DevelopmentProject is not null)
@@ -1316,9 +1305,9 @@ public sealed partial class GameSession
             return new CommandResult(false, "Create a team before advancing development.", Array.Empty<GameEvent>());
         }
 
-        if (State.Phase != GamePhase.Management)
+        if (State.Phase == GamePhase.TeamCreation)
         {
-            return new CommandResult(false, FactoryOnly("Development moves on"), Array.Empty<GameEvent>());
+            return new CommandResult(false, SetUpFirst("Development moves on"), Array.Empty<GameEvent>());
         }
 
         DevelopmentProject? project = State.PlayerTeam.DevelopmentProject;
@@ -1529,6 +1518,13 @@ public sealed partial class GameSession
         return DriverContractRules.GetContracts(team);
     }
 
+    /// <summary>
+    /// The refusal for team work before the team is set up. From then on it
+    /// is open all year, race weekends included.
+    /// </summary>
+    private static string SetUpFirst(string what) =>
+        $"{what} once the team is set up: choose Set up your team first.";
+
     private static bool HasValidDriverLineup(Team? team)
     {
         return DriverContractRules.HasValidLineup(team);
@@ -1539,13 +1535,6 @@ public sealed partial class GameSession
     /// A driver who already scored this season keeps those points and moves
     /// with them; the constructors' points stay with the team that earned them.
     /// </summary>
-    /// <summary>
-    /// The refusal for work done only in the management phase, which the
-    /// game calls the factory: it names the menu item that goes back there.
-    /// </summary>
-    private static string FactoryOnly(string what) =>
-        $"{what} at the factory: choose Back to factory first.";
-
     private static Season? AddDriverToSeasonStandings(
         Season? season,
         Driver driver,
@@ -1617,7 +1606,7 @@ public sealed partial class GameSession
 
         if (State.Phase != GamePhase.Management)
         {
-            return new CommandResult(false, FactoryOnly("A season starts"), Array.Empty<GameEvent>());
+            return new CommandResult(false, SetUpFirst("A season starts"), Array.Empty<GameEvent>());
         }
 
         if (!HasValidDriverLineup(State.PlayerTeam))

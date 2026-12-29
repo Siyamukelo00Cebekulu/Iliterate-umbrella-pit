@@ -487,7 +487,31 @@ public sealed class ManagementScreen
             }
         }
 
+        // A taller window fills the space above the menu with the next track, the car and the tables.
+        int spare = BodyRows - (ticker is null ? 0 : 1) - lines.Count - menu.Count;
+        lines.AddRange(new HomeRenderer(_theme).Extras(snapshot, InnerWidth, spare));
         lines.AddRange(menu);
+
+        // With nothing else to say, the status line explains the item under the cursor.
+        MenuItem item = items[selected];
+        if (!card && string.IsNullOrEmpty(status))
+        {
+            if (item.Locked is string reason)
+            {
+                (advice, status) = (null, reason);
+            }
+            else if (advice is null && item.Detail is string detail && HomeLayout.From(items).Primary != selected)
+            {
+                return Frame(
+                    "TEAM HQ",
+                    new List<IRenderable> { new Markup(string.Join(Environment.NewLine, lines)) },
+                    $"{item.Label}: {detail}",
+                    "ARROWS move  ENTER select  ? help",
+                    ticker,
+                    StatusKind.Info);
+            }
+        }
+
         return Frame(
             "TEAM HQ",
             new List<IRenderable> { new Markup(string.Join(Environment.NewLine, lines)) },
@@ -663,7 +687,7 @@ public sealed class ManagementScreen
         string left = "PADDOCK MASTER" + separator + screen;
         string right = snapshot.Team is null
             ? string.Empty
-            : $"{snapshot.Team.Name.ToUpperInvariant()}{separator}{snapshot.Team.Budget:C0}";
+            : $"{snapshot.Team.Name}{separator}{snapshot.Team.Budget:C0}";
         int gap = InnerWidth - left.Length - right.Length;
         if (gap < 2)
         {
