@@ -17,6 +17,8 @@ if (!Console.IsOutputRedirected)
     Console.OutputEncoding = System.Text.Encoding.UTF8;
 }
 
+MoneyFormat.Use(System.Globalization.CultureInfo.CurrentCulture);
+
 PitWallDisplayOptions displayOptions = PitWallDisplayOptions.Parse(args);
 if (displayOptions.NoColor)
 {
