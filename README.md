@@ -209,6 +209,12 @@ for.
 
 </details>
 
+The **Facilities** tab shows what each level of the factory and the wind tunnel
+gives and costs. In a window of 160x51 or more it also draws the building: what
+is built is solid, the level you can buy next is outlined in green, and the rest
+is dotted. Smaller windows shrink the picture, and 80x24 shows the levels as
+text.
+
 The **Calendar** tab lists every round with your results, beside a map of the
 selected circuit.
 

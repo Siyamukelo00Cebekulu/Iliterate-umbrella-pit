@@ -145,7 +145,32 @@ public sealed record RatingModifierSnapshot(
 public sealed record FacilitySnapshot(
     string Name,
     int Level,
-    int NextUpgradeCost = 0);
+    int NextUpgradeCost,
+    string Rating,
+    IReadOnlyList<FacilityLevelSnapshot> Levels,
+    int CostToTop,
+    int NextCostInRaces,
+    IReadOnlyList<FacilityPartSnapshot> Parts);
+
+/// <summary>
+/// One level of a facility: the price to reach it and what it gives in total.
+/// <see cref="ProjectSlots"/> is null for a facility that doesn't set them.
+/// </summary>
+public sealed record FacilityLevelSnapshot(
+    int Level,
+    int Cost,
+    int RatingBonus,
+    int DevSuccess,
+    int? ProjectSlots,
+    int RacesSaved);
+
+/// <summary>A car part a facility helps: the version fitted, the one being built, and the next version's price.</summary>
+public sealed record FacilityPartSnapshot(
+    string Name,
+    string Spec,
+    string? BuildingSpec,
+    int BuildRacesLeft,
+    int? NextVersionCost);
 
 public sealed record DevelopmentProjectSnapshot(
     string Component,
@@ -201,7 +226,8 @@ public sealed record TeamSnapshot(
     IReadOnlyList<ObjectiveSnapshot>? Objectives = null,
     DevelopmentProjectSnapshot? DevelopmentProject = null,
     IReadOnlyList<DriverContractSnapshot>? DriverContracts = null,
-    CarDevelopmentSnapshot? Development = null);
+    CarDevelopmentSnapshot? Development = null,
+    int RacingCost = 0);
 
 /// <summary>A finished season of the career: the board's review and its calendar.</summary>
 public sealed record PastSeasonSnapshot(

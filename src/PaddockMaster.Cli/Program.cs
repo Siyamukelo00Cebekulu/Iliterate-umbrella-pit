@@ -1155,7 +1155,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         }
 
         FacilitySnapshot facility = facilities[index];
-        if (facility.Level >= 5)
+        if (facility.NextUpgradeCost == 0)
         {
             screen.SetStatus($"{facility.Name} is already at the top level.", StatusKind.Warning);
             return;

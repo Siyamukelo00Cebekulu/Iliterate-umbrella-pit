@@ -39,19 +39,19 @@ public sealed class CarRatingResolver
         };
 
         Facility? factory = team.Facilities.FirstOrDefault(
-            facility => facility.Name == "Factory");
+            facility => facility.Name == FacilityRules.Factory);
         Facility? windTunnel = team.Facilities.FirstOrDefault(
-            facility => facility.Name == "Wind Tunnel");
+            facility => facility.Name == FacilityRules.WindTunnel);
 
         if (factory is not null)
         {
-            int modifier = (factory.Level - 1) * 2;
+            int modifier = FacilityRules.RatingBonus(factory.Level);
             reliabilityModifiers.Add(new RatingModifier("Factory", modifier));
         }
 
         if (windTunnel is not null)
         {
-            int modifier = (windTunnel.Level - 1) * 2;
+            int modifier = FacilityRules.RatingBonus(windTunnel.Level);
             aeroModifiers.Add(new RatingModifier("Wind tunnel", modifier));
         }
 

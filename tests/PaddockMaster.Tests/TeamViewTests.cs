@@ -130,10 +130,10 @@ public sealed class TeamViewTests
 
         Assert.Contains("Factory", text);
         Assert.Contains("Wind Tunnel", text);
-        Assert.Contains("3rd dev slot", text);
-        Assert.Contains("builds 1 race faster", text);
+        Assert.Contains("3rd project slot", text);
+        Assert.Contains("builds -1 race", text);
         // Money uses the machine's currency, so build the expected text the same way.
-        Assert.Contains($"next {CarPartsRenderer.Money(GameSession.FacilityUpgradeCost(1))}", text);
+        Assert.Contains($"next {CarPartsRenderer.Money(FacilityRules.UpgradeCost(1))}", text);
         Assert.Contains("L5", text);
     }
 

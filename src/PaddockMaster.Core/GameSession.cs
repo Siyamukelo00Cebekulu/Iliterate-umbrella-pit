@@ -117,10 +117,7 @@ public sealed partial class GameSession
                     ratings.Attributes,
                     ratings.Chassis.Value),
                 State.PlayerTeam.Facilities
-                    .Select(facility => new FacilitySnapshot(
-                        facility.Name,
-                        facility.Level,
-                        FacilityUpgradeCost(facility.Level)))
+                    .Select(facility => FacilityRules.View(State.PlayerTeam, facility))
                     .ToArray(),
                 State.PlayerTeam.Finances is null
                     ? null
@@ -181,7 +178,8 @@ public sealed partial class GameSession
                             ExtensionSalary(contract, driver));
                     })
                     .ToArray(),
-                CarDevelopmentView.Build(State.PlayerTeam, NextCircuit()));
+                CarDevelopmentView.Build(State.PlayerTeam, NextCircuit()),
+                StaffRules.RacingCost(State.PlayerTeam));
         }
 
         SeasonSnapshot? seasonSnapshot = State.Season is null
@@ -785,8 +783,7 @@ public sealed partial class GameSession
 
         // Staff are paid their wages; a good operations manager trims running costs.
         int staffCost = StaffRules.Wages(State.PlayerTeam);
-        int raceCost = (int)Math.Round(
-            FinanceRules.RaceCost * StaffRules.EffectsOf(State.PlayerTeam).OperationsCostScale / 1_000d) * 1_000;
+        int raceCost = StaffRules.RaceOperationsCost(State.PlayerTeam);
         finances = FinanceRules.ApplyTransaction(
             finances,
             TransactionKind.Expense,
@@ -1187,12 +1184,12 @@ public sealed partial class GameSession
             return new CommandResult(false, $"Unknown facility: {command.FacilityName}", Array.Empty<GameEvent>());
         }
 
-        if (facility.Level >= 5)
+        if (facility.Level >= FacilityRules.TopLevel)
         {
             return new CommandResult(false, "Facility is already at the maximum level.", Array.Empty<GameEvent>());
         }
 
-        int cost = FacilityUpgradeCost(facility.Level);
+        int cost = FacilityRules.UpgradeCost(facility.Level);
         FinancialState finances = State.PlayerTeam.Finances ??
             new FinancialState(State.PlayerTeam.Budget, Array.Empty<FinancialTransaction>());
         if (finances.Balance < cost)
@@ -1503,14 +1500,6 @@ public sealed partial class GameSession
         };
         _events.AddRange(events);
         return (updated, events);
-    }
-
-    /// <summary>What it costs to take a facility from <paramref name="currentLevel"/> to the next level; 0 at the top.</summary>
-    public static int FacilityUpgradeCost(int currentLevel)
-    {
-        return currentLevel >= 5
-            ? 0
-            : (currentLevel + 1) * 500_000;
     }
 
     private static IReadOnlyList<DriverContract> GetDriverContracts(Team team)

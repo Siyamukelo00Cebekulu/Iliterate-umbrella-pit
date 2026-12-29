@@ -115,7 +115,7 @@ public static class CarDevelopment
         team.PartProjects ?? Array.Empty<PartProject>();
 
     /// <summary>Project slots: two, or three once the factory reaches level 3.</summary>
-    public static int Slots(Team team) => FacilityLevel(team, "Factory") >= 3 ? 3 : 2;
+    public static int Slots(Team team) => FacilityRules.ProjectSlots(FacilityLevel(team, FacilityRules.Factory));
 
     /// <summary>Specs that can be started now: children of the fitted spec, not already being built.</summary>
     public static IReadOnlyList<PartSpec> Available(Team team, CarPart part)
@@ -170,7 +170,7 @@ public static class CarDevelopment
     public static int SuccessChance(Team team, PartSpec spec)
     {
         int baseChance = spec.WearFactor < 1 ? 90 : spec.Tier >= 3 ? 65 : 75;
-        int facility = (FacilityLevel(team, Facility(spec.Part)) - 1) * 4;
+        int facility = FacilityRules.DevSuccess(FacilityLevel(team, Facility(spec.Part)));
         int staff = StaffRules.ProjectOddsFor(team, spec.Part);
         return Math.Clamp(baseChance + facility + staff, 35, 95);
     }
@@ -178,7 +178,7 @@ public static class CarDevelopment
     /// <summary>Races to build; a level 4 supporting facility saves one.</summary>
     public static int BuildRaces(Team team, PartSpec spec)
     {
-        int races = spec.BuildRaces - (FacilityLevel(team, Facility(spec.Part)) >= 4 ? 1 : 0) -
+        int races = spec.BuildRaces - FacilityRules.RacesSaved(FacilityLevel(team, Facility(spec.Part))) -
             (StaffRules.EffectsOf(team).FasterBuilds ? 1 : 0);
         return Math.Max(1, races);
     }

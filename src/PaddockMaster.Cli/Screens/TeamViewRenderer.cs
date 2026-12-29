@@ -29,6 +29,7 @@ public sealed class TeamViewRenderer
     private readonly Theme _theme;
     private readonly CarViewRenderer _car;
     private readonly CalendarView _calendar;
+    private readonly FacilitiesView _facilities;
     private readonly CareerHistoryView _history;
 
     public TeamViewRenderer(Theme theme)
@@ -36,6 +37,7 @@ public sealed class TeamViewRenderer
         _theme = theme;
         _car = new CarViewRenderer(theme);
         _calendar = new CalendarView(theme);
+        _facilities = new FacilitiesView(theme);
         _history = new CareerHistoryView(theme);
     }
 
@@ -103,7 +105,7 @@ public sealed class TeamViewRenderer
             TeamTab.Car => car is null
                 ? new[] { Markup.Escape(" No car data yet.") }
                 : _car.Body(car, team.Development?.NextCircuit, selected, width, height > 0 ? height - lines.Count : 0),
-            TeamTab.Facilities => Facilities(team, selected, width),
+            TeamTab.Facilities => _facilities.Body(team, selected, width, height - lines.Count),
             TeamTab.Finances => Finances(snapshot, width, height - lines.Count),
             TeamTab.Sponsors => Sponsors(snapshot, width, height - lines.Count),
             TeamTab.Standings => Standings(snapshot, width, height - 2),
@@ -147,23 +149,7 @@ public sealed class TeamViewRenderer
             case TeamTab.Car:
                 return car is null ? null : CarViewRenderer.Advice(car, selected);
             case TeamTab.Facilities:
-            {
-                if (team.Facilities.Count == 0)
-                {
-                    return null;
-                }
-
-                FacilitySnapshot facility = team.Facilities[Math.Clamp(selected, 0, team.Facilities.Count - 1)];
-                if (facility.Level >= 5)
-                {
-                    return $"{facility.Name} is at the top level.";
-                }
-
-                string gain = NextLevelGain(facility.Name, facility.Level + 1);
-                return team.Budget < facility.NextUpgradeCost
-                    ? $"{facility.Name} level {facility.Level + 1} ({gain}) costs {CarPartsRenderer.Money(facility.NextUpgradeCost)}: more than you have."
-                    : $"{facility.Name} level {facility.Level + 1}: {gain}. ENTER to upgrade for {CarPartsRenderer.Money(facility.NextUpgradeCost)}.";
-            }
+                return FacilitiesView.Advice(team, selected);
             case TeamTab.Finances:
             {
                 (int perRace, int races) = NetPerRace(snapshot);
@@ -468,125 +454,6 @@ public sealed class TeamViewRenderer
             : Surname(firstAhead > secondAhead ? first.Name : second.Name);
         return $"races {Math.Max(firstAhead, secondAhead)}-{Math.Min(firstAhead, secondAhead)} {leader} · " +
             $"points {Points(first)}-{Points(second)}";
-    }
-
-    // ---- Facilities ------------------------------------------------------
-
-    private IEnumerable<string> Facilities(TeamSnapshot team, int selected, int width)
-    {
-        const int nameWidth = 12;
-        const int levelWidth = 9;
-        const int nextWidth = 15;
-        const int costWidth = 7;
-        int nowWidth = Math.Max(10, width - 1 - nameWidth - levelWidth - nextWidth - costWidth);
-        string Row(string name, string level, string now, string next, string cost) =>
-            Pad(name, nameWidth) + Pad(level, levelWidth) + Pad(Fit(now, nowWidth - 1), nowWidth) +
-            Pad(next, nextWidth) + cost.PadLeft(costWidth);
-
-        var lines = new List<string>
-        {
-            " " + _theme.Muted(Row("FACILITY", "LEVEL", "DOES NOW", "NEXT LEVEL", "COST"))
-        };
-        for (int index = 0; index < team.Facilities.Count; index++)
-        {
-            FacilitySnapshot facility = team.Facilities[index];
-            bool top = facility.Level >= 5;
-            string row = Row(
-                facility.Name,
-                $"{LevelBar(facility.Level)} {facility.Level}",
-                Effects(facility.Name, facility.Level),
-                top ? "top level" : NextLevelGain(facility.Name, facility.Level + 1),
-                top ? string.Empty : CarPartsRenderer.Money(facility.NextUpgradeCost));
-            lines.Add(" " + (index == selected ? _theme.Selected(row) : Markup.Escape(row)));
-        }
-
-        lines.Add(string.Empty);
-        if (team.Facilities.Count == 0)
-        {
-            return lines;
-        }
-
-        FacilitySnapshot chosen = team.Facilities[Math.Clamp(selected, 0, team.Facilities.Count - 1)];
-        int boxWidth = width - 1;
-        int inner = boxWidth - 4;
-        string helps = string.Join(", ", CarDevelopment.AllParts
-            .Where(part => CarDevelopment.Facility(part) == chosen.Name)
-            .Select(part => CarDevelopment.PartName(part).ToLowerInvariant()));
-        string title = _theme.Header(chosen.Name.ToUpperInvariant()) +
-            (helps.Length == 0 ? string.Empty : "  " + _theme.Muted(Fit(helps, inner - 4 - chosen.Name.Length)));
-        var body = new List<string>();
-        for (int level = 1; level <= 5; level++)
-        {
-            string text = level == 1 ? $"base {chosen.Name.ToLowerInvariant()}" : LevelDetail(chosen.Name, level);
-            string state = level < chosen.Level ? _theme.Good(_theme.Ascii ? "done" : "✓")
-                : level == chosen.Level ? _theme.Good(_theme.Ascii ? "now" : "✓ now")
-                : level == chosen.Level + 1 ? _theme.Header("next " + CarPartsRenderer.Money(GameSession.FacilityUpgradeCost(level - 1)))
-                : _theme.Muted(CarPartsRenderer.Money(GameSession.FacilityUpgradeCost(level - 1)));
-            int textWidth = inner - 12;
-            string line = $"L{level}  {Fit(text, textWidth - 4)}";
-            string styled = level <= chosen.Level ? Markup.Escape(line) : level == chosen.Level + 1 ? Markup.Escape(line) : _theme.Muted(line);
-            body.Add(PadMarkup(styled, textWidth) + state);
-        }
-
-        lines.AddRange(Box(title, body, boxWidth).Select(line => " " + line));
-        lines.Add(string.Empty);
-        lines.Add(_theme.Muted(Fit(" Upgrades work at once and last the whole career. The wind tunnel helps", width)));
-        lines.Add(_theme.Muted(Fit(" the wings and floor; the factory helps every other part.", width)));
-        return lines;
-    }
-
-    private string LevelBar(int level)
-    {
-        char on = _theme.Ascii ? '#' : '■';
-        char off = _theme.Ascii ? '-' : '□';
-        int filled = Math.Clamp(level, 0, 5);
-        return new string(on, filled) + new string(off, 5 - filled);
-    }
-
-    private static bool IsAero(string facility) => facility == "Wind Tunnel";
-
-    /// <summary>What a facility gives at a level, in a few words.</summary>
-    private static string Effects(string facility, int level)
-    {
-        int bonus = (level - 1) * 2;
-        int success = (level - 1) * 4;
-        return IsAero(facility)
-            ? $"aero +{bonus}, aero dev success +{success}%"
-            : $"reliability +{bonus}, dev success +{success}%";
-    }
-
-    /// <summary>The headline gain of reaching a level.</summary>
-    private static string NextLevelGain(string facility, int level)
-    {
-        if (level == 4)
-        {
-            return "faster builds";
-        }
-
-        if (!IsAero(facility) && level == 3)
-        {
-            return "3rd dev slot";
-        }
-
-        return IsAero(facility) ? $"aero +{(level - 1) * 2}" : $"reliability +{(level - 1) * 2}";
-    }
-
-    private static string LevelDetail(string facility, int level)
-    {
-        string text = IsAero(facility)
-            ? $"aero +{(level - 1) * 2}, dev success +{(level - 1) * 4}%"
-            : $"reliability +{(level - 1) * 2}, dev success +{(level - 1) * 4}%";
-        if (!IsAero(facility) && level == 3)
-        {
-            text += ", 3rd dev slot";
-        }
-
-        if (level == 4)
-        {
-            text += ", builds 1 race faster";
-        }
-
-        return text;
     }
 
     // ---- Finances --------------------------------------------------------

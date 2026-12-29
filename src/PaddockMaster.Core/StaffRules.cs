@@ -106,6 +106,14 @@ public static class StaffRules
 
     public static int Wages(Team team) => team.Staff.Sum(member => member.SalaryPerRace);
 
+    /// <summary>Running the cars for one race; a good operations manager trims it.</summary>
+    public static int RaceOperationsCost(Team team) =>
+        (int)Math.Round(FinanceRules.RaceCost * EffectsOf(team).OperationsCostScale / 1_000d) * 1_000;
+
+    /// <summary>What one race costs the team before any income: staff, race operations and the drivers' salaries.</summary>
+    public static int RacingCost(Team team) =>
+        Wages(team) + RaceOperationsCost(team) + DriverContractRules.GetContracts(team).Sum(contract => contract.SalaryPerRace);
+
     /// <summary>What a rival must pay to take staff still under contract.</summary>
     public static int ReleaseFee(Staff staff) =>
         RoundTo(staff.SalaryPerRace * Math.Clamp(staff.RacesRemaining, 2, 10) / 2, 10_000);
