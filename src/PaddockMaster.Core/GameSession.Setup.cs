@@ -7,6 +7,10 @@ namespace PaddockMaster.Core;
 /// <param name="Range">Where the team thinks the best settings are.</param>
 /// <param name="Knowledge">How sure of each range the team is, in <see cref="CarSetup.Settings"/> order.</param>
 /// <param name="Change">What the setup does compared with the crew's.</param>
+/// <param name="Practice">Percent of the practice work done. It earns pace on its own, whatever the setup.</param>
+/// <param name="Down">Each setting one click down, in the same order; null at the end of its scale.</param>
+/// <param name="Up">Each setting one click up.</param>
+/// <param name="Leans">The crew's setup leaned towards rain, then towards a dry race.</param>
 public sealed record CarSetupSheet(
     int CarNumber,
     string DriverName,
@@ -15,16 +19,22 @@ public sealed record CarSetupSheet(
     bool ByCrew,
     SetupRange Range,
     IReadOnlyList<SetupKnowledge> Knowledge,
-    SetupEffect Change);
+    SetupEffect Change,
+    int Practice,
+    IReadOnlyList<SetupStep?> Down,
+    IReadOnlyList<SetupStep?> Up,
+    IReadOnlyList<SetupLean> Leans);
 
 /// <param name="Locked">Why the setups cannot change now, or null.</param>
 /// <param name="Saved">The setup kept for this circuit, if any.</param>
+/// <param name="CrewExpectRain">Whether the race looks wet enough for the crew to add rear wing.</param>
 public sealed record SetupBench(
     string Circuit,
     IReadOnlyList<CarSetupSheet> Cars,
     SavedSetup? Saved,
     SessionForecast RaceForecast,
-    string? Locked);
+    string? Locked,
+    bool CrewExpectRain);
 
 public sealed partial class GameSession
 {
@@ -43,21 +53,36 @@ public sealed partial class GameSession
 
         SeasonEvent seasonEvent = State.Season!.Calendar[State.Season.CurrentEventIndex];
         Circuit circuit = SeasonCalendar.Find(seasonEvent.Name);
+        bool wet = LooksWet(seasonEvent);
         CarSetupSheet[] cars = weekend.Cars.Select((car, index) =>
         {
-            CarSetup crew = CarSetupRules.Crew(circuit.Character, car.DriverName, car.Areas, LooksWet(seasonEvent));
+            CarSetup crew = CarSetupRules.Crew(circuit.Character, car.DriverName, car.Areas, wet);
             CarSetup setup = car.Dialled ?? crew;
+            SetupRange range = CarSetupRules.Range(circuit.Character, car.DriverName, car.Areas);
+            SetupStep?[] Steps(int clicks) => CarSetup.Settings
+                .Select(setting => CarSetupRules.Step(setup, setting, clicks, range, circuit.Character))
+                .ToArray();
+            SetupLean Lean(SetupLeanKind kind)
+            {
+                CarSetup leaned = CarSetupRules.Lean(kind, crew, range, wet);
+                return new SetupLean(kind, leaned, CarSetupRules.Effect(leaned, crew, circuit.Character), leaned == setup && leaned != crew);
+            }
+
             return new CarSetupSheet(
                 index + 1,
                 car.DriverName,
                 setup,
                 crew,
                 car.Dialled is null,
-                CarSetupRules.Range(circuit.Character, car.DriverName, car.Areas),
+                range,
                 CarSetup.Settings.Select(setting => CarSetupRules.Knowledge(setting, car.Areas)).ToArray(),
-                CarSetupRules.Effect(setup, crew, circuit.Character));
+                CarSetupRules.Effect(setup, crew, circuit.Character),
+                car.Setup,
+                Steps(-1),
+                Steps(1),
+                new[] { Lean(SetupLeanKind.Wet), Lean(SetupLeanKind.Dry) });
         }).ToArray();
-        return new SetupBench(circuit.Name, cars, SavedFor(circuit.Name), RaceForecast(seasonEvent), GetSetupLock());
+        return new SetupBench(circuit.Name, cars, SavedFor(circuit.Name), RaceForecast(seasonEvent), GetSetupLock(), wet);
     }
 
     private SavedSetup? SavedFor(string circuit) => State.SavedSetups?.FirstOrDefault(saved => saved.Circuit == circuit);

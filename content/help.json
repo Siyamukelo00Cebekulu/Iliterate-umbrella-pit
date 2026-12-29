@@ -325,7 +325,7 @@
     },
     {
       "id": "plans",
-      "title": "Race strategy before the start",
+      "title": "Race strategy",
       "aliases": [
         "race strategy",
         "race plan",
@@ -778,7 +778,8 @@
         "  Left / Right      Move it one click",
         "  Tab, 1 / 2        Change car",
         "  C                 Copy the other car's setup",
-        "  S / L             Keep the setup for this circuit / load it",
+        "  W / D             Lean the crew's setup towards rain / a dry race",
+        "  S / L             Save the setup for this circuit / load it",
         "  R                 Back to the crew's setup",
         "  Enter or Esc      Done"
       ]

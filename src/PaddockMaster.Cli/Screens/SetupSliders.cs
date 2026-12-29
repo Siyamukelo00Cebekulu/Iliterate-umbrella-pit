@@ -7,11 +7,15 @@ namespace PaddockMaster.Cli.Screens;
 /// <summary>Draws a setting on its scale: the range practice found, and the setting's own dot.</summary>
 internal static class SetupSliders
 {
-    /// <summary>A slider <paramref name="width"/> cells wide: 10 for a cell a click, 19 for a gap between clicks.</summary>
-    public static string Slider(Theme theme, SetupRange range, SetupSetting setting, int click, int width)
+    /// <summary>
+    /// A slider <paramref name="width"/> cells wide: 10 for a cell a click, 19 or
+    /// 28 for gaps between clicks. A ring marks <paramref name="crew"/> when the
+    /// setting has moved away from it.
+    /// </summary>
+    public static string Slider(Theme theme, SetupRange range, SetupSetting setting, int click, int width, int? crew = null)
     {
         int Cell(int value) => (value - CarSetup.Minimum) * (width - 1) / (CarSetup.Maximum - CarSetup.Minimum);
-        int low = Cell(range.Low[setting]), high = Cell(range.High[setting]), dot = Cell(click);
+        int low = Cell(range.Low[setting]), high = Cell(range.High[setting]), dot = Cell(click), ring = crew is int own && own != click ? Cell(own) : -1;
         char line = theme.Ascii ? '-' : '─', best = theme.Ascii ? '=' : '━';
         string Track(int from, int to)
         {
@@ -19,7 +23,11 @@ internal static class SetupSliders
             string text = string.Empty;
             foreach (var run in Enumerable.Range(from, Math.Max(0, to - from)).GroupBy(cell => cell < low ? 0 : cell <= high ? 1 : 2))
             {
-                text += run.Key == 1 ? theme.Good(new string(best, run.Count())) : theme.Muted(new string(line, run.Count()));
+                string Piece(int cells) => run.Key == 1 ? theme.Good(new string(best, cells)) : theme.Muted(new string(line, cells));
+                int before = ring - run.First();
+                text += before >= 0 && before < run.Count()
+                    ? Piece(before) + theme.Header(theme.Ascii ? "c" : "○") + Piece(run.Count() - before - 1)
+                    : Piece(run.Count());
             }
 
             return text;

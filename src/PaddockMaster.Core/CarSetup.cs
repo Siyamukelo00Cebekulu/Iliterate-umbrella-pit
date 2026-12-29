@@ -119,6 +119,21 @@ public sealed record SetupEffect(
     double FuelPercent,
     CornerBalance Balance);
 
+/// <summary>One setting moved one click: where it lands and what that changes from the setup on the car.</summary>
+/// <param name="InRange">Whether the new click is inside the range practice found.</param>
+public sealed record SetupStep(int Click, SetupEffect Effect, bool InRange);
+
+public enum SetupLeanKind
+{
+    Wet,
+    Dry
+}
+
+/// <summary>The crew's setup leaned towards one kind of race.</summary>
+/// <param name="Change">What it does compared with the crew's setup.</param>
+/// <param name="Fitted">Whether it is on the car now.</param>
+public sealed record SetupLean(SetupLeanKind Kind, CarSetup Setup, SetupEffect Change, bool Fitted);
+
 /// <summary>
 /// Dialled-in setups. Every driver has a best setting for each part of the car
 /// at each circuit, the same every season. A setting within a click of it
@@ -227,6 +242,51 @@ public static class CarSetupRules
             SetupSetting.Gearing => -lean,
             _ => 0
         });
+    }
+
+    /// <summary>
+    /// The crew's setup leaned towards rain or a dry race, never past the range
+    /// practice found. The wings move as a pair, except that a click the crew
+    /// added to the rear for rain is already there, or is the one taken off.
+    /// </summary>
+    public static CarSetup Lean(SetupLeanKind kind, CarSetup crew, SetupRange range, bool wetRace)
+    {
+        CarSetup setup = crew;
+        void Move(int clicks, params SetupSetting[] settings)
+        {
+            if (settings.All(setting => range.Contains(setting, setup[setting] + clicks)))
+            {
+                setup = settings.Aggregate(setup, (moved, setting) => moved.With(setting, moved[setting] + clicks));
+            }
+        }
+
+        SetupSetting[] wings = { SetupSetting.FrontWing, SetupSetting.RearWing };
+        if (kind == SetupLeanKind.Wet)
+        {
+            Move(-1, SetupSetting.Suspension);
+            Move(-1, SetupSetting.Suspension);
+            Move(1, SetupSetting.RideHeight);
+            if (!wetRace)
+            {
+                Move(1, wings);
+            }
+        }
+        else
+        {
+            Move(-1, wetRace ? wings[1..] : wings);
+            Move(1, SetupSetting.TyrePressure);
+        }
+
+        return setup;
+    }
+
+    /// <summary>One setting a click either way, or null at the end of its scale.</summary>
+    public static SetupStep? Step(CarSetup setup, SetupSetting setting, int clicks, SetupRange range, CircuitProfile circuit)
+    {
+        int click = setup[setting] + clicks;
+        return click is < CarSetup.Minimum or > CarSetup.Maximum
+            ? null
+            : new SetupStep(click, Effect(setup.With(setting, click), setup, circuit), range.Contains(setting, click));
     }
 
     /// <summary>What <paramref name="setup"/> does to the car compared with <paramref name="from"/>, fit to the driver aside.</summary>

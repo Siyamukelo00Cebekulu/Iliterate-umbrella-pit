@@ -188,18 +188,41 @@ public sealed class CarSetupTests
     [InlineData(80, 23, true)]
     [InlineData(120, 29, false)]
     [InlineData(200, 55, true)]
+    [InlineData(160, 50, false)]
+    [InlineData(150, 45, false)]
+    [InlineData(150, 45, true)]
+    [InlineData(120, 39, false)]
     public void TheSetupScreenFitsWithItsKeysInView(int width, int height, bool plain)
     {
         GameSession session = RaceSummaryTests.StartedSession();
         var theme = new Theme(plain, plain);
-        for (int stage = 0; stage < 2; stage++)
+        foreach (string stage in new[] { "crew", "wet", "dry", "far out", "fixed" })
         {
+            foreach (CarSetupSheet sheet in session.GetSetupBench()!.Cars)
+            {
+                // The same readings at both ends of every scale, and both leans.
+                CarSetup? chosen = stage switch
+                {
+                    "wet" => sheet.Leans[0].Setup,
+                    "dry" => sheet.Leans[1].Setup,
+                    "far out" => sheet.CarNumber == 1 ? new CarSetup(10, 10, 1, 10, 1, 10, 1) : new CarSetup(1, 1, 10, 1, 10, 1, 10),
+                    _ => null
+                };
+                Assert.True(chosen is null || session.Execute(new SetCarSetupCommand(sheet.DriverName, chosen)).Succeeded);
+            }
+
+            if (stage == "fixed")
+            {
+                session.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true));
+            }
+
             SetupBench bench = session.GetSetupBench()!;
+            Assert.Equal(stage == "fixed", bench.Locked is not null);
             foreach (int car in new[] { 0, 1 })
             {
                 for (int row = 0; row < 7; row++)
                 {
-                    IReadOnlyList<string> lines = CarSetupRenderer.Build(theme, bench, car, row, string.Empty, width, height);
+                    IReadOnlyList<string> lines = CarSetupRenderer.Build(theme, bench, new SetupView(car, row, Team: "Northstar - R9 100 000"), width, height);
                     Assert.Equal(height, lines.Count);
                     Assert.All(lines, line => Assert.True(Markup.Remove(line).Length <= width, Markup.Remove(line)));
                     string text = Markup.Remove(string.Join('\n', lines));
@@ -212,10 +235,6 @@ public sealed class CarSetupTests
                     }
                 }
             }
-
-            // The second time round, the setups are fixed.
-            session.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true));
-            Assert.NotNull(session.GetSetupBench()!.Locked);
         }
     }
 
@@ -240,6 +259,99 @@ public sealed class CarSetupTests
         string shown = Run(session, ConsoleKey.L);
         Assert.Equal(moved, session.GetSetupBench()!.Cars[0].Setup);
         Assert.Contains("Loaded the setup", shown);
+    }
+
+    [Fact]
+    public void ALeanStaysInTheRangeAndKeepsTheWingsInStep()
+    {
+        foreach (Circuit circuit in SeasonCalendar.Circuits)
+        {
+            for (int driver = 0; driver < 40; driver++)
+            {
+                string name = $"Driver {driver}";
+                double[] areas = Enumerable.Repeat(driver % 3 * 45d, SetupRules.Areas.Count).ToArray();
+                SetupRange range = CarSetupRules.Range(circuit.Character, name, areas);
+                foreach (bool wetRace in new[] { false, true })
+                {
+                    CarSetup crew = CarSetupRules.Crew(circuit.Character, name, areas, wetRace);
+                    CarSetup wet = CarSetupRules.Lean(SetupLeanKind.Wet, crew, range, wetRace);
+                    CarSetup dry = CarSetupRules.Lean(SetupLeanKind.Dry, crew, range, wetRace);
+                    foreach (CarSetup lean in new[] { wet, dry })
+                    {
+                        Assert.All(CarSetup.Settings, setting => Assert.True(
+                            lean[setting] == crew[setting] || range.Contains(setting, lean[setting])));
+                        // A click added for rain may come off the rear; otherwise the wings move together.
+                        int step = lean.RearWing - crew.RearWing - (lean.FrontWing - crew.FrontWing);
+                        Assert.True(step == 0 || (wetRace && step == -1), $"{circuit.Name} {name}: {step}");
+                    }
+
+                    // Each does what it is for, or stays as the crew's.
+                    Assert.True(wet == crew || CarSetupRules.Effect(wet, crew, circuit.Character).WetSeconds < 0);
+                    Assert.True(dry == crew || CarSetupRules.Effect(dry, crew, circuit.Character).StraightSpeed > 0);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void OneClickFromHereIsWhatMovingTheSettingDoes()
+    {
+        GameSession session = RaceSummaryTests.StartedSession();
+        CarSetupSheet before = session.GetSetupBench()!.Cars[0];
+        SetupStep up = before.Up[(int)SetupSetting.Suspension]!;
+        Assert.Equal(before.Setup.Suspension + 1, up.Click);
+        Assert.Equal(before.Range.Contains(SetupSetting.Suspension, up.Click), up.InRange);
+
+        // From the crew's setup, one click is all that has changed.
+        session.Execute(new SetCarSetupCommand(before.DriverName, before.Setup with { Suspension = up.Click }));
+        Assert.Equal(up.Effect, session.GetSetupBench()!.Cars[0].Change);
+
+        session.Execute(new SetCarSetupCommand(before.DriverName, before.Setup with { Suspension = CarSetup.Maximum }));
+        CarSetupSheet end = session.GetSetupBench()!.Cars[0];
+        Assert.Null(end.Up[(int)SetupSetting.Suspension]);
+        Assert.NotNull(end.Down[(int)SetupSetting.Suspension]);
+    }
+
+    [Fact]
+    public void WAndDLeanTheCarAndTheBigScreenSaysWhichIsFitted()
+    {
+        GameSession session = RaceSummaryTests.StartedSession();
+        CarSetupSheet start = session.GetSetupBench()!.Cars[0];
+        string Screen(int row) => Markup.Remove(string.Join('\n', CarSetupRenderer.Build(
+            new Theme(), session.GetSetupBench()!, new SetupView(0, row, Team: "Northstar"), 160, 50)));
+
+        string crews = Screen(0);
+        Assert.Contains("HOW READY IS THE SETUP", crews);
+        Assert.Contains("This is the crew's setup, so nothing", crews);
+        Assert.Contains("Set by the crew. Safe as it is", crews);
+        Assert.DoesNotContain("is on the car now", crews);
+
+        Assert.Contains("Wet lean fitted to", Run(session, ConsoleKey.W));
+        Assert.Equal(start.Leans[0].Setup, session.GetSetupBench()!.Cars[0].Setup);
+        Assert.True(session.GetSetupBench()!.Cars[0].Leans[0].Fitted);
+        string wet = Screen(2);
+        Assert.Contains("Wet lean is on the car now.", wet);
+        Assert.Contains("SUSPENSION lit on the car", wet);
+        // The crew's own setting stays marked on the slider.
+        Assert.Contains(wet.Split('\n'), line => line.Contains('●') && line.Contains('○') && !line.Contains("best range"));
+
+        Run(session, ConsoleKey.D);
+        Assert.Equal(start.Leans[1].Setup, session.GetSetupBench()!.Cars[0].Setup);
+        Run(session, ConsoleKey.R);
+        Assert.True(session.GetSetupBench()!.Cars[0].ByCrew);
+
+        session.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true));
+        Assert.Contains("Parc ferme", Run(session, ConsoleKey.W));
+        Assert.True(session.GetSetupBench()!.Cars[0].ByCrew);
+    }
+
+    [Fact]
+    public void EverySettingLightsItsOwnPartOfTheCar()
+    {
+        SetupBench bench = RaceSummaryTests.StartedSession().GetSetupBench()!;
+        string[] cars = Enumerable.Range(0, CarSetup.Settings.Count).Select(row => string.Join('\n', CarSetupRenderer
+            .Build(new Theme(noColor: true, ascii: true), bench, new SetupView(0, row), 160, 50).Where(line => line.Contains('#')))).ToArray();
+        Assert.Equal(cars.Length, cars.Distinct().Count());
     }
 
     [Fact]

@@ -2,8 +2,9 @@
 
 Paddock Master is a single-player motorsport team management game that runs
 in your terminal. You run a racing team season after season: sign drivers,
-hire staff, develop the car and keep the money flowing, then run practice,
-qualifying and the race yourself from a live pit wall. Each season the board
+hire staff, develop the car and keep the money flowing. Then each weekend you
+set the car up, run practice and qualifying, plan the race and run it yourself
+from a live pit wall. Each season the board
 sets a constructors target; miss it two seasons in a row and you are out.
 
 The simulation is deterministic: the same seed and the same commands always
@@ -35,14 +36,16 @@ give the same races and the same season.
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
-*Team HQ three races into a season. The game draws everything in amber on
-black; the screens in this README are its own output with the colour taken
-out.*
+*Team HQ three races into a season, in the smallest window the game supports
+(80x24). The game draws everything in amber on black; the text screens in this
+README are its own output with the colour taken out.*
+
+![The race: the circuit in 3D with every car on it, timing, strategy, battles and weather](docs/images/race.png)
+
+*The race in a 160x50 window: a virtual safety car is out and the engineer asks
+whether to stop.*
 
 ## Getting started
-
-For a guided tour of the architecture, data flow, testing strategy, and suggested
-first contributions, read the [Paddock Master Learning Guide](docs/learning-guide.md).
 
 ### System requirements
 
@@ -51,7 +54,7 @@ first contributions, read the [Paddock Master Learning Guide](docs/learning-guid
 - **.NET:** the .NET 8 SDK or newer.
 - **Terminal:** at least 80 columns by 24 rows, with ANSI colour. Windows
   Terminal and most Linux and macOS terminals work. One that shows sixel
-  images draws the race in real pixels; see [The pit wall](#the-pit-wall).
+  images draws the race in real pixels; see [The live race](#the-live-race).
 
 ### Run on Windows
 
@@ -130,10 +133,11 @@ dotnet test tests/PaddockMaster.AcceptanceTests
 
 ## A look at the game
 
-These are the game's real screens at 80x24, three races into a career. Track
-maps and the car are drawn with braille characters. If a border looks out of
-line here, it's the font your browser uses for braille; in a terminal they
-line up.
+These are the game's real screens. The pictures are from a 160x51 window, in a
+team's second season; the text ones are 80x24, three races into a career. Every
+screen fits both. Track maps and the car are drawn with braille characters. If a
+border in a text screen looks out of line here, it's the font your browser uses
+for braille; in a terminal they line up.
 
 ### Title screen
 
@@ -173,6 +177,17 @@ line up.
 
 Eight tabs: Drivers, Car, Facilities, Finances, Sponsors, Standings, Calendar
 and History. Left/Right or `1`-`8` switch between them.
+
+The **Drivers** tab shows both drivers' pace, potential, form, points and
+contract, who is ahead between them, and the quickest free agents against yours.
+Enter extends a contract or releases the driver; `M` opens the market.
+
+<details>
+<summary>Show the Drivers tab</summary>
+
+![The Drivers tab: both drivers with their pace, results and contracts](docs/images/drivers.png)
+
+</details>
 
 The **Car** tab ranks your car against the field in each area, lists the
 circuits that suit it, and passes on the upgrades your staff and drivers ask
@@ -215,6 +230,13 @@ is built is solid, the level you can buy next is outlined in green, and the rest
 is dotted. Smaller windows shrink the picture, and 80x24 shows the levels as
 text.
 
+<details>
+<summary>Show the Facilities tab</summary>
+
+![The Facilities tab: the factory drawn part by part, with what each level gives and costs](docs/images/facilities.png)
+
+</details>
+
 The **Calendar** tab lists every round with your results, beside a map of the
 selected circuit. A window of 108 columns or more adds how well each circuit
 suits your car, what it asks for, the part that could still be ready in time,
@@ -223,31 +245,7 @@ and your record there.
 <details>
 <summary>Show the Calendar tab</summary>
 
-```text
-╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · TEAM VIEW                     Northstar Racing · R9 545 500 ║
-║  ◀ DRIVERS CAR FACILITIES FINANCES SPONSORS STANDINGS  CALENDAR  HISTORY ▶   ║
-║ ──────────────────────────────────────────────────────────────────────────── ║
-║  SEASON                             2 PTS ┌─ R1 SILVERSTONE ───────────────┐ ║
-║  RND     CIRCUIT           YOU        PTS │             ⣀⡤⠤⠴▮⠒⠒⢲⡀          │ ║
-║  R1  SIL Silverstone       DNF DNF      0 │            ⡼⣡⢤⡀     ⢧          │ ║
-║  R2  MNZ Monza             P11 P15      0 │            ⠓⠃ ⠈⠳⣄   ⢸          │ ║
-║  R3  SPA Spa               P9 P15       2 │                 ⠈⠳⣄ ⠸⡄         │ ║
-║  R4  SUZ Suzuka            NEXT           │                  ⣀⣈⢳⢀⠇         │ ║
-║  R5  AUS Austin                           │             ⣠⠤⠤⠤⠞⠁⠘⠋⠈⣧         │ ║
-║  R6  INT Interlagos                       │           ⢠⠞⠁      ⢠⠞⠁         │ ║
-║  R7  BCN Barcelona                        │          ⡴⠋       ⣰⠋           │ ║
-║  R8  MTL Montreal                         │         ⠘⣇⣀⡀     ⣰⠃            │ ║
-║  R9  MEL Melbourne                        │           ⠁⠙⣄   ⡰⠃             │ ║
-║  R10 BHR Bahrain                          │             ⠈⢧⣀⡼⠁              │ ║
-║                                           │ UK · 5.9 km · 26 laps          │ ║
-║                                           │ Winner Lina Laurent            │ ║
-║                                           │ You    DNF DNF · 0 pts         │ ║
-║                                           └────────────────────────────────┘ ║
-║                                                                              ║
-║ LEFT/RIGHT or 1-8 tab  UP/DOWN round  ENTER race summary  ESC back           ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-```
+![The Calendar tab: the season, a circuit map in three sectors, and how the car suits it](docs/images/calendar.png)
 
 </details>
 
@@ -290,31 +288,18 @@ and the money still to come.
 <details>
 <summary>Show the Finances tab</summary>
 
-```text
-╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · TEAM VIEW                     Northstar Racing · R9 545 500 ║
-║  ◀ DRIVERS CAR FACILITIES  FINANCES  SPONSORS STANDINGS CALENDAR HISTORY ▶   ║
-║ ──────────────────────────────────────────────────────────────────────────── ║
-║  BALANCE R 9,55M  RACES RUN 3  NET/RACE - R 151k  MONEY LASTS 63 races       ║
-║                                                                              ║
-║  ┌─ PER RACE average ──────────┐ ┌─ RECENT ────────────────────────────────┐ ║
-║  │ INCOME                      │ │ Race operations - R3          - 330 000 │ ║
-║  │ Prize money       + 333 000 │ │ Staff costs - R3              - 258 000 │ ║
-║  │ Sponsor           + 250 000 │ │ Release fee: Amelie Silva …    + 30 000 │ ║
-║  │ COSTS                       │ │ Prize money - Spa             + 438 000 │ ║
-║  │ Race operations   - 295 333 │ │ Apex Industries objective …   + 750 000 │ ║
-║  │ Staff             - 264 666 │ │ Kai Nakamura salary - Spa      - 90 000 │ ║
-║  │ Driver salary     - 174 500 │ │ Idris Hassan salary - Spa      - 84 500 │ ║
-║  │ NET               - 151 500 │ │ Race operations - R2          - 278 000 │ ║
-║  └─────────────────────────────┘ │ Staff costs - R2              - 283 000 │ ║
-║                                  │ Prize money - Monza           + 396 000 │ ║
-║                                  └─────────────────────────────────────────┘ ║
-║                                                                              ║
-║                                                                              ║
-║ You lose about R 151k a race; the biggest cost is race operations.           ║
-║ LEFT/RIGHT or 1-8 tab  ESC back                                              ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-```
+![The Finances tab: the balance after each round and where it is heading](docs/images/finances.png)
+
+</details>
+
+The **History** tab lists every season of the career. A window of 107 columns or
+more adds your firsts, the circuits where the next win is most likely and a
+trophy cabinet, with a cup for each title and each circuit won.
+
+<details>
+<summary>Show the History tab</summary>
+
+![The History tab: past seasons, career firsts and the trophy cabinet](docs/images/history.png)
 
 </details>
 
@@ -421,58 +406,82 @@ car, and two development slots for new parts.
 
 </details>
 
-### Qualifying
+### Practice and qualifying
 
-Practice and qualifying run live on the same map screen as the race. You send each car out
-with `run`, set its pace with `+` and `-`, and watch the laps come in; the red drop zone
-shows who is out of Q1 and Q2. In practice the drivers say what is wrong with the car, and
-`setup` works on it. The circuit is the same picture as in the race, and `F3` moves
-the camera beside your selected car while it is out. This is qualifying at 80x24 with
-the flat map; a larger terminal, or one that shows images, has the picture (see
-[The pit wall](#the-pit-wall)).
+Both sessions run live on the same picture of the circuit as the race. Press
+`Enter` for the order menu: send a car out on the tyre you pick, call it in, set
+its pace, or let the team run it. The red drop zone shows who is out of Q1 and
+Q2. In practice the drivers say what is wrong with the car, and **Setup** works on
+it.
 
 <details>
-<summary>Show qualifying</summary>
+<summary>Show qualifying (in a terminal without images)</summary>
+
+![Qualifying: the circuit, the timing with the drop zone, and the order menu](docs/images/qualifying.png)
+
+</details>
+
+### Car setup
+
+Seven settings for each car. The green part of a slider is where practice says
+the best setting is. The screen shows what the setup changes against the crew's,
+what one click either way would do, the race forecast, and two ready ways to lean
+the car: `W` towards rain, `D` towards a dry race.
+
+![Car setup: seven sliders, the part being changed lit on the car, and the effect against the crew's setup](docs/images/car-setup.png)
+
+<details>
+<summary>Show car setup at 80x24</summary>
 
 ```text
-Q1 [######----]   7:12 LEFT  SPEED 1x  ● GREEN   TRACK 35°C · DRY · RAIN NONE
-╭─MAP · SILVERSTONE────────────────────╮╭─TIMING · Q1──────────────────────────╮
-│                ⣠⠤⠤⠤▮⠒⠒⠲⣄             ││   P DRIVER           BEST    GAP STA │
-│              ⢀⡞⣡⣄⡀     ⢸⡀            ││   1 Lina Laurent 1:27.238   POLE GAR │
-│              ⠸⠤⠇ ⠙⢦⡀    ⡇            ││   2 Lina Tanaka  1:27.801 +0.563 GAR │
-│            STOWE   ⠙⢦⡀  ⡇            ││ ►12 Idris Hassan 1:29.527 +2.289 PSH │
-│                      ⠈⠳⡄⢸            ││ ►14 Kai Nakamura 1:29.632 +2.394 GAR │
-│          COPSE     ⣠1⠻⣤⠇⢾            ││  15 Zara Moreau  1:29.869 +2.631 OUT │
-│               ⣰⠋⠉⠉⠉⠁   ⢀⣨⠇           ││ ── DROP ZONE · P16-P20 OUT ───────── │
-│             ⢠⠞⠁       ⢠⠏             ││  16 Sofia Rossi  1:30.073 +2.835 GAR │
-│            ⡴⠋        ⣰⠋              ││ S1 -0.270  S2 -0.405  S3 ...         │
-│            ⠳⣤⢤⡀     ⣰⠃               ││ PREDICTED 1:29.014 → P10             │
-│    LUFFIELD   ⠳⣄   ⡰⠃                ││ CUT FOR Q2  P15 1:29.869             │
-│                ⠈⢧⣀⡼⠁                 ││ NEW TYRES S2 M2 H2 I3 W2 +2 used     │
-│ 1 2 you ● lap ○ out/in  GARAGE 16    ││ TRACK  rubbering in, -0.2s a lap     │
-╰──────────────────────────────────────╯╰──────────────────────────────────────╯
-╭─YOUR CARS────────────────────────────────────────────────────────────────────╮
-│ 1 I. HASSAN    P12 1:29.527 S  0L █████  4kg STD  PUSH LAP S2 -0.405 for P10 │
-│ 2 K. NAKAMURA  P14 1:29.632 -             -- STD  IN GARAGE                  │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ CAR 1 > _  ? help  1/2 car  run soft  abort lap  box  +/- pace  Space pause  │
-╰──────────────────────────────────────────────────────────────────────────────╯
+ CAR SETUP · AUSTIN                                                   race: dry
+┌─ SETTINGS ───────────────────────────────────────────────────────────────────┐
+│                  1 IDRIS HASSAN                2 SARA KOVACS                 │
+│ ► Front wing    ────━━●━━─  7                 ─────━●━──  7                  │
+│   Rear wing     ────━━●━━─  7                 ──────━●━─  8                  │
+│   Suspension    ━━━●━─────  medium 4          ────━●━───  medium 6           │
+│   Ride height   ──━━●━━───  29 mm             ────━●━───  30 mm              │
+│   Gearing       ━━━━●━────  medium 5          ━━●━━─────  short 3            │
+│   Brake bias    ──━━━━●───  56.0% F           ───━●━────  55.0% F            │
+│   Tyre pressure ●━━───────  22.0 psi          ──━●━─────  22.6 psi           │
+│   ━━ best range  ● in range  ● outside it  ○ the crew's                      │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ IDRIS HASSAN · SET BY THE CREW ─────────────────────────────────────────────┐
+│ NOW         nothing changed yet                                              │
+│ ◄ 6         Straight +1.2  Fast -0.3  Wear +0.8%  Wet +0.20s                 │
+│ ► 8         Straight -1.2  Fast +0.3  Wear -0.8%  Wet -0.20s                 │
+│ Front wing: left for faster straights; right for grip, tyre life             │
+│ Practice is close: 5 to 9. More laps narrow it.                              │
+│ W Wet lean: both wings 1 more, suspension 2 softer, ride height +1           │
+│ D Dry lean: both wings 1 less, tyre pressure +1                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+ ARROWS change  TAB car  C copy  W/D lean  L load  S save  R crew's  ENTER done
 ```
 
 </details>
 
-### The pit wall
+### Race strategy
+
+After qualifying you plan the race for each car: the starting tyre, the stop, the
+pace of the first laps and when to box if it rains. Each plan is timed for a dry
+race and a wet one, and the engineer guesses what the cars around you will do.
+
+![Race strategy: four ready plans, both cars' own plans, the chance of rain by lap and the rivals](docs/images/race-strategy.png)
+
+### The live race
 
 The race runs live, a sector at a time. `Enter` opens a menu of every
-order: pit stops, pace, battery, fuel mix, battles and team orders. Questions
-from the radio are answered with `Y` or `N`.
+order: pit stops, pace, battery, fuel mix, battles and team orders. Nothing is
+typed. Questions from the radio are answered with `Y` or `N`.
 
 The race opens on the map: the circuit with every car on it and your two cars
 below it, and on the right the timing, with strategy and the radio below. The
 circuit is a model seen from a corner, with kerbs, stands and trees, and `F3`
 moves the camera beside your selected car (at 1x and 2x) and back. From
 126x44 the battles and the weather are on this screen too.
+
+![The camera beside your own car, with a small map of the circuit](docs/images/race-follow.png)
 
 The picture is in real pixels where the terminal can show images:
 
@@ -482,216 +491,54 @@ The picture is in real pixels where the terminal can show images:
 
 Any other terminal with 256 colours gets a coarser picture in coloured blocks.
 Small windows without images, `--ascii` and `--no-color` show the flat map.
-This is the flat map at 80x24:
+This is the flat map at 80x24, with the **Pit** list of the order menu open and
+the engineer's question above it:
 
 ```text
-LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN
-╭─MAP · SUZUKA─────────────────────────────────╮╭─TIMING · 6 OF 20─────────────╮
-│  ⢀⣀⣀                                         ││   P DRIVER          GAP TYR  │
-│ ⢰⠋ ⠈⢳⡀   HAIRPIN                             ││   1 Lina Laurent LEADER M13  │
-│ ⠈⠳⣄  ⢳⡀         ⢠⢶⠄                          ││   9 Niko Costa    +18.2 M13  │
-│   ⠈⠙⠦⣄⠳⣄⡀      ⣠⠋⡞        ⢀⡀⣀⡠•⣀             ││ ►10 Kai Nakamura  +19.4 M13  │
-│       ⠉⠒⠯⢷⣲⠤⠤⠖⠚⠁ ⢧      ⣠⠞⢉•⣁•  ⠙•⡀          ││  11 Oscar Berg    +21.4 M13  │
-│           ⠈⠉⠓⠲⠤⣄⣀⢸   ⢀⡤••⠚⠉ ⠈⠉⠓⣆  ⠹⣄         ││ ►12 Idris Hassan  +22.7 M13  │
-│                 ⠈⠉⣗⠒⠋⠉⣠⠞⠁      •   ⠈⠳▮       ││  13 Ruben Okafor  +23.6 M13  │
-│                   ⠈⠉⠉⠉⠁       •⡇     ⠙•⡀     │╰──────────────────────────────╯
-│              DEGNER            ⠈⠑••⡄   ⠹⣄    │╭─STRATEGY─────────────────────╮
-│                          S CURVES  ⢹⡀   ⠈••  ││ WINDOW No stop  NEXT -       │
-│                                     ⠉⠙⠒•  •• ││ PIT NOW +2.6s  REJOIN P20    │
-│                                        ⠈2⡀ 1 │╰──────────────────────────────╯
-│                                          ⠙•⠁ │╭─RADIO · radio <n>────────────╮
-│ 1 2 you  • field  SC safety car              ││ L0 ENG > Idris ... [reply]   │
-╰──────────────────────────────────────────────╯│ Stay out; the best one-stop  │
-╭─YOUR CARS────────────────────────────────────╮│ plan is 0.8s slower. Best…   │
-│ 1 I. HASSAN   P12 ▲3 M 13L ██░░░ 62kg STD    ││ 1 Set Push pace              │
-│ 2 K. NAKAMURA P10 ▲1 M 13L ██░░░ 62kg STD    ││ 2 Stay out                   │
+LAP 12/28 S3 [####------]  00:18:06  SPEED 1x  ● VSC  ▸F1 RACE  F2 WALL
+╭─MAP · AUSTIN─────────────────────────────────╮╭─TIMING · 6 OF 20─────────────╮
+│                                        ⢀••⠤⣤ ││   P DRIVER          GAP TYR  │
+│                                •1⣀⣠••••⠉ ⢀•⠃ ││   1 Felix Becker LEADER H11  │
+│                    ⢀⣀⣀•⣀⠤⠤⠤⠖⠒⠚⠉⠉⠁       ⣰⠋   ││   3 Ben Ito       +14.7 H11  │
+│        STADIUM  ⢾⡉⠉⠉                  ⢠⠞⠁    ││  ►4 Idris Hassan  +15.3 H11  │
+│              ⢰⡓⢦⡀⠹⣄    ⢀•⣄⣀⡀ ⢀⡴⠋••2⠤•⠚⠁      ││   5 Jade Laurent  +17.4 H11  │
+│     ⢀⣠⠤⣄      ⠳⡄⠳⠤•   ⢠⠏   ⠉⠉⠉               ││  13 Daniel Costa  +30.8 H11  │
+│ ⢀⡤⠖⠋⠉  ⠈⢳⡀     ⢹    ⢀⣠⠞ ESSES                ││ ►14 Sara Kovacs   +32.0 H11  │
+│ ⠘⠲⣄      ⠙⢦⣀⢀⣀⡤⠏   ⢀⠏                        │╰──────────────────────────────╯
+│   ⠈⠑⢦⡀      ⠉   ⢀⣠⠖⠋                         │╭─STRATEGY─────────────────────╮
+│      ⠉⠲⣄      ⢠⠞⠉                            ││ PLAN 1 stop L12, hards  P3   │
+│        ⠈⠙▮⡀   ⢸                              ││ NEXT pit window open  to L12 │
+│           ⠈⠳⣄⡀⠘⡆                             │╰──────────────────────────────╯
+│              ⠙⠦⠼ TURN 1                      │╭─RADIO 2 NEW──────────────────╮
+│ 1 2 you  • field  SC safety car  F3 follow   ││ L11 ENG > Idris Hassan       │
+╰──────────────────────────────────────────────╯│ Box this lap? Virtual safety │
+╭─YOUR CARS────────────────────────────────────╮│ car: a stop costs 12s        │
+│ 1 I. HASSAN   P4 ▲2 H 11L ▄▄▄▁▁ 47kg STD     ││ instead of 20s.              │
+│ 2 SARA KOVACS P14 H 11L ▄▄▄▁▁ 46kg STD       ││                              │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────╯
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ > pit in 3 hard    ? help  1/2 car  +/- pace  Space pause  pit now hard      │
+╭ CAR 1  Box this lap?                   Y  Box this lap (Hard)   N  Stay out  ╮
+│ CAR 1 > PIT THIS LAP ↑↓   Soft   Medium  ▸Hard   Inter   Wet   Cancel stop   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-<details>
-<summary>Show the map on a bigger terminal (140x42)</summary>
+`F2` is the pit wall: every number behind the race on one screen.
 
-```text
-PADDOCK MASTER · PIT WALL  LAP 14/20 S2 [#######---]  00:20:24  SPEED 1x  ● GREEN  AIR 24.0° TRK 38.0° RAIN 9%  RACING  PIT LANE OPEN
-╭─MAP · SUZUKA─────────────────────────────────────────────────────────────────────────────╮╭─TIMING───────────────────────────────────────╮
-│                                                                                          ││   P DRIVER           GAP TYR                 │
-│                                                                                          ││   1 Lina Laurent  LEADER M13                 │
-│                                                                                          ││   2 Niko Berg       +1.3 M13                 │
-│    SPOON                                                                                 ││   3 Ruben Laurent   +4.6 M13                 │
-│  ⡤⠖⠋⠉⠉⠙⠲⡄                                                                                ││   4 Zara Costa      +7.8 M13                 │
-│ ⢰⠃      ⠹⡄                                                                               ││   5 Luca Costa      +9.4 M13                 │
-│  ⢧⡀      ⠹⡀                       ⢀                                                      ││   6 Sofia Okafor   +11.6 M13                 │
-│   ⠙⢦⡀     ⢳⡀             HAIRPIN ⣰⠋⣳                                                     ││   7 Elias Tanaka   +11.9 M13                 │
-│     ⠈⠳⣄    ⠳⡄                   ⡼⠁⢠⠇                                                     ││   8 Quinn Foster   +12.1 M13                 │
-│        ⠙⠲⣄⡀ ⠙⠦⣀               ⢀⠞  ⡞                      ⢀⣀⡤•⣀⣀                          ││   9 Niko Costa     +18.2 M13                 │
-│           ⠉⠓⠦⣄⡈⠓⠦⢄⣀         ⣀⠴⠋   ⡇               ⢀⡠⠖⠒⠲•⠞⠉    ⠈⠙⠲⣄                       ││ ►10 Kai Nakamura   +19.4 M13                 │
-│               ⠉⠑⠲⠤⣌⣉⠙⠒⠒⠒⠒⠒⠒⠚⠉⠁     ⢹             ⢀⡴⠋      CHICANE ⠈⠳⣄                     ││  11 Oscar Berg     +21.4 M13                 │
-│                    ⠈⠙⠒⠦⢤⣀⡀        ⠸⡄          ⢀⡴⠋ ⢀⣠⠴⠒⠋⠉⠉⠓•⠤⣀      •⠳⡀                   ││ ►12 Idris Hassan   +22.7 M13                 │
-│                          ⠉⠙⠒⠦⢤⣀⡀   ⡇        ⣠⠞⠁ ⢠•⠋          ⠙⢦      ⠙⢦⡀                 ││  13 Ruben Okafor   +23.6 M13                 │
-│                                ⠉⠙⠒⠤⣽⣀  ⢀⣀⡤⠖⠋  ⢀•⠃             ⠈⡇       ⠱⣄                ││  14 Lina Tanaka    +24.4 M13                 │
-│                                    ⠈⡇⠉⠉⠉     ⣠⠋               •⠁        ⠈⢣⡀              ││  15 Zara Moreau    +24.9 M13                 │
-│                                     ⢹⣀⣀⣀⣀⣠⠤⠴⠚⠁               ⢠⠇           ▮⢦⡀            ││  16 Rafael Torres  +26.1 M13                 │
-│                                  DEGNER                      •⡄             •⣄           ││  17 Daniel Costa   +29.6 M13                 │
-│                                                               ⠙⠦⣄⣀⣀•         ⠈⢳⡀         ││  18 Elena Sato     +34.6 M13                 │
-│                                                                    ⠉•⠳⣄        ⠙⢦        ││  19 Ruben Tanaka   +37.8 M13                 │
-│                                                             S CURVES  ⠸⡄         ⠳⣄      ││  20 Sofia Berg     +40.0 M13                 │
-│                                                                        ⢳          •⢣⡀    │╰──────────────────────────────────────────────╯
-│                                                                        ⠈⠳⣄⣀⣀⡀       ⠙•   │╭─STRATEGY─────────────────────────────────────╮
-│                                                                             ⠈⠙⢦⡀     •⠳⡄ ││ WINDOW No stop  NEXT -                       │
-│                                                                                •⡄      • ││ PIT NOW +2.6s  REJOIN P20                    │
-│                                                                                 ⠙2     1 ││ TRAFFIC Clear                                │
-│                                                                                  ⠈⠧⣀ •⡼⠁ │╰──────────────────────────────────────────────╯
-│                                                                                    ⠈⠉⠁   │╭─RADIO · radio <n>────────────────────────────╮
-│                                                                                          ││ L0 ENG > Idris Hassan [reply]                │
-│                                                                                          ││ Stay out; the best one-stop plan is 0.8s     │
-│                                                                                          ││ slower. Best modeled pace: Push.             │
-│ 1 2 you  • field  SC safety car                                                          ││ 1 Set Push pace                              │
-╰──────────────────────────────────────────────────────────────────────────────────────────╯│ 2 Stay out                                   │
-╭─YOUR CARS────────────────────────────────────────────────────────────────────────────────╮│ L0 ENG > Kai Nakamura [reply]                │
-│ 1 I. HASSAN    P12 ▲3  M 13L ███░░░░░  FUEL 62.2kg  Neutral                              ││ Stay out; the best one-stop plan is 0.8s ... │
-│ 2 K. NAKAMURA  P10 ▲1  M 13L ███░░░░░  FUEL 62.2kg  Neutral                              ││                                              │
-╰──────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────╯
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ > pit in 3 hard    ? help  1/2 car  +/- pace  Space pause  pit now hard                                                                  │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-```
+<details>
+<summary>Show the pit wall (F2)</summary>
+
+![The pit wall: timing, both cars, pit plans, telemetry, battles, radio and weather](docs/images/pit-wall.png)
 
 </details>
 
-`F2` is the pit wall: every number behind the race on one screen. This is lap 9
-at 120x40:
+### Race summary
+
+After the flag, four pages explain the race: what happened, the setups, the
+rivals' strategies, and every order every car was given.
 
 <details>
-<summary>Show the pit wall (F2) during the race</summary>
+<summary>Show the race summary</summary>
 
-```text
-LAP 9/20 S2 [####------]  00:12:40  SPEED 1x  ● GREEN   F1 RACE ▸F2 WALL  SILVERSTONE · DRY · RAIN LIKELY FROM L16
-╭─TIMING───────────────────────────────────────────────────╮╭─CARS─────────────────────────────────────────────────────╮
-│   P DRIVER               GAP    INT TYR      LAST TREND  ││       ►CAR 1 · WHITFIELD  P13  CAR 2 · SATO  P9          │
-│   1 Lina Laurent      LEADER        M  8 1:32.125 ▁▂▃▄▅█ ││ TYRES M 8L 37% worn            M 8L 37% worn             │
-│   2 Zara Kovac          +6.3   +6.3 M  8 1:34.124 ▁▂▃▄▅█ ││ FUEL  76.4 kg · +43.4 spare    76.4 kg · +43.4 spare     │
-│   3 Ruben Jensen        +7.2   +0.9 M  8 1:32.229 ▃▁▅▄█▄ ││ ERS   ████████ 100% Balanced   ████████ 100% Balanced    │
-│   4 Rafael Fischer      +8.3   +1.0 M  8 1:32.726 █▅▄▄▁▂ ││ PACE  STD · last 1:32.285      STD · last 1:32.529       │
-│   5 Lina Tanaka         +8.4   +0.1 M  8 1:33.182 █▇▃▃▃▁ ││ ORDER none                     none                      │
-│   6 Lina Walker         +9.1   +0.7 M  8 1:31.541 ▁▂▅▆█▄ │╰──────────────────────────────────────────────────────────╯
-│   7 Niko Berg          +10.4   +1.4 M  8 1:31.387 ▆▄█▁▂▁ │╭─STRATEGY · PLANS FOR CAR 1───────────────────────────────╮
-│   8 Niko Rossi         +10.7   +0.3 M  8 1:33.397 █▅▆▃▁▃ ││ WINDOW No stop  PIT LOSS 19.5s  REJOIN P20               │
-│  ►9 Liam Sato          +13.1   +2.4 M  8 1:32.529 ▇▁▂██▅ ││ DEG M +0.20s/lap  H +0.10s/lap                           │
-│  10 Niko Okafor        +15.8   +2.7 M  8 1:34.657 ▄▁▄▂▁█ ││                                                          │
-│  11 Niko Costa         +16.6   +0.8 M  8 1:34.519 ▁▅█▇▄▄ ││   PLAN                 1 5 ▼  15  FINISH                 │
-│  12 Zara Jensen        +17.4   +0.8 M  8 1:34.030 ▃█▂▁▅▁ ││ A no stop, stay out    ░░░░██████ P12     +0.0s ★ pick   │
-│ ►13 Jonas Whitfield    +18.3   +0.9 M  8 1:32.285 ▄█▃▃▆▁ ││ B 1 stop L16, inters   ░░░░███▼██ --     -39.5s if rain  │
-│  14 Theo Kovac         +18.6   +0.3 M  8 1:34.819 ██▁▂▃▁ ││ C stop now, softs      ░░░░▼█████ P13     +2.5s          │
-│  15 Pablo Hughes       +19.9   +1.4 M  8 1:33.773 ▄▅█▇▅▁ ││                                                          │
-│  16 Emil Tanaka        +20.1   +0.2 M  8 1:33.967 ▁▁█▅▆▇ ││ UNDERCUT Jensen +2.3s  Kovac +9.0s  Costa -6.6s          │
-│  17 Sven Jansen        +22.4   +2.3 M  8 1:34.804 ▁▂▄█▄▆ ││ ENGINEER Stay out to the flag: no stop wins time back.   │
-│  18 Felix Duval        +23.6   +1.2 M  8 1:33.627 ▂█▄▃▇▁ ││ Rain likely from L16: be ready for inters.               │
-│  19 Ruben Kovac        +28.5   +4.8 M  8 1:35.266 ▁▂▅▅▆█ ││                                                          │
-│  20 Elias Berg         +31.8   +3.3 M  8 1:35.952 ▇▁▃▆▆█ ││                                                          │
-╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
-╭─TELEMETRY · CAR 1────────────────────────────────────────╮╭─BATTLE───────────────────────────────────────────────────╮
-│ SPD 306 km/h  GEAR 7  THR 100%  BRK 0%  RPM 11.6k        ││ 1 P13 ◀ Kovac P14  0.28s  pass 63%  ▂█▆▇▁▁▂▁             │
-│ 300 ⠴⠿⡄ ⣠⣴⠶⣀    ⢀⣠⣴⠶⠾⠟⠛⡄ ⢀⣤⢄    ⣠⠴⢆ ⢀⣠⡄    ⢀⣤⠴⠶⠚⡄    ⣠⡤⠶ ││   in passing range  tyres M 8L vs M 8L                   │
-│ 200   ⠳⠋⠁  ⠉⡷⠛⢱⠔⠉    ┊ ⠸⠖⠁ ⠘⣄⠔⡴⠋  ⠈⠖⠉ ⠘⣄⢀⡰⠛⠁    ⢣⡴⣄⢠⠊    ││   pass chance by L11 ██████░░░░ 63%  ▶ defend            │
-│ 100                  ┊      ⠁          ⠁⠉         ⠁⠁     ││                                                          │
-│ DELTA +1.607 to best lap  S1 +1.61  S2 ..  S3 ..         ││ 2 P9 ▶ Rossi P8  2.38s  ▃▁▇▁▂██▅                         │
-│ TYRES 88°C  BRAKES 124°C  ENGINE 93°C                    ││   not in passing range  tyres M 8L vs M 8L               │
-╰──────────────────────────────────────────────────────────╯│   pass chance by L11 ░░░░░░░░░░ 0%  ▶ hold pace          │
-╭─RADIO · 0 UNREAD · radio <n>─────────────────────────────╮╰──────────────────────────────────────────────────────────╯
-│ L0 ENG > Jonas Whitfield [reply]                         │╭─WEATHER · RAIN FORECAST L9-L18───────────────────────────╮
-│ Stay out; the best one-stop plan is 1.4s slower. Best m… ││ SURFACE dry · grip 1.00  rain in 8 laps                  │
-│ 1 Set Push pace  2 Stay out                              ││ ADVICE Rain likely around L16.                           │
-╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ CAR 1 >   ? help  1/2 car  +/- pace  Space pause  pit now hard                                                       │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-```
-
-</details>
-
-Before the start it shows what is known on the grid instead of empty panels:
-
-<details>
-<summary>Show the pit wall on the grid</summary>
-
-```text
-LAP 0/20 GRID [----------]  00:00:00  SPEED 1x  ● GREEN   F1 RACE ▸F2 WALL  SILVERSTONE · DRY
-╭─TIMING · STARTING GRID───────────────────────────────────╮╭─CARS─────────────────────────────────────────────────────╮
-│   P DRIVER               TYR   NOTE             TEAM     ││       ►1 WHITFIELD GRID 12     CAR 2 · SATO  GRID 9      │
-│   1 Lina Laurent         M new pole             ■ GRA    ││ TYRES M new                    M new                     │
-│   2 Niko Berg            M new                  ■ GRA    ││ FUEL  100.0 kg · 35.3 laps     100.0 kg · 35.3 laps      │
-│   3 Ruben Jensen         M new                  ■ JUN    ││ ERS   ████████ 100% Balanced   ████████ 100% Balanced    │
-│   4 Rafael Fischer       M new                  ■ BOR    ││ PACE  STD                      STD                       │
-│   5 Lina Walker          M new                  ■ ECH    ││ ORDER none                     none                      │
-│   6 Zara Kovac           M new                  ■ JUN    │╰──────────────────────────────────────────────────────────╯
-│   7 Lina Tanaka          M new                  ■ COR    │╭─STRATEGY · PLANS FOR CAR 1───────────────────────────────╮
-│   8 Niko Costa           M new                  ■ COR    ││ WINDOW No stop  PIT LOSS 19.5s                           │
-│  ►9 Liam Sato            M new                  ■ NOR    ││ DEG M +0.20s/lap  H +0.10s/lap                           │
-│  10 Niko Okafor          M new                  ■ BOR    ││                                                          │
-│  11 Niko Rossi           M new                  ■ ECH    ││   PLAN                 ▼ 5 10 15  FINISH                 │
-│ ►12 Jonas Whitfield      M new                  ■ NOR    ││ A no stop, stay out    ██████████ P12-13  +0.0s ★ pick   │
-│  13 Pablo Hughes         M new                  ■ DEL    ││ B 1 stop L11, softs    █████▼████ P12-14  +1.4s          │
-│  14 Sven Jansen          M new                  ■ KES    ││ C 2 stops L7, L13      ███▼██▼███ P14-18 +12.3s risky    │
-│  15 Theo Kovac           M new                  ■ KES    ││                                                          │
-│  16 Felix Duval          M new                  ■ HEL    ││ Before the start, places are ranges and times estimates. │
-│  17 Zara Jensen          M new                  ■ DEL    ││ ENGINEER Stay out to the flag: no stop wins time back.   │
-│  18 Emil Tanaka          M new                  ■ APE    ││                                                          │
-│  19 Ruben Kovac          M new                  ■ APE    ││                                                          │
-│  20 Elias Berg           M new                  ■ HEL    ││                                                          │
-╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
-╭─TELEMETRY · CAR 1 · ON THE GRID──────────────────────────╮╭─BATTLE · THE START───────────────────────────────────────╮
-│ ON THE GRID  SPD 0 km/h  GEAR N                          ││ 1 P12  ahead Rossi P11  on M                             │
-│ 300 ⠚⠛⡄ ⣠⠴⠶⣀    ⢀⣤⠴⠶⠚⠛⠛⡄ ⢀⣤⢄    ⣠⠴⢆ ⢀⣠⡄    ⢀⣤⠴⠖⠛⡄    ⣠⡤⠶ ││ 2 P9  ahead Costa P8  on M                               │
-│ 200 ┊ ⠑⠋   ⠁⠗⠑⢱⠔⠁      ⠸⠖⠁ ⠘⣄⠔⡴⠋  ⠈⠖⠉ ⠘⣄⢀⡰⠛⠁    ⢣⡴⣄⡤⠊    ││                                                          │
-│ 100 ┊                       ⠁          ⠁⠉         ⠁      ││ Gaps show from lap 1, closing rates and pass chances ... │
-│ DELTA starts once a lap is complete                      ││                                                          │
-│ Temperatures show once the car is running.               ││                                                          │
-╰──────────────────────────────────────────────────────────╯│                                                          │
-╭─RADIO · 2 UNREAD · radio <n>─────────────────────────────╮╰──────────────────────────────────────────────────────────╯
-│ L0 ENG > Jonas Whitfield [reply]                         │╭─WEATHER · RAIN FORECAST L1-L10───────────────────────────╮
-│ Stay out; the best one-stop plan is 1.4s slower. Best m… ││ SURFACE dry · grip 1.00  rain 9%                         │
-│ 1 Set Push pace  2 Stay out                              ││ ADVICE Dry. No rain expected.                            │
-╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ CAR 1 >   ? help  1/2 car  +/- pace  Space pause  pit now hard                                                       │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-```
-
-</details>
-
-### Race results
-
-<details>
-<summary>Show the results page</summary>
-
-```text
-╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · RESULTS · SPA                 NORTHSTAR RACING · R7 028 500 ║
-║ ╭──────┬───────────────┬────────────────────┬──────┬──────────┬─────╮        ║
-║ │    P │ Driver        │ Team               │ Laps │ Status   │ Pts │        ║
-║ ├──────┼───────────────┼────────────────────┼──────┼──────────┼─────┤        ║
-║ │    1 │ Lina Laurent  │ Granite Racing     │   20 │ Finished │ +25 │        ║
-║ │    2 │ Niko Berg     │ Granite Racing     │   20 │ Finished │ +18 │        ║
-║ │    3 │ Ruben Laurent │ Jupiter GP         │   20 │ Finished │ +15 │        ║
-║ │    4 │ Sofia Okafor  │ Jupiter GP         │   20 │ Finished │ +12 │        ║
-║ │    5 │ Luca Costa    │ Comet Grand Prix   │   20 │ Finished │ +10 │        ║
-║ │    6 │ Elias Tanaka  │ Comet Grand Prix   │   20 │ Finished │  +8 │        ║
-║ │    7 │ Zara Costa    │ Bluebird Racing    │   20 │ Finished │  +6 │        ║
-║ │    8 │ Niko Costa    │ Eclipse Motorsport │   20 │ Finished │  +4 │        ║
-║ │  > 9 │ Kai Nakamura  │ Northstar Racing   │   20 │ Finished │  +2 │        ║
-║ │   10 │ Quinn Foster  │ Bluebird Racing    │   20 │ Finished │  +1 │        ║
-║ │   11 │ Lina Tanaka   │ Eclipse Motorsport │   20 │ Finished │   0 │        ║
-║ │   12 │ Oscar Berg    │ Dynamic Racing     │   20 │ Finished │   0 │        ║
-║ │   13 │ Rafael Torres │ Kestrel Racing     │   20 │ Finished │   0 │        ║
-║ │   14 │ Zara Moreau   │ Dynamic Racing     │   20 │ Finished │   0 │        ║
-║ │   15 │ Elena Sato    │ Helix Motorsport   │   20 │ Finished │   0 │        ║
-║                                                                              ║
-║ UP/DOWN scroll  ESC back  1-18/24                                            ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-```
+![The race summary: the result, positions lap by lap, key moments and your cars](docs/images/race-summary.png)
 
 </details>
 
@@ -708,7 +555,7 @@ Help is one key away: `?` at Team HQ and in a race.
 ║                                                                              ║
 ║  > Race keys                     help keys                                   ║
 ║    Tutorial race                 help tutorial                               ║
-║    Race commands                 help commands                               ║
+║    Race orders                   help commands                               ║
 ║    Pit stops                     help pit                                    ║
 ║    Weather and wet tyres         help weather                                ║
 ║    Race control and flags        help racecontrol                            ║
@@ -717,13 +564,12 @@ Help is one key away: `?` at Team HQ and in a race.
 ║    Team orders                   help orders                                 ║
 ║    Team radio                    help radio                                  ║
 ║    Practice and qualifying       help sessions                               ║
+║    Race strategy                 help plans                                  ║
 ║    Speed, pause and skip         help speed                                  ║
+║    The track picture             help picture                                ║
 ║    The race screens              help screen                                 ║
 ║    Timing columns                help timing                                 ║
-║    The CAR panel                 help car                                    ║
-║    Strategy and the pit window   help strategy                               ║
-║    Management screens            help management                             ║
-║    Car parts and development     help parts                                  ║
+║    Your cars                     help car                                    ║
 ║                                                                              ║
 ║ UP/DOWN choose  ENTER open  ESC close                                        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
@@ -750,8 +596,8 @@ can't use yet is dimmed, and says why when you move to it:
 |---|---|
 | SEASON | The weekend one session at a time: practice, then qualifying, then the race sit on the green bar in turn, and beside it the team can run the same session for you (Sim practice, Sim qualifying). You cannot skip ahead. Also the tutorial race, Race summary once a race has been run, and after the last round, Season review and Next season |
 | TEAM | Team view (drivers, car, money, sponsors, standings, calendar, history), Driver market, Staff, Staff market, Rival teams |
-| CAR | Car & parts, Facilities, Circuit guide, and Car setup at a race weekend |
-| OFFICE | Race length (20 laps, half distance or the official laps; half to begin with; a weekend that has begun keeps its laps), Help, Tutorial, Save game, Exit |
+| CAR | Car & parts, Facilities, Circuit guide, and [Car setup](#setting-the-car-up) at a race weekend |
+| OFFICE | [Race length](#race-length), Help, Tutorial, Save game, Exit |
 
 | Key | Action |
 |---|---|
@@ -776,7 +622,7 @@ It has four pages (`1`-`4` or Left/Right):
 | Page | Shows |
 |---|---|
 | SUMMARY | The result, positions lap by lap, key moments, and a verdict on each of your cars |
-| SETUPS | Your setups against the best range, what they did on track, what to change next time, and an estimate of every rival's setup. `S` keeps the better one for the circuit |
+| SETUPS | Your setups against the best range, what they did on track, what to change next time, and an estimate of every rival's setup. `S` saves the better one for the circuit |
 | RIVALS | Every car's tyres and stops, which strategy paid, and what the best rivals did |
 | ORDERS | What every car on the grid was told to do (pace, fuel mix, battery, attack or defend), with fuel and tyre wear for each lap. Up/Down picks a car |
 
@@ -814,6 +660,32 @@ their pace. Releasing a driver costs half the wages left on the deal. The
 through past seasons. In a window of 107 columns or more it also shows your
 firsts, the circuits where the next win is most likely and a trophy cabinet
 with a cup for each title and circuit; a low window lists the trophies instead.
+
+### Race length
+
+**Office ▸ Race length** sets how long the season's races are. You can change it
+between weekends; a weekend that has begun keeps its laps.
+
+| Circuit | Official laps | Half distance |
+|---|---|---|
+| Silverstone | 52 | 26 |
+| Monza | 53 | 27 |
+| Spa | 44 | 22 |
+| Suzuka | 53 | 27 |
+| Austin | 56 | 28 |
+| Interlagos | 71 | 36 |
+| Barcelona | 66 | 33 |
+| Montreal | 70 | 35 |
+| Melbourne | 58 | 29 |
+| Bahrain | 57 | 29 |
+
+- **Half distance** is what a new career starts with.
+- **Official laps** runs every race at its real length. At 1x a lap takes 30
+  seconds, so use 2x to 8x for a shorter evening.
+- **20 laps** is the same short race everywhere.
+
+Half distance and official races always need a stop, because one tank does not
+last them. A 20 lap race usually needs none.
 
 ### Contract talks
 
@@ -913,18 +785,45 @@ to the car picked with `1` or `2`, from the menu `Enter` opens.
 
 - **Practice** (60 minutes): every lap adds setup for that car, worth up to
   +5 race pace at 100%. A better race engineer learns faster.
-- **Car setup** (Team HQ, until qualifying): seven settings for each car, from
-  the wings to tyre pressure. Practice narrows the green range the best setting
-  is in. Within a click of the best costs nothing, so you can lean the car
-  towards top speed, tyre life or rain; further out it loses pace. Leave it
-  alone and the crew sets the car safely. Setups can be kept for a circuit.
 - **Qualifying**: Q1 18 minutes, Q2 15, Q3 12. The slowest five are out after
   Q1 and after Q2. A timed lap must start before the flag. In the race each grid
   slot starts 0.5s behind the one ahead.
 - **Tyres**: each car has 4 soft, 2 medium, 2 hard, 3 intermediate and 2 wet
   sets for the weekend. Sets used in practice are gone for qualifying.
 
-### Race strategy
+### Setting the car up
+
+**Car setup** at Team HQ is open from the start of the weekend until qualifying;
+after that both setups are fixed for the race. Leave it alone and the crew sets
+the cars safely.
+
+| Setting | Move left for | Move right for |
+|---|---|---|
+| Front wing | Faster straights | Grip, tyre life |
+| Rear wing | Faster straights | Grip, rain |
+| Suspension | Soft: tyres, rain | Firm: fast corners |
+| Ride height | Fast corners | Rain, slow corners |
+| Gearing | Slow corners | Top speed, fuel |
+| Brake bias | Slow corners | Braking |
+| Tyre pressure | Tyre life | Straights |
+
+Every driver has a best setting for each of them at each circuit, the same every
+season. Practice narrows the green range it is in. Within one click of the best
+costs nothing, so there is room to lean the car; each click further out loses
+about 0.05s a lap.
+
+| Key | Action |
+|---|---|
+| Up / Down | Pick a setting |
+| Left / Right | Move it one click |
+| `Tab`, `1` / `2` | Change car |
+| `C` | Copy the other car's setup |
+| `W` / `D` | Lean the crew's setup towards rain, or towards a dry race |
+| `S` / `L` | Save the setup for this circuit, or load the saved one |
+| `R` | Back to the crew's setup |
+| Enter or Esc | Done |
+
+### Planning the race
 
 Start the race opens the race strategy before the grid. Each car gets a start
 tyre, a planned stop (or none) and what it fits, a pace for the first five laps,
@@ -1006,6 +905,10 @@ speed trace, the plan bars, the rain chart and more timing columns. At about
 When the field does not fit, the timing table always shows the leader and
 your cars, then the cars nearest yours.
 
+The management screens also grow with the window. Car setup and race strategy
+show everything at once from about 150x47; smaller windows show the part you are
+working on.
+
 ### Help
 
 Help is available from Team HQ (**Help** or `?`) and during a race (`?`).
@@ -1027,9 +930,15 @@ it fits an 80-column screen.
 - A guided first-session tutorial and a tutorial race that don't affect the
   career
 - A ten-round season at real circuits, each with its own track map, character
-  and official number of laps, raced over 20 laps, half or the full distance
-- Car setups with real trade-offs between speed, tyre life and rain
-- A race plan for each car before the start, timed for a dry and a wet race
+  and official number of laps
+- Three race lengths: 20 laps, half distance, or each circuit's official laps
+- Car setups with real trade-offs between speed, tyre life and rain, and the
+  effect of every click shown before you make it
+- A race plan for each car before the start, timed for a dry and a wet race, and
+  rivals who plan theirs too
+- Every order picked from one menu, in practice, qualifying and the race
+- A race drawn in 3D, with a camera that follows your car
+- Four pages after every race that explain why it went the way it did
 - Practice that builds car setup, and three-part qualifying with a drop zone
 - Live races with tyre wear, fuel, battery, weather, race control, failures
   and overtaking
@@ -1040,6 +949,8 @@ it fits an 80-column screen.
 - Careers that run season after season: board targets and verdicts, sponsor
   bonuses, season funding, half of the car's development carried over, rival
   teams that rise and fall, and a history of every season
+- Facilities you can see grow, a balance chart that looks ahead, and a trophy
+  cabinet
 - Driver contracts of one to three seasons, extensions, a driver market,
   wages, and release fees
 - Contract talks with drivers and staff: counter-offers, walk-outs, and no
@@ -1051,8 +962,26 @@ it fits an 80-column screen.
 
 ## What's next
 
+None of this is in the game yet. The first three have screen designs; the rest
+are plans, and details may change.
+
+- **Car development and CFD:** a part goes through five stages: draw it, test it
+  in CFD, check it in the wind tunnel, build it, race it. You choose what it is
+  for (less drag or more grip), how wide its working range is and how close to
+  the rules it sits. CFD shows the airflow over the old and new part. Computer
+  and tunnel time is limited, and teams that finished lower get more. A CFD
+  Centre joins the factory and the wind tunnel as a third facility.
+- **Morale and loyalty:** drivers and staff have a mood that changes how well
+  they work, and loyalty that decides who will talk to other teams. The game says
+  why someone is unhappy and what would help: a bonus, a raise, a new contract or
+  a team day. Changing too many people in a season costs everyone morale.
+- **Salary cap:** one pay limit for every team, covering drivers and staff, with a
+  tax for going over. Rival teams bid for your people, and you match the bid, beat
+  it or let them go.
 - **Driver development:** drivers age, young drivers grow toward their
   potential, veterans decline and retire, and rookies refill the market.
+- **Multiplayer:** racing against other people's teams. It is an idea at this
+  stage: how it will work has not been designed.
 
 ## How it's built
 
@@ -1073,7 +1002,7 @@ Design notes:
 - TUI evaluation: [docs/milestone-2-tui-evaluation.md](docs/milestone-2-tui-evaluation.md)
 - Engine spike: [docs/milestone-2-engine-spike.md](docs/milestone-2-engine-spike.md)
 - WebGL feasibility: [docs/milestone-2-webgl-feasibility.md](docs/milestone-2-webgl-feasibility.md)
-- Code interactions: [docs/code-interactions.mmd](docs/code-interactions.mmd), [step-by-step flows](docs/code-interactions.md)
+- Code interactions: [docs/code-interactions.mmd](docs/code-interactions.mmd)
 - CLI and Core gaps: [docs/cli-core-gaps.md](docs/cli-core-gaps.md)
 - Pit-wall notes: [docs/cli-pitwall-notes.md](docs/cli-pitwall-notes.md)
 - What affects a race, measured: [docs/race-impact.md](docs/race-impact.md)
