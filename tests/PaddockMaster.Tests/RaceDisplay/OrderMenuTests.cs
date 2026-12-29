@@ -423,8 +423,8 @@ public sealed class OrderMenuTests
         IReadOnlyList<ConsoleKeyInfo> keys,
         RaceTutorial? tutorial = null)
     {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        int frames = 0;
+        using var stop = new CancellationTokenSource();
+        var input = new KeyPerFrame(keys, stop.Cancel);
         var host = new PitWallScreenHost(
             console,
             session,
@@ -432,12 +432,8 @@ public sealed class OrderMenuTests
             new Theme(noColor: true),
             // The race stands still, so the laps in the menu are known.
             new RacePacer((_, token) => Task.Delay(Timeout.Infinite, token)),
-            new KeysAfterFrames(keys, () => Volatile.Read(ref frames), stop.Cancel),
-            frameDelay: (_, token) =>
-            {
-                Interlocked.Increment(ref frames);
-                return Task.Delay(1, token);
-            },
+            input,
+            frameDelay: input.FrameDelay,
             tutorial: tutorial);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.RunAsync(1, stop.Token));
     }
@@ -445,8 +441,8 @@ public sealed class OrderMenuTests
     /// <summary>The same for practice and qualifying, with the clock standing still.</summary>
     private static async Task Play(TestConsole console, TrackSession track, IReadOnlyList<ConsoleKeyInfo> keys)
     {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        int frames = 0;
+        using var stop = new CancellationTokenSource();
+        var input = new KeyPerFrame(keys, stop.Cancel);
         var host = new SessionScreenHost(
             console,
             track,
@@ -454,12 +450,8 @@ public sealed class OrderMenuTests
             "Silverstone",
             new Theme(noColor: true),
             pacer: new RacePacer((_, token) => Task.Delay(Timeout.Infinite, token)),
-            keyInput: new KeysAfterFrames(keys, () => Volatile.Read(ref frames), stop.Cancel),
-            frameDelay: (_, token) =>
-            {
-                Interlocked.Increment(ref frames);
-                return Task.Delay(1, token);
-            });
+            keyInput: input,
+            frameDelay: input.FrameDelay);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.RunAsync(1, stop.Token));
     }
 
@@ -477,33 +469,33 @@ public sealed class OrderMenuTests
 
     private static ConsoleKeyInfo Char(char value) => new(value, ConsoleKey.NoName, false, false, false);
 
-    /// <summary>Sends each key once the screen has been drawn twice since the last one.</summary>
-    private sealed class KeysAfterFrames : IRaceKeyInput
+    /// <summary>
+    /// Presses one key between two passes of the screen loop, so each is drawn
+    /// before the next, and leaves once the last one has been drawn. The loop
+    /// itself presses them: nothing waits on a timer or on another thread, so
+    /// a busy machine cannot change what the screen shows.
+    /// </summary>
+    private sealed class KeyPerFrame(IReadOnlyList<ConsoleKeyInfo> keys, Action leave) : IRaceKeyInput
     {
-        private readonly IReadOnlyList<ConsoleKeyInfo> _keys;
-        private readonly Func<int> _frames;
-        private readonly Action _done;
+        private ChannelWriter<ConsoleKeyInfo>? _writer;
+        private int _pressed;
 
-        public KeysAfterFrames(IReadOnlyList<ConsoleKeyInfo> keys, Func<int> frames, Action done)
+        public Task ReadKeysAsync(ChannelWriter<ConsoleKeyInfo> writer, CancellationToken cancellationToken)
         {
-            _keys = keys;
-            _frames = frames;
-            _done = done;
+            _writer = writer;
+            return Task.Delay(Timeout.Infinite, cancellationToken);
         }
 
-        public async Task ReadKeysAsync(ChannelWriter<ConsoleKeyInfo> writer, CancellationToken cancellationToken)
+        public Task FrameDelay(TimeSpan frame, CancellationToken cancellationToken)
         {
-            foreach (ConsoleKeyInfo key in _keys)
+            if (_pressed < keys.Count)
             {
-                writer.TryWrite(key);
-                int drawn = _frames();
-                while (_frames() < drawn + 2)
-                {
-                    await Task.Delay(1, cancellationToken);
-                }
+                Assert.True(_writer!.TryWrite(keys[_pressed++]));
+                return Task.CompletedTask;
             }
 
-            _done();
+            leave();
+            return Task.FromCanceled(cancellationToken);
         }
     }
 }
