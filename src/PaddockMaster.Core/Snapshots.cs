@@ -190,13 +190,15 @@ public sealed record FinanceCategorySnapshot(
 
 /// <summary>
 /// The team's money. <see cref="Transactions"/> holds the latest ones, newest
-/// first; <see cref="Categories"/> totals every transaction so far.
+/// first; <see cref="Categories"/> totals every transaction so far, and
+/// <see cref="Season"/> holds the season in progress on its own.
 /// </summary>
 public sealed record FinanceSnapshot(
     int Balance,
     bool Bankrupt,
     IReadOnlyList<FinancialTransactionSnapshot> Transactions,
-    IReadOnlyList<FinanceCategorySnapshot>? Categories = null);
+    IReadOnlyList<FinanceCategorySnapshot>? Categories = null,
+    FinanceSeasonSnapshot? Season = null);
 
 public sealed record SponsorSnapshot(
     string Name,

@@ -282,6 +282,11 @@ and your record there.
 
 </details>
 
+The **Finances** tab shows what a race earns and costs on average this season,
+and the latest payments. A window of 108 columns or more adds a chart of the
+balance after each round with where it is heading, what the balance could buy
+and the money still to come.
+
 <details>
 <summary>Show the Finances tab</summary>
 
@@ -296,17 +301,17 @@ and your record there.
 ║  │ INCOME                      │ │ Race operations - R3          - 330 000 │ ║
 ║  │ Prize money       + 333 000 │ │ Staff costs - R3              - 258 000 │ ║
 ║  │ Sponsor           + 250 000 │ │ Release fee: Amelie Silva …    + 30 000 │ ║
-║  │ Staff              + 10 000 │ │ Prize money - Spa             + 438 000 │ ║
-║  │ COSTS                       │ │ Apex Industries objective …   + 750 000 │ ║
-║  │ Race operations   - 295 333 │ │ Kai Nakamura salary - Spa      - 90 000 │ ║
-║  │ Staff             - 274 666 │ │ Idris Hassan salary - Spa      - 84 500 │ ║
-║  │ Driver salary     - 174 500 │ │ Race operations - R2          - 278 000 │ ║
-║  │ NET               - 151 500 │ │ Staff costs - R2              - 283 000 │ ║
-║  └─────────────────────────────┘ │ Prize money - Monza           + 396 000 │ ║
+║  │ COSTS                       │ │ Prize money - Spa             + 438 000 │ ║
+║  │ Race operations   - 295 333 │ │ Apex Industries objective …   + 750 000 │ ║
+║  │ Staff             - 264 666 │ │ Kai Nakamura salary - Spa      - 90 000 │ ║
+║  │ Driver salary     - 174 500 │ │ Idris Hassan salary - Spa      - 84 500 │ ║
+║  │ NET               - 151 500 │ │ Race operations - R2          - 278 000 │ ║
+║  └─────────────────────────────┘ │ Staff costs - R2              - 283 000 │ ║
+║                                  │ Prize money - Monza           + 396 000 │ ║
 ║                                  └─────────────────────────────────────────┘ ║
 ║                                                                              ║
 ║                                                                              ║
-║ Costs beat income by R 151k a race: money for about 63 more races.           ║
+║ You lose about R 151k a race; the biggest cost is race operations.           ║
 ║ LEFT/RIGHT or 1-8 tab  ESC back                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```

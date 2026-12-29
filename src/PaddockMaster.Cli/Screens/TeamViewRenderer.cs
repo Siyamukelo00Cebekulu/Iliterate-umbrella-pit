@@ -30,6 +30,7 @@ public sealed class TeamViewRenderer
     private readonly CarViewRenderer _car;
     private readonly CalendarView _calendar;
     private readonly FacilitiesView _facilities;
+    private readonly FinancesView _finances;
     private readonly CareerHistoryView _history;
 
     public TeamViewRenderer(Theme theme)
@@ -38,6 +39,7 @@ public sealed class TeamViewRenderer
         _car = new CarViewRenderer(theme);
         _calendar = new CalendarView(theme);
         _facilities = new FacilitiesView(theme);
+        _finances = new FinancesView(theme);
         _history = new CareerHistoryView(theme);
     }
 
@@ -87,7 +89,8 @@ public sealed class TeamViewRenderer
         int width,
         int height = 0,
         CarProfileSnapshot? car = null,
-        IReadOnlyList<CircuitOutlookSnapshot>? outlook = null)
+        IReadOnlyList<CircuitOutlookSnapshot>? outlook = null,
+        FinanceOutlookSnapshot? money = null)
     {
         var lines = new List<string> { TabStrip(tab, width) };
         TeamSnapshot? team = snapshot.Team;
@@ -107,7 +110,7 @@ public sealed class TeamViewRenderer
                 ? new[] { Markup.Escape(" No car data yet.") }
                 : _car.Body(car, team.Development?.NextCircuit, selected, width, height > 0 ? height - lines.Count : 0),
             TeamTab.Facilities => _facilities.Body(team, selected, width, height - lines.Count),
-            TeamTab.Finances => Finances(snapshot, width, height - lines.Count),
+            TeamTab.Finances => _finances.Body(snapshot, money, width, height - lines.Count),
             TeamTab.Sponsors => Sponsors(snapshot, width, height - lines.Count),
             TeamTab.Standings => Standings(snapshot, width, height - 2),
             TeamTab.History => _history.Body(snapshot, width, height > 0 ? height - lines.Count : 0),
@@ -159,17 +162,7 @@ public sealed class TeamViewRenderer
             case TeamTab.Calendar:
                 return outlook is null ? null : CalendarView.Advice(CalendarView.Seasons(snapshot), selected, outlook);
             case TeamTab.Finances:
-            {
-                (int perRace, int races) = NetPerRace(snapshot);
-                if (races == 0)
-                {
-                    return "Averages per race start after the first race.";
-                }
-
-                return perRace >= 0
-                    ? $"You earn {CarPartsRenderer.Money(perRace)} a race more than you spend."
-                    : $"Costs beat income by {CarPartsRenderer.Money(-perRace)} a race: money for about {Runway(team.Budget, perRace)} more races.";
-            }
+                return FinancesView.Advice(snapshot);
             case TeamTab.Sponsors:
             {
                 SponsorSnapshot? open = team.Sponsors?.FirstOrDefault(sponsor => !sponsor.Paid);
@@ -466,83 +459,9 @@ public sealed class TeamViewRenderer
 
     // ---- Finances --------------------------------------------------------
 
-    private IEnumerable<string> Finances(GameSnapshot snapshot, int width, int height)
-    {
-        TeamSnapshot team = snapshot.Team!;
-        FinanceSnapshot? finances = team.Finances;
-        (int perRace, int races) = NetPerRace(snapshot);
-        string netText = races == 0 ? "--" : (perRace < 0 ? "- " : "+ ") + CarPartsRenderer.Money(Math.Abs(perRace));
-        string lasts = Lasts(snapshot);
-        var lines = new List<string>
-        {
-            $" {_theme.Muted("BALANCE")} {_theme.Header(CarPartsRenderer.Money(team.Budget))}  " +
-            $"{_theme.Muted("RACES RUN")} {races}  " +
-            $"{_theme.Muted("NET/RACE")} {(perRace >= 0 || races == 0 ? _theme.Good(netText) : _theme.Bad(netText))}  " +
-            $"{_theme.Muted("MONEY LASTS")} {(HomeRenderer.MoneyTrouble(snapshot) is null ? _theme.Header(lasts) : _theme.Bad(lasts))}",
-            string.Empty
-        };
-        if (finances?.Bankrupt == true)
-        {
-            lines.Add(" " + _theme.Bad("BANKRUPT: the balance is below zero."));
-            lines.Add(string.Empty);
-        }
-
-        int leftWidth = Math.Min(31, (width - 2) / 2);
-        int rightWidth = width - 2 - leftWidth;
-        FinanceCategorySnapshot[] categories = Running(snapshot);
-        int divisor = Math.Max(1, races);
-        int amountWidth = 11;
-        string Entry(string label, int amount, bool income) =>
-            Markup.Escape(Pad(Fit(label, leftWidth - 5 - amountWidth), leftWidth - 4 - amountWidth)) +
-            (income ? _theme.Good(Signed(amount).PadLeft(amountWidth)) : Markup.Escape(Signed(-amount).PadLeft(amountWidth)));
-        var left = new List<string> { _theme.Muted("INCOME") };
-        left.AddRange(categories.Where(category => category.Income > 0)
-            .OrderByDescending(category => category.Income)
-            .Select(category => Entry(category.Category, category.Income / divisor, true)));
-        left.Add(_theme.Muted("COSTS"));
-        left.AddRange(categories.Where(category => category.Expense > 0)
-            .OrderByDescending(category => category.Expense)
-            .Take(6)
-            .Select(category => Entry(category.Category, category.Expense / divisor, false)));
-        int net = categories.Sum(category => category.Income - category.Expense) / divisor;
-        left.Add(_theme.Muted(Pad("NET", leftWidth - 4 - amountWidth)) +
-            (net >= 0 ? _theme.Good(Signed(net).PadLeft(amountWidth)) : _theme.Bad(Signed(net).PadLeft(amountWidth))));
-
-        var right = new List<string>();
-        foreach (FinancialTransactionSnapshot transaction in (finances?.Transactions ?? Array.Empty<FinancialTransactionSnapshot>())
-            .Take(Math.Max(left.Count, height - lines.Count - 2)))
-        {
-            bool income = transaction.Kind == nameof(TransactionKind.Income);
-            int amount = income ? transaction.Amount : -transaction.Amount;
-            string text = Signed(amount).PadLeft(amountWidth);
-            string description = System.Text.RegularExpressions.Regex.Replace(
-                transaction.Description.Replace("Race weekend ", "R", StringComparison.Ordinal), @" \([^)]*\)$", string.Empty);
-            right.Add(Markup.Escape(Pad(Fit(description, rightWidth - 5 - amountWidth), rightWidth - 4 - amountWidth)) +
-                (income ? _theme.Good(text) : Markup.Escape(text)));
-        }
-
-        if (right.Count == 0)
-        {
-            right.Add(_theme.Muted("nothing yet"));
-        }
-
-        string leftTitle = _theme.Header(races == 0 ? "SO FAR" : "PER RACE") + " " + _theme.Muted(races == 0 ? "totals" : "average");
-        lines.AddRange(Side(Box(leftTitle, left, leftWidth), Box(_theme.Header("RECENT"), right, rightWidth), leftWidth));
-        return lines;
-    }
-
-    /// <summary>The money the team earns and spends, leaving out the budget it started with.</summary>
-    private static FinanceCategorySnapshot[] Running(GameSnapshot snapshot) =>
-        (snapshot.Team?.Finances?.Categories ?? Array.Empty<FinanceCategorySnapshot>())
-            .Where(category => category.Category != "Starting budget")
-            .ToArray();
-
-    internal static (int PerRace, int Races) NetPerRace(GameSnapshot snapshot)
-    {
-        int races = snapshot.Season?.Calendar.Count(seasonEvent => seasonEvent.RaceCompleted) ?? 0;
-        int net = Running(snapshot).Sum(category => category.Income - category.Expense);
-        return (races == 0 ? net : net / races, races);
-    }
+    /// <summary>What a race adds to the balance on average this season; the total before the first race.</summary>
+    internal static (int PerRace, int Races) NetPerRace(GameSnapshot snapshot) =>
+        snapshot.Team?.Finances?.Season is FinanceSeasonSnapshot season ? (season.Net, season.RacesRun) : (0, 0);
 
     /// <summary>True once a race of this season has been run: places and targets mean nothing before that.</summary>
     internal static bool Raced(GameSnapshot snapshot) =>
@@ -554,14 +473,11 @@ public sealed class TeamViewRenderer
         (int perRace, int races) = NetPerRace(snapshot);
         return races == 0 ? "--"
             : perRace >= 0 ? "and grows"
-            : Races(Runway(snapshot.Team!.Budget, perRace));
+            : Races(RacesCovered(snapshot));
     }
 
-    internal static int Runway(int balance, int perRace) =>
-        perRace >= 0 ? int.MaxValue : Math.Max(0, balance / -perRace);
-
-    private static string Signed(int amount) =>
-        (amount < 0 ? "- " : "+ ") + Math.Abs(amount).ToString("#,0", System.Globalization.CultureInfo.InvariantCulture).Replace(',', ' ');
+    /// <summary>How many more races the balance pays for at the season's rate.</summary>
+    internal static int RacesCovered(GameSnapshot snapshot) => snapshot.Team?.Finances?.Season?.RacesCovered ?? int.MaxValue;
 
     // ---- Sponsors and objectives ----------------------------------------
 

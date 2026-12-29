@@ -78,6 +78,22 @@ public sealed partial class GameSession
             CareerHistorySnapshot()?.Select(season => season.Calendar).ToArray() ?? Array.Empty<CalendarSnapshot>());
     }
 
+    /// <summary>The season's money: what came and went, where the balance is heading and what it buys.</summary>
+    public FinanceOutlookSnapshot GetFinanceOutlook()
+    {
+        if (State.PlayerTeam is null)
+        {
+            throw new InvalidOperationException("Create a team before viewing the finances.");
+        }
+
+        return FinanceOutlook.Build(
+            State.PlayerTeam,
+            State.Season,
+            SeasonCalendar.Build(State.Season, State.PlayerTeam.Name, State.RaceLength),
+            GetCarProfile().Suggestions,
+            State.Season?.ConstructorsTargetPosition ?? BoardTarget());
+    }
+
     private void AddNews(NewsKind kind, string text)
     {
         int round = State.Season is null ? 0 : State.Season.CurrentEventIndex + 1;
@@ -155,7 +171,8 @@ public sealed partial class GameSession
                                 group.Key,
                                 group.Where(item => item.Kind == TransactionKind.Income).Sum(item => item.Amount),
                                 group.Where(item => item.Kind == TransactionKind.Expense).Sum(item => item.Amount)))
-                            .ToArray()),
+                            .ToArray(),
+                        FinanceOutlook.Season(State.PlayerTeam, State.Season)),
                 State.PlayerTeam.Sponsors?
                     .Select(sponsor => new SponsorSnapshot(
                         sponsor.Name,

@@ -89,7 +89,7 @@ public sealed class HomeRenderer
         {
             (int perRace, _) = TeamViewRenderer.NetPerRace(snapshot);
             string loss = $"You lose {CarPartsRenderer.Money(-perRace)} a race";
-            return TeamViewRenderer.Runway(team.Budget, perRace) switch
+            return TeamViewRenderer.RacesCovered(snapshot) switch
             {
                 0 => $"{loss}: can't pay for the next. Cut costs: V, FINANCES.",
                 int left => $"{loss}: money for {left} more. Cut costs: V, FINANCES."
@@ -128,7 +128,7 @@ public sealed class HomeRenderer
             return null;
         }
 
-        return TeamViewRenderer.Runway(team.Budget, perRace) switch
+        return TeamViewRenderer.RacesCovered(snapshot) switch
         {
             0 => "CAN'T PAY FOR NEXT RACE",
             1 => "MONEY FOR 1 MORE RACE",
