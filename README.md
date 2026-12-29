@@ -932,6 +932,10 @@ and the lap to box for rain tyres if it rains. `A` to `D` load a ready plan, `E`
 puts both cars on the engineer's, the arrow keys change one choice, and `Enter`
 locks the plans in. Every plan is timed in the dry and in the forecast rain.
 
+Half distance and official races need at least one stop, because a tank does not
+last them; a 20 lap race usually needs none. The screen marks a plan that runs out
+of fuel with `no fuel`.
+
 Only the starting tyre is final. The rest are orders waiting on the pit wall:
 your own pit or pace order takes their place, and **Pit, Cancel stop** calls a
 planned stop off. A plan is also dropped when it no longer fits, such as a stop
@@ -952,7 +956,7 @@ Press `Enter` to open the order menu, choose with `Left` and `Right`, and press
 | Pit | Box this lap or a later one (`Up`/`Down`) for the tyre you pick, or cancel the stop |
 | Pace | Save, standard, push, save tyres, save fuel. Push late: all race it costs what it gains |
 | Battery | Harvest, balanced, attack, defend |
-| Fuel | Lean, standard or rich mixture |
+| Fuel | Lean, standard or rich mixture. Rich empties the tank sooner, so it pays late in a stint with fuel to spare |
 | Battle | Attack the car ahead or defend the place, for three laps |
 | Team orders | Both cars: hold position, swap places, let faster cars by |
 | Reply | Every answer to the engineer's question; `Y` and `N` give the first and last |

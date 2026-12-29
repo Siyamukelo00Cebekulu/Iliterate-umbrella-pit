@@ -211,7 +211,7 @@ public sealed partial class GameSession
             weekend,
             gain,
             simulate,
-            RaceRates.For(seasonEvent.Length).TyreWear);
+            RaceRates.For(seasonEvent.Length, seasonEvent.LapCount).TyreWear);
     }
 
     private CommandResult ExecuteRunTrackSession(RunTrackSessionCommand command)

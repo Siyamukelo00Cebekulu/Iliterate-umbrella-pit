@@ -15,6 +15,10 @@ public sealed partial class RaceSimulation
     /// <summary>The most seconds an AI strategist gets a plan wrong by, for each rating point short of 100.</summary>
     private const double MisjudgedPerRatingPoint = 0.1;
 
+    /// <summary>The fuel a plan likes to have left at the end of a stint, and what each kilogram short of it counts against the stop lap.</summary>
+    private const double FuelReserveKg = 8;
+    private const double TightFuelSecondsPerKg = 1;
+
     /// <summary>How far past its life a set may go, as a share of it, before an AI car gives up its plan.</summary>
     private const double PlanWearLimit = 1.25;
 
@@ -311,7 +315,10 @@ public sealed partial class RaceSimulation
                     Math.Round(inDry.Fuel, 1),
                     inDry.Stints,
                     inRain.Stints,
-                    ExtraStop(inDry));
+                    ExtraStop(inDry))
+                {
+                    RainFuelLeftKg = Math.Round(inRain.Fuel, 1)
+                };
             }
 
             CarStrategy plan = chosen ?? ready[0];
@@ -343,7 +350,7 @@ public sealed partial class RaceSimulation
                 .Select(plan => (Plan: plan, Dry: Drive(plan, rain: false), Rain: Drive(plan, rain: true)))
                 .ToArray();
             // A plan that runs dry is no plan, unless every one does.
-            var fuelled = plans.Where(item => item.Dry.Fuel > 0).ToArray();
+            var fuelled = plans.Where(item => item.Dry.Fuel >= 0).ToArray();
             plans = fuelled.Length >= 4 ? fuelled : plans;
             var ordered = plans
                 .OrderBy(item => _outlook.Chance * item.Rain.Total + (100 - _outlook.Chance) * item.Dry.Total)
@@ -379,13 +386,22 @@ public sealed partial class RaceSimulation
             return chosen.Take(1).Concat(ordered.Where(plan => plan != pick && chosen.Contains(plan))).ToArray();
         }
 
-        /// <summary>The quickest lap to change from one slick to another in the dry.</summary>
+        /// <summary>
+        /// The quickest lap to change from one slick to another in the dry, with a
+        /// little fuel kept back in both stints for a fight, when there is a choice.
+        /// </summary>
         private int BestStop(TyreCompound start, TyreCompound next, PaceMode opening)
         {
             Stint first = StintFrom(start, 1, opening, rain: false);
             return Enumerable.Range(StrategyRules.FirstStopLap, StrategyRules.LastStopLap(_laps) - StrategyRules.FirstStopLap + 1)
-                .MinBy(lap => first.Time[lap] + StintFrom(next, lap + 1, opening, rain: false).Time[_laps - lap]);
+                .MinBy(lap =>
+                {
+                    Stint second = StintFrom(next, lap + 1, opening, rain: false);
+                    return first.Time[lap] + second.Time[_laps - lap] + Tight(first.Fuel[lap]) + Tight(second.Fuel[_laps - lap]);
+                });
         }
+
+        private static double Tight(double fuel) => Math.Max(0, FuelReserveKg - fuel) * TightFuelSecondsPerKg;
 
         /// <summary>The race this plan gives, dropping a planned stop the race itself would drop.</summary>
         private Run Drive(CarStrategy plan, bool rain)
@@ -503,7 +519,8 @@ public sealed partial class RaceSimulation
 
         /// <summary>
         /// Running totals from a lap to the flag, or further, on a new set and a full
-        /// tank; element n is after n laps.
+        /// tank; element n is after n laps. Laps on an empty tank are charged
+        /// <see cref="DryLapSeconds"/> each, so no plan leans on them.
         /// </summary>
         private Stint StintFrom(TyreCompound tyre, int from, PaceMode opening, bool rain)
         {
@@ -527,6 +544,7 @@ public sealed partial class RaceSimulation
                     _car, tyre, stint.Wear[done], Math.Max(0, stint.Fuel[done]), pace, FuelMix.Standard, wetness[lap]);
                 stint.Wear[done + 1] = stint.Wear[done] + ExpectedLapWear(_car, tyre, wetness[lap], pace);
                 stint.Fuel[done + 1] = stint.Fuel[done] - FuelPerLap(_car, pace, FuelMix.Standard);
+                stint.Time[done + 1] += stint.Fuel[done + 1] < 0 ? DryLapSeconds : 0;
             }
 
             return _stints[(tyre, from, early, rain)] = stint;

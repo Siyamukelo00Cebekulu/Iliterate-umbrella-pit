@@ -79,7 +79,17 @@ public sealed record StrategyEstimate(
     double FuelLeftKg,
     IReadOnlyList<RacePlanStint> Dry,
     IReadOnlyList<RacePlanStint> Rain,
-    (int Lap, TyreCompound Tyre, double Gain)? ExtraStop);
+    (int Lap, TyreCompound Tyre, double Gain)? ExtraStop)
+{
+    /// <summary>The least fuel the plan leaves in the forecast rain; below zero the car runs dry.</summary>
+    public double RainFuelLeftKg { get; init; }
+
+    /// <summary>Whether the car runs out of fuel on this plan in a dry race.</summary>
+    public bool RunsDry => FuelLeftKg < 0;
+
+    /// <summary>Whether it runs out in the forecast rain.</summary>
+    public bool RunsDryInRain => RainFuelLeftKg < 0;
+}
 
 public sealed record ReadyPlan(CarStrategy Plan, StrategyEstimate Estimate);
 

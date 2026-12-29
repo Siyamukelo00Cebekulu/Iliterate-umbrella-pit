@@ -146,13 +146,57 @@ public sealed class RaceStrategyTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(RaceLength.Short, false)]
+    [InlineData(RaceLength.Half, true)]
+    [InlineData(RaceLength.Full, true)]
+    public void HalfAndFullDistanceNeedAStopEverywhereAndShortRacesUsuallyDoNot(RaceLength length, bool needed)
+    {
+        StrategyCar[] cars = Season(length).SelectMany(board => board.Cars).ToArray();
+        StrategyEstimate[] picks = cars.Select(car => car.Ready[0].Estimate).ToArray();
+
+        Assert.All(picks, pick => Assert.False(pick.RunsDry, $"{pick.FuelLeftKg}"));
+        if (needed)
+        {
+            Assert.All(picks, pick => Assert.Equal(2, pick.Dry.Count));
+        }
+        else
+        {
+            Assert.True(picks.Count(pick => pick.Dry.Count == 1) > picks.Length / 2);
+        }
+    }
+
+    [Fact]
+    public void APlanThatRunsDrySaysSoAndNamesAStop()
+    {
+        GameSession session = Qualified();
+        StrategyBoard board = session.GetStrategyBoard()!;
+        Set(session, board, _ => Plan() with { StopLap = null });
+        board = session.GetStrategyBoard()!;
+
+        Assert.All(board.Cars, car => Assert.True(car.Estimate.RunsDry && car.Estimate.ExtraStop is not null));
+        foreach ((int width, int height) in new[] { (80, 24), (160, 50) })
+        {
+            string text = Markup.Remove(string.Join('\n', RaceStrategyRenderer.Build(
+                new Theme(false, false), board, new StrategyFocus(0, StrategyChoice.StartTyre), string.Empty, practised: true, width, height)));
+            Assert.Contains("no fuel", text);
+            Assert.Contains("runs dry before the end", text);
+            Assert.Contains("Neither car has the fuel for its plan.", text);
+            // Every line of a box ends where the box does.
+            Assert.All(text.Split('\n'), line => Assert.True(line.TrimEnd().Length <= width, line));
+            Assert.Single(text.Split('\n').Where(line => line.Contains("no fuel") && line.TrimEnd()[^1] is '│' or '┃' or '║').Select(line => line.TrimEnd().Length).Distinct());
+            // The charge that keeps such plans off the list is not a time to show.
+            Assert.DoesNotMatch(@"\+\d{3,}\.\ds", text);
+        }
+    }
+
     [Fact]
     public void APlanTheBoardCallsMuchSlowerIsSlowerInTheRace()
     {
         double predicted = 0;
         double actual = 0;
         int counted = 0;
-        foreach (int seed in Enumerable.Range(1, 6))
+        foreach (int seed in Enumerable.Range(1, 14))
         {
             GameSession session = Qualified(seed);
             StrategyBoard board = session.GetStrategyBoard()!;
@@ -162,7 +206,11 @@ public sealed class RaceStrategyTests : IDisposable
             }
 
             CarStrategy Quick(StrategyCar car) => car.Ready.MinBy(ready => ready.Estimate.DryLoss)!.Plan;
-            CarStrategy Slow(StrategyCar car) => Quick(car) with { StartTyre = TyreCompound.Soft, StopLap = null };
+            CarStrategy Slow(StrategyCar car) => Quick(car) with
+            {
+                // Softs run far past their life, but not past the tank.
+                StartTyre = TyreCompound.Soft, StopLap = board.Laps * 3 / 5, NextTyre = TyreCompound.Hard
+            };
             RaceReport quick = Run(session, board, Quick);
             Set(session, board, Slow);
             StrategyBoard slowBoard = session.GetStrategyBoard()!;
@@ -174,14 +222,21 @@ public sealed class RaceStrategyTests : IDisposable
                 if (one.RetiredLap is null && two.RetiredLap is null)
                 {
                     predicted += car.Estimate.DryLoss;
-                    actual += two.TotalTime - one.TotalTime;
+                    // Against the middle of the rivals: a safety car in only one of the races slows them all.
+                    actual += two.TotalTime - Middle(slow) - (one.TotalTime - Middle(quick));
                     counted++;
                 }
             }
         }
 
-        Assert.True(counted >= 4);
+        Assert.True(counted >= 8);
         Assert.InRange(actual / predicted, 0.5, 1.5);
+
+        static double Middle(RaceReport report)
+        {
+            double[] times = report.Cars.Where(car => car.TeamName != "Northstar" && car.RetiredLap is null).Select(car => car.TotalTime).Order().ToArray();
+            return times[times.Length / 2];
+        }
     }
 
     // ---- In the race ---------------------------------------------------------------
@@ -231,7 +286,7 @@ public sealed class RaceStrategyTests : IDisposable
 
         Assert.True(result.Succeeded);
         Assert.Equal(race.GetResults(), session.State.Season!.Calendar[0].Results);
-        Assert.DoesNotContain(session.State.Season.Calendar[0].Report!.Cars.Single(car => car.DriverName == driver).Laps, lap => lap.NewTyre is not null);
+        Assert.Null(session.State.Season.Calendar[0].Report!.Cars.Single(car => car.DriverName == driver).Laps[8].NewTyre);
     }
 
     [Theory]
@@ -384,6 +439,48 @@ public sealed class RaceStrategyTests : IDisposable
         }
 
         Assert.Equal(0, race.Simulation.GetSnapshot().Cars!.Single(item => item.DriverName == car.DriverName).PitStops);
+    }
+
+    [Fact]
+    public void TheEngineerWatchesTheFuelToThePlannedStop()
+    {
+        CarStrategy plan = Plan() with { StopLap = 17 };
+        string[] Calls(bool push)
+        {
+            (GameSession session, RaceSimulationSession race) = DryRace(plan);
+            Guid team = session.State.PlayerTeam!.Id;
+            race.Step();
+            if (push)
+            {
+                race.Submit(new SetPaceCommand(1, PitWallPaceMode.Push));
+            }
+
+            while (race.Simulation.CurrentTick < 12 * RaceSimulation.SectorsPerLap)
+            {
+                race.Step();
+            }
+
+            return Messages(race, team);
+        }
+
+        // Half the flag's distance is no news when a stop is planned; missing the stop is.
+        Assert.DoesNotContain(Calls(push: false), text => text.Contains("Fuel range"));
+        Assert.Contains(Calls(push: true), text => text.StartsWith("Save fuel? Fuel range is", StringComparison.Ordinal) && text.EndsWith("away.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void WithNothingCalledTheEngineerAsksForx()
+    {
+        (GameSession session, RaceSimulationSession race) = DryRace(Plan() with { StopLap = null });
+        while (race.Simulation.Status != RaceStatus.Finished)
+        {
+            race.Step();
+        }
+
+        string[] calls = Messages(race, session.State.PlayerTeam!.Id);
+        Assert.Contains(calls, text => text.StartsWith("Box for", StringComparison.Ordinal) && text.Contains("the fuel will not reach the flag"));
+        Assert.Contains("The tank is empty: I'm coming in for fuel.", calls);
+        Assert.DoesNotContain(race.Simulation.Events.OfType<OutOfFuelEvent>(), dry => dry.TeamName == "Northstar");
     }
 
     [Fact]

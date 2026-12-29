@@ -48,11 +48,23 @@ whether one still fits and reports it with a `PlannedStopEvent`.
 - When the race is saved, `ScheduledCommands` is the exact history, cancelled
   orders left out. Without it the plan is run as set.
 
+Fuel decides how far a stint can go. `RaceRates.For(length, laps)` spreads one
+length's tyre wear and fuel over a circuit's laps, so a short race just lasts on a
+tank and half and full distance need a stop everywhere. Every planner
+(`BuildForecast`, `StintTable`, `StrategyEstimator`) keeps to the tank: laps on an
+empty one are charged `DryLapSeconds`, which is never shown as a time (the
+strategy screen says "no fuel"), and `BestStop` keeps a few kilograms back. The
+engineer's fuel question compares the range with the stop that is called; with
+none called it waits until three laps are left. A car that cannot finish another
+lap boxes by itself (`ComeInOnFumes`, `LowFuelStopEvent`), rivals half a lap
+sooner. Classic races have none of this, so the golden race does not move.
+
 Rivals plan too (`RaceSettings.RivalPlans`, on for season races only, so the
 tutorial and the Classic race are untouched). `PlanRivals` runs at the start: each
 car's strategist times the same four ready plans the player is offered and
 misjudges each by up to `(100 - strategy rating) * 0.1` seconds. The dice are
 seeded apart from the race's, so nothing else moves, and the plans follow from the
 seed, so they are not saved. An AI car keeps to its plan until its tyres are 25%
-past their life, a safety car offers a cheap stop, or the weather changes. The
+past their life, a safety car offers a cheap stop (always taken when fuel makes a
+stop certain and a full tank reaches the flag), or the weather changes. The
 board shows the engineer's own guess at four rivals, not the plans themselves.

@@ -1841,7 +1841,7 @@ public sealed partial class GameSession
             seasonEvent.LapCount,
             seasonEvent.Seed,
             SeasonCalendar.Find(seasonEvent.Name).Character,
-            RaceSettings.Full(team).At(seasonEvent.Length) with { RivalPlans = rivalPlans });
+            RaceSettings.Full(team).At(seasonEvent.Length, seasonEvent.LapCount) with { RivalPlans = rivalPlans });
         if (seasonEvent.Weekend?.Grid is { Count: > 0 } qualified)
         {
             race.SetGrid(qualified);

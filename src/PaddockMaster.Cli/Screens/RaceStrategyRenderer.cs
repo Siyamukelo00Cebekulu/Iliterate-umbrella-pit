@@ -97,9 +97,9 @@ public static class RaceStrategyRenderer
             lines.Add(
                 theme.Header($"{(char)('A' + index)} ") + TextBlocks.PadMarkup(theme.Lit(Capital(StrategyChoices.Name(ready.Plan))), Name - 2) +
                 TextBlocks.PadMarkup(StintStrip(theme, estimate.Dry, board.Laps, Strip), Strip + 2) +
-                TextBlocks.PadMarkup(Loss(theme, estimate.DryLoss), Time) +
-                TextBlocks.PadMarkup(Loss(theme, estimate.RainLoss), Time) +
-                TextBlocks.PadMarkup(Loss(theme, estimate.OnBalance), Time + 2) +
+                TextBlocks.PadMarkup(Loss(theme, estimate.DryLoss, estimate.RunsDry), Time) +
+                TextBlocks.PadMarkup(Loss(theme, estimate.RainLoss, estimate.RunsDryInRain), Time) +
+                TextBlocks.PadMarkup(Loss(theme, estimate.OnBalance, estimate.RunsDry), Time + 2) +
                 string.Join(" ", board.Cars.Select(item => Chip(theme, $"Car {item.CarNumber}", StrategyChoices.Alike(item.Plan, ready.Plan)))));
             lines.Add(string.Empty);
         }
@@ -115,19 +115,19 @@ public static class RaceStrategyRenderer
     {
         const int Controls = 50;
         const int Inner = LeftWidth - 4;
-        int strip = Inner - Controls - 6 - 8;
+        int strip = Inner - Controls - 6 - 9;
         StrategyEstimate estimate = car.Estimate;
         string[] controls = Enum.GetValues<StrategyChoice>().Select(choice => Control(theme, board, car, choice, focus)).ToArray();
         string[] why = Why(board, car).SelectMany(line => HelpContent.Wrap(line, Inner - Controls)).ToArray();
         var right = new List<string>
         {
             theme.Muted(TextBlocks.Pad("LAP", 6) + LapScale(board.Laps, strip)),
-            theme.Header(TextBlocks.Pad("DRY", 6)) + StintStrip(theme, estimate.Dry, board.Laps, strip) + "  " + Loss(theme, estimate.DryLoss),
+            theme.Header(TextBlocks.Pad("DRY", 6)) + StintStrip(theme, estimate.Dry, board.Laps, strip) + "  " + Loss(theme, estimate.DryLoss, estimate.RunsDry),
             string.Empty,
-            theme.Cool(TextBlocks.Pad("RAIN", 6)) + StintStrip(theme, estimate.Rain, board.Laps, strip) + "  " + Loss(theme, estimate.RainLoss),
+            theme.Cool(TextBlocks.Pad("RAIN", 6)) + StintStrip(theme, estimate.Rain, board.Laps, strip) + "  " + Loss(theme, estimate.RainLoss, estimate.RunsDryInRain),
             string.Empty,
             $"{theme.Muted("TYRE LIFE USED")} {Life(theme, estimate)}   {theme.Muted("FUEL LEFT")} {FuelLeft(theme, estimate)}",
-            $"{theme.Muted("ON BALANCE")} {Loss(theme, estimate.OnBalance)}"
+            $"{theme.Muted("ON BALANCE")} {Loss(theme, estimate.OnBalance, estimate.RunsDry)}"
         };
         right.AddRange(why.Take(2).Select(theme.Lit));
         return Enumerable.Range(0, 9)
@@ -220,6 +220,14 @@ public static class RaceStrategyRenderer
 
         StrategyCar one = board.Cars[0];
         StrategyCar two = board.Cars[1];
+        if (one.Estimate.RunsDry || two.Estimate.RunsDry)
+        {
+            bool both = one.Estimate.RunsDry && two.Estimate.RunsDry;
+            return (both ? "Neither car has the fuel for its plan." : $"{Surname(one.Estimate.RunsDry ? one : two)} does not have the fuel for this plan.", theme.Bad,
+                "If it stays dry, the tank is empty before the flag.",
+                "A stop fills it: plan one, or press E for the engineer's plan.");
+        }
+
         if (StrategyChoices.Alike(one.Plan, two.Plan))
         {
             ReadyPlan dry = two.Ready.MinBy(item => item.Estimate.DryLoss)!;
@@ -483,21 +491,21 @@ public static class RaceStrategyRenderer
             Letter(index, StrategyChoices.Alike(car.Plan, ready.Plan)) +
             theme.Lit(TextBlocks.Pad(TextBlocks.Fit(theme, Capital(StrategyChoices.Name(ready.Plan)), name - 3), name - 2)) +
             TextBlocks.PadMarkup(StintStrip(theme, ready.Estimate.Dry, board.Laps, strip), strip + 1) +
-            TextBlocks.PadMarkup(Loss(theme, ready.Estimate.DryLoss), 9) +
-            TextBlocks.PadMarkup(Loss(theme, ready.Estimate.RainLoss), 9) +
-            Loss(theme, ready.Estimate.OnBalance)));
+            TextBlocks.PadMarkup(Loss(theme, ready.Estimate.DryLoss, ready.Estimate.RunsDry), 9) +
+            TextBlocks.PadMarkup(Loss(theme, ready.Estimate.RainLoss, ready.Estimate.RunsDryInRain), 9) +
+            Loss(theme, ready.Estimate.OnBalance, ready.Estimate.RunsDry)));
         lines.AddRange(Box(theme, $"READY PLANS{Dot(theme)}TIME LOST TO THE QUICKEST", plans, wide));
 
         const int Controls = 45;
         StrategyEstimate estimate = car.Estimate;
-        int bar = Math.Max(6, inner - Controls - 13);
+        int bar = Math.Max(6, inner - Controls - 14);
         string[] results =
         {
-            theme.Header(TextBlocks.Pad("DRY", 6)) + StintStrip(theme, estimate.Dry, board.Laps, bar) + " " + Loss(theme, estimate.DryLoss),
-            theme.Cool(TextBlocks.Pad("RAIN", 6)) + StintStrip(theme, estimate.Rain, board.Laps, bar) + " " + Loss(theme, estimate.RainLoss),
+            theme.Header(TextBlocks.Pad("DRY", 6)) + StintStrip(theme, estimate.Dry, board.Laps, bar) + " " + Loss(theme, estimate.DryLoss, estimate.RunsDry),
+            theme.Cool(TextBlocks.Pad("RAIN", 6)) + StintStrip(theme, estimate.Rain, board.Laps, bar) + " " + Loss(theme, estimate.RainLoss, estimate.RunsDryInRain),
             $"{theme.Muted("TYRE LIFE USED")} {Life(theme, estimate)}",
             $"{theme.Muted("FUEL LEFT")} {FuelLeft(theme, estimate)}",
-            $"{theme.Muted("ON BALANCE")} {Loss(theme, estimate.OnBalance)}"
+            $"{theme.Muted("ON BALANCE")} {Loss(theme, estimate.OnBalance, estimate.RunsDry)}"
         };
         var panel = Enum.GetValues<StrategyChoice>()
             .Select((choice, index) => TextBlocks.PadMarkup(Control(theme, board, car, choice, focus), Controls) + results[index])
@@ -590,7 +598,9 @@ public static class RaceStrategyRenderer
             : theme.Muted(rain.Chance < 25 ? "DRY, RAIN UNLIKELY" : "DRY, RAIN POSSIBLE");
     }
 
-    private static string Loss(Theme theme, double seconds) => Math.Abs(seconds) < 0.05
+    private static string Loss(Theme theme, double seconds, bool runsDry) => runsDry
+        ? theme.Bad("no fuel")
+        : Math.Abs(seconds) < 0.05
         ? theme.Good("best")
         : (seconds < 0 ? (Func<string, string>)theme.Good : seconds < 5 ? theme.Lit : theme.Bad)($"{Number(seconds, "+0.0;-0.0")}s");
 
@@ -612,9 +622,11 @@ public static class RaceStrategyRenderer
         CarStrategy plan = car.Plan;
         StrategyEstimate estimate = car.Estimate;
         var lines = new List<string>();
-        if (estimate.FuelLeftKg <= 0)
+        if (estimate.RunsDry)
         {
-            lines.Add("The tank runs dry before the end: plan a stop.");
+            lines.Add(plan.StopLap is null
+                ? $"The tank runs dry before the end: plan a stop{(estimate.ExtraStop is (int by, _, _) ? $" near L{by}" : string.Empty)}."
+                : "The tank runs dry before the end: move the stop, or box twice.");
         }
 
         if (estimate.WornFromLap is int worn)
@@ -623,7 +635,7 @@ public static class RaceStrategyRenderer
             lines.Add($"{Capital(StrategyChoices.Tyres(tyre))} wear out by L{worn} if dry.");
         }
 
-        if (estimate.ExtraStop is (int lap, TyreCompound next, double gain))
+        if (!estimate.RunsDry && estimate.ExtraStop is (int lap, TyreCompound next, double gain))
         {
             lines.Add($"{(plan.StopLap is null ? "A" : "Another")} stop on L{lap} for {StrategyChoices.Tyres(next)} would be {Seconds(gain)} quicker.");
         }

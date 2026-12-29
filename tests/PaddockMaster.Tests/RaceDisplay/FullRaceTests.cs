@@ -29,7 +29,7 @@ public sealed class FullRaceTests
             scheduled.Command is SetPaceModeCommand { PaceMode: PaceMode.Push } pace &&
             pace.DriverName == played.DriverNames[1]);
 
-        // Car 1 was called in for softs and made exactly one stop.
+        // Car 1 was called in for softs on a lap from which one tank reaches the flag.
         Assert.Contains(played.CommandHistory, scheduled =>
             scheduled.Command is PitCommand { Tyre: TyreCompound.Soft } pit &&
             pit.DriverName == played.DriverNames[0]);
@@ -131,8 +131,8 @@ public sealed class FullRaceTests
             script ?? new Dictionary<int, string>
             {
                 [0] = "2" + MenuKeys.Race("pace push"),
-                [7] = "1" + MenuKeys.Race("pit now soft"),
                 [12] = "?\u001b",
+                [13] = "1" + MenuKeys.Race("pit now soft"),
                 [20] = "  "
             });
         var console = new TestConsole().Width(120).Height(40);

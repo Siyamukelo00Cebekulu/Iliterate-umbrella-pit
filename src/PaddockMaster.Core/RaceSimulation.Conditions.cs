@@ -349,7 +349,7 @@ public sealed partial class RaceSimulation
             double gain =
                 StintDegradation(runtime.Tyre, runtime.TyreWear, remaining, runtime.TyreWearFactor) -
                 StintDegradation(fresh, 0, remaining, runtime.TyreWearFactor);
-            if (gain > PitLoss() + 3)
+            if (gain > PitLoss() + 3 || SavesALaterStop(runtime, remaining))
             {
                 call = fresh;
                 pit = true;
@@ -358,6 +358,7 @@ public sealed partial class RaceSimulation
         else if (remaining > 1 &&
             runtime.Fuel < FuelPerLap(runtime, runtime.PaceMode, runtime.FuelMix) * 1.5)
         {
+            call = FuelStopTyre(runtime, remaining);
             pit = true;
         }
 
@@ -366,6 +367,43 @@ public sealed partial class RaceSimulation
             runtime.PitRequested = true;
             runtime.PitRequestedTyre = call;
         }
+    }
+
+    /// <summary>
+    /// A car that cannot finish another lap boxes without being told, so a pit
+    /// wall that misses the calls loses the time of a badly timed stop and not
+    /// the car. Classic races leave it to run dry.
+    /// </summary>
+    private void ComeInOnFumes(RuntimeEntry runtime)
+    {
+        int remaining = _lapCount - runtime.LapsCompleted;
+        if (_settings.Rates is null || runtime.PitRequested || remaining < 1 ||
+            runtime.Fuel >= FuelPerLap(runtime, runtime.PaceMode, runtime.FuelMix))
+        {
+            return;
+        }
+
+        runtime.PitRequested = true;
+        runtime.PitRequestedTyre = FuelStopTyre(runtime, remaining);
+        _events.Add(new LowFuelStopEvent(runtime.Entry.TeamName, runtime.Entry.DriverName, runtime.LapsCompleted));
+    }
+
+    /// <summary>What to fit at a stop made for fuel: the slick for the laps left, or the tyre the wet track wants.</summary>
+    private TyreCompound FuelStopTyre(RuntimeEntry runtime, int remaining)
+    {
+        TyreCompound tyre = RaceWeather.SuitsTrack(runtime.Tyre, _wetness) ? runtime.Tyre : RaceWeather.IdealTyre(_wetness);
+        return RaceWeather.IsSlick(tyre) ? ChooseSlick(runtime, remaining) : tyre;
+    }
+
+    /// <summary>
+    /// Whether a stop at the safety car's price does away with one the car must
+    /// still make for fuel: it is too far short of the flag to save, and a full
+    /// tank is not.
+    /// </summary>
+    private static bool SavesALaterStop(RuntimeEntry runtime, int remaining)
+    {
+        double toFlag = remaining * FuelPerLap(runtime, PaceMode.Neutral, FuelMix.Standard);
+        return runtime.Fuel < toFlag * 0.9 && toFlag <= 100;
     }
 
     /// <summary>The slick that loses the least time to wear over the laps left.</summary>

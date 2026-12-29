@@ -146,8 +146,15 @@ public sealed class RaceImpactTests
     [Theory]
     [InlineData(StaffRules.HeadOfStrategy)]
     [InlineData(StaffRules.RaceEngineer)]
-    [InlineData(StaffRules.TyrePerformance)]
     public void RaceStaffMakeTheCarsFaster(string role) => Helps(Worth(ImpactFactors.Staff(role, 90)));
+
+    /// <summary>Everyone stops at half distance, so gentler wear is worth about a second and takes more races to see.</summary>
+    [Fact]
+    public void RaceStaffMakeTheTyresLast()
+    {
+        IReadOnlyList<RaceDay> days = ImpactLab.Days(seasons: 80);
+        Helps(ImpactLab.Compare(days, ImpactFactors.Baseline, ImpactFactors.Staff(StaffRules.TyrePerformance, 90)));
+    }
 
     // ---- Practice and setup ------------------------------------------------------
 
@@ -213,7 +220,7 @@ public sealed class RaceImpactTests
     public void PaceFuelAndBatteryOrdersMoveTheCarBothWays()
     {
         Hurts(Worth(Orders(new PitWallOrders(Pace: PaceMode.Conserve))));
-        Helps(Worth(Orders(new PitWallOrders(Mix: FuelMix.Rich))));
+        Helps(Worth(Orders(new PitWallOrders(Mix: FuelMix.Rich, LastLaps: 5))));
         Hurts(Worth(Orders(new PitWallOrders(Mix: FuelMix.Lean))));
         Helps(Worth(ImpactFactors.LateBattery));
         Hurts(Worth(Orders(new PitWallOrders(Battery: BatteryMode.Harvest))));
@@ -233,6 +240,15 @@ public sealed class RaceImpactTests
         Assert.True(late.PlacesClear && late.Places > allRace.Places, $"{late} {allRace}");
         Assert.True(lateFlatOut.Places > allFlatOut.Places, $"{lateFlatOut} {allFlatOut}");
         Assert.True(allFlatOut.RetirementsPercent > 5, $"{allFlatOut}");
+    }
+
+    /// <summary>A tank only reaches the flag with a stop at half distance, so burning more has to be paid for.</summary>
+    [Fact]
+    public void RunningRichAllRaceWinsNoPlacesAndAThirstyCarLosesSome()
+    {
+        Effect rich = Worth(Orders(new PitWallOrders(Mix: FuelMix.Rich)));
+        Assert.True(rich.Places < rich.PlacesError, $"{rich}");
+        Hurts(Worth(ImpactFactors.Attribute(CarAttribute.FuelEfficiency, -40)));
     }
 
     [Fact]

@@ -24,8 +24,8 @@ public sealed record RaceSettings(
     /// <summary>Weather, race control, a grid start and AI strategy for every team but the player's.</summary>
     public static RaceSettings Full(params string[] playerTeams) => new(PlayerTeams: playerTeams);
 
-    /// <summary>The same race at the wear, fuel and breakdown rates of <paramref name="length"/>.</summary>
-    public RaceSettings At(RaceLength length) => this with { Rates = RaceRates.For(length) };
+    /// <summary>The same race at the wear, fuel and breakdown rates of <paramref name="length"/> over <paramref name="laps"/> laps.</summary>
+    public RaceSettings At(RaceLength length, int laps) => this with { Rates = RaceRates.For(length, laps) };
 
     public bool IsPlayerTeam(string teamName) =>
         PlayerTeams?.Contains(teamName, StringComparer.Ordinal) == true;

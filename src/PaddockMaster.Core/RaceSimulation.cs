@@ -58,6 +58,12 @@ public sealed partial class RaceSimulation
     /// <summary>How long an attack or defend call lasts.</summary>
     public const int BattleStanceLaps = 3;
 
+    /// <summary>
+    /// What a plan is charged for each lap it would run on an empty tank. Such a
+    /// car stops dead, so this only has to be worse than any number of stops.
+    /// </summary>
+    private const double DryLapSeconds = 200;
+
     private sealed record ForecastPlan(
         int PitOffset,
         TyreCompound Tyre,
@@ -66,8 +72,9 @@ public sealed partial class RaceSimulation
 
     private sealed class RuntimeEntry
     {
-        public RuntimeEntry(RaceEntry entry, int index, CircuitProfile circuit, bool breakdowns, RaceRates rates)
+        public RuntimeEntry(RaceEntry entry, int index, CircuitProfile circuit, bool breakdowns, RaceRates? lengthRates)
         {
+            RaceRates rates = lengthRates ?? RaceRates.Standard;
             Entry = entry;
             Index = index;
             Car = entry.ResolveCar();
@@ -80,6 +87,8 @@ public sealed partial class RaceSimulation
             StraightScore = CarPerformance.StraightScore(Car) + (trim?.StraightSpeed ?? 0);
             TyreWearFactor = circuit.TyreStress * (1.25 - Car.TyreManagement / 200d) * entry.TyreWearScale * (trim?.WearScale ?? 1) * rates.TyreWear;
             FuelBurnFactor = circuit.FuelDemand * (1.2 - Car.FuelEfficiency / 250d) * (trim?.FuelScale ?? 1) * rates.Fuel;
+            // At a race length's own rates a thrifty car needs less fuel on board for the same laps.
+            FuelWeightFactor = lengthRates is null ? 1 : (1.2 - Car.FuelEfficiency / 250d) * (trim?.FuelScale ?? 1) / 0.9;
             double heat = Math.Max(0.5, 1 + (circuit.Heat - 1) * 2 * (1.5 - Car.Cooling / 100d));
             // Worn parts add their own risk on top of the car's reliability.
             FailureChance = rates.Breakdowns * (entry.WornPartRisk + (breakdowns
@@ -105,6 +114,9 @@ public sealed partial class RaceSimulation
         /// <summary>Seconds a lap the setup costs (or saves) on a soaked track.</summary>
         public double WetSetupSeconds { get; }
         public double FuelBurnFactor { get; }
+
+        /// <summary>What the fuel on board costs in lap time, against a car of ordinary fuel efficiency.</summary>
+        public double FuelWeightFactor { get; }
 
         /// <summary>Breakdown chance a lap at normal pace, in 1/10000.</summary>
         public double FailureChance { get; }
@@ -225,7 +237,7 @@ public sealed partial class RaceSimulation
         _lapCount = lapCount;
         _seed = seed;
         _random = new SeededRandom(seed);
-        _runtime = entries.Select((entry, index) => new RuntimeEntry(entry, index, _circuit, (settings ?? RaceSettings.Classic).RaceControl, settings?.Rates ?? RaceRates.Standard)
+        _runtime = entries.Select((entry, index) => new RuntimeEntry(entry, index, _circuit, (settings ?? RaceSettings.Classic).RaceControl, settings?.Rates)
         {
             Tyre = entry.StartingTyre,
             BreakdownRandom = settings?.RaceControl == true
@@ -584,6 +596,7 @@ public sealed partial class RaceSimulation
         runtime.CurrentLapTime = 0;
         LogBeforeStop(runtime);
         RunAiStrategy(runtime);
+        ComeInOnFumes(runtime);
 
         if (runtime.PitRequested)
         {
@@ -680,6 +693,10 @@ public sealed partial class RaceSimulation
         {
             ForecastTable forecast = BuildForecast(playerCar, remainingLaps, playerCar.PaceMode);
             double noStopTime = forecast.NoStop;
+            // Running on may empty the tank; its time without that charge is what the figures compare with.
+            double burn = FuelPerLap(playerCar, playerCar.PaceMode, playerCar.FuelMix);
+            int fuelled = (int)Math.Floor(playerCar.LapStartFuel / burn);
+            double runOnTime = noStopTime - Math.Max(0, remainingLaps - fuelled) * DryLapSeconds;
             ForecastPlan[] pitPlans = Enumerable.Range(1, remainingLaps)
                 .SelectMany(offset => forecast.AfterStop.Keys
                     .Select(tyre => new ForecastPlan(
@@ -734,7 +751,7 @@ public sealed partial class RaceSimulation
                 .ThenBy(plan => CompoundPreference(plan.Tyre))
                 .First();
             double timeDeltaPittingNow =
-                immediatePlan.ProjectedFinishTimeSeconds - noStopTime;
+                immediatePlan.ProjectedFinishTimeSeconds - runOnTime;
             double playerTimeAtRejoin = ForecastTotalTime(
                 playerCar,
                 1,
@@ -772,8 +789,12 @@ public sealed partial class RaceSimulation
                     remainingLaps))
                 .ToArray();
 
-            double stopGain = noStopTime - bestPitPlan.ProjectedFinishTimeSeconds;
-            string recommendation = recommendPit
+            double stopGain = runOnTime - bestPitPlan.ProjectedFinishTimeSeconds;
+            bool stopForFuel = recommendPit && fuelled < remainingLaps;
+            string recommendation = stopForFuel
+                ? FormattableString.Invariant(
+                    $"Pit window L{pitWindowStart}-L{pitWindowEnd}; best lap L{CompletedLaps + bestPitPlan.PitOffset} for {bestPitPlan.Tyre}. The fuel will not last without a stop. Best modeled pace: {recommendedPace}.")
+                : recommendPit
                 ? FormattableString.Invariant(
                     $"Pit window L{pitWindowStart}-L{pitWindowEnd}; best lap L{CompletedLaps + bestPitPlan.PitOffset} for {bestPitPlan.Tyre}. Projected gain {stopGain:0.0}s. Best modeled pace: {recommendedPace}.")
                 : FormattableString.Invariant(
@@ -797,7 +818,9 @@ public sealed partial class RaceSimulation
                 rivalProjections,
                 recommendation)
             {
-                StopGainSeconds = stopGain
+                StopGainSeconds = stopGain,
+                StopForFuel = stopForFuel,
+                FuelLapsAtRecommendedPace = playerCar.Fuel / FuelPerLap(playerCar, recommendedPace, playerCar.FuelMix)
             };
         }).ToArray();
         _strategyProjectionCacheTick = _currentTick;
@@ -1267,7 +1290,8 @@ public sealed partial class RaceSimulation
         int? pitOffset,
         TyreCompound? pitTyre,
         PaceMode? paceOverride = null,
-        int neutralLaps = 0)
+        int neutralLaps = 0,
+        double dryLapCost = 0)
     {
         double totalTime = runtime.LapStartTotalTime;
         double fuel = runtime.LapStartFuel;
@@ -1284,7 +1308,9 @@ public sealed partial class RaceSimulation
                 fuel,
                 paceMode,
                 runtime.FuelMix);
-            fuel = Math.Max(0, fuel - FuelPerLap(runtime, paceMode, runtime.FuelMix));
+            double burn = FuelPerLap(runtime, paceMode, runtime.FuelMix);
+            totalTime += fuel < burn ? dryLapCost : 0;
+            fuel = Math.Max(0, fuel - burn);
             tyreWear += PaceWear(paceMode) * runtime.TyreWearFactor *
                 RaceWeather.WearMultiplier(tyre, _wetness);
 
@@ -1329,10 +1355,10 @@ public sealed partial class RaceSimulation
     private ForecastTable BuildForecast(RuntimeEntry runtime, int remainingLaps, PaceMode pace)
     {
         double stopLater = PitLossSeconds + runtime.Entry.PitStopDelta;
-        double[] current = StintTimes(runtime, runtime.Tyre, runtime.TyreWear, runtime.LapStartFuel, remainingLaps, pace);
+        double[] current = StintTimes(runtime, runtime.Tyre, runtime.TyreWear, runtime.LapStartFuel, remainingLaps, pace, DryLapSeconds);
         var after = PlanCompounds(runtime, remainingLaps).ToDictionary(
             tyre => tyre,
-            tyre => StintTimes(runtime, tyre, 0, 100, remainingLaps, pace).Select(time => (Time: time, Stops: 0)).ToArray());
+            tyre => StintTimes(runtime, tyre, 0, 100, remainingLaps, pace, DryLapSeconds).Select(time => (Time: time, Stops: 0)).ToArray());
         double[][] stints = after.Values.Select(times => times.Select(item => item.Time).ToArray()).ToArray();
         for (int more = 1; more < MaxPlannedStops; more++)
         {
@@ -1372,7 +1398,7 @@ public sealed partial class RaceSimulation
     /// <summary>How many laps to run at neutral before pushing to the flag for the quickest finish.</summary>
     private int LapsBeforePushing(RuntimeEntry runtime, int remainingLaps, ForecastPlan? stop) => Enumerable
         .Range(0, remainingLaps + 1)
-        .MinBy(laps => ForecastTotalTime(runtime, remainingLaps, stop?.PitOffset, stop?.Tyre, PaceMode.Push, laps));
+        .MinBy(laps => ForecastTotalTime(runtime, remainingLaps, stop?.PitOffset, stop?.Tyre, PaceMode.Push, laps, DryLapSeconds));
 
     private RivalPitProjectionSnapshot CreateRivalProjection(
         RuntimeEntry player,
@@ -1451,7 +1477,7 @@ public sealed partial class RaceSimulation
             1.5 - entry.StrategyRating / 100d,
             0.5,
             1.5);
-        double fuelPenalty = fuel * FuelWeightSecondsPerKg * fuelEfficiencyFactor;
+        double fuelPenalty = fuel * FuelWeightSecondsPerKg * fuelEfficiencyFactor * runtime.FuelWeightFactor;
         double paceAdjustment = paceMode switch
         {
             PaceMode.Push => -1.2,

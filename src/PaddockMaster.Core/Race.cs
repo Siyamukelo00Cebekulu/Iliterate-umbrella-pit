@@ -285,6 +285,12 @@ public sealed record RaceStrategyProjectionSnapshot(
 {
     /// <summary>What the best plan with a stop gains on staying out to the flag; below zero when staying out is quicker.</summary>
     public double StopGainSeconds { get; init; }
+
+    /// <summary>Whether the stop has to be made: the fuel will not reach the flag without it.</summary>
+    public bool StopForFuel { get; init; }
+
+    /// <summary>How far the fuel on board goes at the recommended pace.</summary>
+    public double FuelLapsAtRecommendedPace { get; init; }
 }
 
 public sealed record RivalPitProjectionSnapshot(
@@ -310,6 +316,9 @@ public sealed record PitStopIssueEvent(
     int Lap,
     string Description,
     double SecondsLost) : RaceEvent;
+
+/// <summary>A car boxed without a call: its tank would not have lasted another lap.</summary>
+public sealed record LowFuelStopEvent(string TeamName, string? DriverName, int Lap) : RaceEvent;
 
 /// <summary>A stop from the race plan came up: the car boxes at the end of this lap, or stays out and why.</summary>
 public sealed record PlannedStopEvent(

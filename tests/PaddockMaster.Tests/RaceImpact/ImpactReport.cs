@@ -71,7 +71,7 @@ internal static class ImpactReport
         text.AppendLine($"| Average finish | {Row(raced => Number(raced, race => race.Position, "P0.0"))} |");
         text.AppendLine($"| Stops a car | {Row(raced => Number(raced, race => race.Stops / 2d, "0.0"))} |");
         text.AppendLine($"| Least fuel in the tank, kg | {Row(raced => Number(raced, race => race.LeastFuel, "0"))} |");
-        text.AppendLine($"| Least fuel, pushing on a rich mix all race with no stop, kg | {Row(raced => raced.Of(ImpactFactors.ThirstiestRace).Average(race => race.LeastFuel).ToString("0", CultureInfo.InvariantCulture))} |");
+        text.AppendLine($"| Stops a car, pushing on a rich mix all race | {Row(raced => raced.Of(ImpactFactors.ThirstiestRace).Average(race => race.Stops / 2d).ToString("0.0", CultureInfo.InvariantCulture))} |");
         text.AppendLine($"| Cars out of the race | {Row(raced => Number(raced, race => race.Fingerprint.Split(":Retired").Length - 1, "0.0"))} |");
         text.AppendLine();
         text.AppendLine("| Change | Places, short | Places, half | Places, official | Seconds, short | Seconds, half | Seconds, official |");

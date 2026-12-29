@@ -133,8 +133,8 @@ internal static class ImpactFactors
 
     public static Scenario LateFlatOut { get; } = Orders(new PitWallOrders(PaceMode.Push, BatteryMode.Attack, FuelMix.Rich, LastLaps: 5));
 
-    /// <summary>The most fuel a car can use: how near the tank comes to empty.</summary>
-    public static Scenario ThirstiestRace { get; } = NoPlan with { Orders = new PitWallOrders(Pace: PaceMode.Push, Mix: FuelMix.Rich, Stops: false) };
+    /// <summary>The most fuel a car can use: how many extra stops it asks for.</summary>
+    public static Scenario ThirstiestRace { get; } = Orders(new PitWallOrders(Pace: PaceMode.Push, Mix: FuelMix.Rich));
 
     /// <summary>Puts the player's cars at a place on the grid, the rest in the order they qualified.</summary>
     public static Scenario StartAt(int position) => new(Grid: (grid, team) =>

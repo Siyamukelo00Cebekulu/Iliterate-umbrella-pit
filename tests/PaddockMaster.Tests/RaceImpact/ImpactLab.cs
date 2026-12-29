@@ -238,7 +238,7 @@ internal static class ImpactLab
     public static Outcome Race(RaceDay day, Scenario scenario, IReadOnlyList<GridSlot> grid)
     {
         Team team = TeamFor(day, scenario);
-        RaceSettings settings = RaceSettings.Full(team.Name).At(day.Event.Length) with
+        RaceSettings settings = RaceSettings.Full(team.Name).At(day.Event.Length, day.Event.LapCount) with
         {
             RainByLap = scenario.Rain is double rain ? Enumerable.Repeat(rain, day.Event.LapCount).ToArray() : null
         };
@@ -364,22 +364,32 @@ internal static class ImpactLab
         foreach (RaceCarSnapshot car in race.GetSnapshot(team).Cars!.Where(car => car.TeamName == team && !car.Retired))
         {
             TyreCompound ideal = RaceWeather.IdealTyre(race.Wetness);
-            bool onPlan = car.PitStops == 0 && plans.TryGetValue(car.DriverName!, out CarStrategy? plan) && lap <= (plan.StopLap ?? race.LapCount);
+            CarStrategy? plan = plans.GetValueOrDefault(car.DriverName!);
+            bool onPlan = car.PitStops == 0 && plan is not null && lap <= (plan.StopLap ?? race.LapCount);
             if (!RaceWeather.SuitsTrack(car.Tyre, race.Wetness))
             {
-                race.QueueCommand(new PitCommand(RaceWeather.IsSlick(ideal) ? Slick(left, length) : ideal, team, car.DriverName));
+                race.QueueCommand(new PitCommand(RaceWeather.IsSlick(ideal) ? Slick(left, length, race.LapCount) : ideal, team, car.DriverName));
             }
-            else if (RaceWeather.IsSlick(car.Tyre) && car.TyreWearPercent >= (onPlan ? PlanWearPercent : 95) && left >= 3)
+            else if ((RaceWeather.IsSlick(car.Tyre) && car.TyreWearPercent >= (onPlan ? PlanWearPercent : 95) && left >= 3) ||
+                (OutOfFuelNextLap(car, left) && !(onPlan && plan!.StopLap == lap)))
             {
-                race.QueueCommand(new PitCommand(Slick(left, length), team, car.DriverName));
+                TyreCompound next = RaceWeather.IsSlick(car.Tyre) ? Slick(left, length, race.LapCount) : car.Tyre;
+                race.QueueCommand(new PitCommand(next, team, car.DriverName));
             }
         }
     }
 
-    /// <summary>The softest tyre whose life covers most of the laps left; longer races wear them more slowly.</summary>
-    private static TyreCompound Slick(int laps, RaceLength length)
+    /// <summary>In the last sector of a lap: whether the tank is too low for the next one, and the flag further than it goes.</summary>
+    private static bool OutOfFuelNextLap(RaceCarSnapshot car, int left)
     {
-        double worn = laps * RaceRates.For(length).TyreWear;
+        const double ThisSector = 1d / RaceSimulation.SectorsPerLap;
+        return car.FuelLapsRemaining is double range && range < 1.1 + ThisSector && range < left + ThisSector + 0.1;
+    }
+
+    /// <summary>The softest tyre whose life covers most of the laps left; longer races wear them more slowly.</summary>
+    private static TyreCompound Slick(int laps, RaceLength length, int raceLaps)
+    {
+        double worn = laps * RaceRates.For(length, raceLaps).TyreWear;
         return worn <= 10 ? TyreCompound.Soft : worn <= 18 ? TyreCompound.Medium : TyreCompound.Hard;
     }
 }

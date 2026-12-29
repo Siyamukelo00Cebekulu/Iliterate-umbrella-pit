@@ -148,6 +148,7 @@ public sealed class RaceSimulationSessionTests
         var simulation = new RaceSimulation(entries, 40, seed);
         simulation.RunQualifying();
         simulation.Start();
+        PlanAStopOutOfReach(simulation, playerEntry);
         var session = new RaceSimulationSession(
             simulation,
             playerTeamId,
@@ -178,8 +179,12 @@ public sealed class RaceSimulationSessionTests
             Assert.Single(session.GetView(playerTeamId).OwnCars!).PaceMode);
         RadioMessageView[] history = session.GetView(playerTeamId).Radio!.Messages.ToArray();
         Assert.NotEmpty(history);
+        // Standard pace would be quicker, and leave the car short of its stop again.
+        Assert.DoesNotContain(history, message => message.NeedsReply);
+        session.Submit(new CancelPitCallCommand(1));
+        StepLap(session);
         RadioMessageView nextAdvice = Assert.Single(
-            history.Where(message => message.NeedsReply));
+            session.GetView(playerTeamId).Radio!.Messages.Where(message => message.NeedsReply));
         Assert.StartsWith("Back to standard pace?", nextAdvice.Text);
         Assert.Contains("Standard pace", nextAdvice.QuickOptions!);
     }
@@ -195,6 +200,7 @@ public sealed class RaceSimulationSessionTests
         var simulation = new RaceSimulation(entries, 40, seed);
         simulation.RunQualifying();
         simulation.Start();
+        PlanAStopOutOfReach(simulation, playerEntry);
         var session = new RaceSimulationSession(
             simulation,
             playerTeamId,
@@ -377,7 +383,7 @@ public sealed class RaceSimulationSessionTests
         Assert.Equal(first.Radio.UnreadCount, second.Radio!.UnreadCount);
         Assert.Equal(first.Radio.Messages, second.Radio.Messages);
         Assert.Equal(first.Commentary, second.Commentary);
-        Assert.Empty(session.CommandHistory);
+        Assert.True(Assert.Single(session.CommandHistory).Command is PitCommand { Plan: StopPlan.Planned });
     }
 
     [Fact]
@@ -431,8 +437,8 @@ public sealed class RaceSimulationSessionTests
     private static (RaceSimulationSession Session, Guid TeamId) CreateFuelShortSession(
         CommentaryService? commentary = null)
     {
-        // Seed 78 over 40 laps starts the player short of fuel, so the engineer
-        // raises a reply-needed call at the start.
+        // The planned stop is further than the tank goes, so the engineer raises
+        // a reply-needed call at the start.
         const string playerTeamName = "Team 1";
         RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(78)
             .Select(entry => entry with { Reliability = 100 })
@@ -440,6 +446,7 @@ public sealed class RaceSimulationSessionTests
         var simulation = new RaceSimulation(entries, 40, 78);
         simulation.RunQualifying();
         simulation.Start();
+        PlanAStopOutOfReach(simulation, entries.Single(entry => entry.TeamName == playerTeamName));
         Guid teamId = Guid.NewGuid();
         var session = new RaceSimulationSession(
             simulation,
@@ -449,6 +456,10 @@ public sealed class RaceSimulationSessionTests
             commentary);
         return (session, teamId);
     }
+
+    private static void PlanAStopOutOfReach(RaceSimulation race, RaceEntry car) => race.QueueCommand(
+        new PitCommand(TyreCompound.Hard, car.TeamName, car.DriverName, StopPlan.Planned),
+        (race.LapCount - 2) * RaceSimulation.SectorsPerLap + 1);
 
     private static void StepLap(RaceSimulationSession session)
     {
