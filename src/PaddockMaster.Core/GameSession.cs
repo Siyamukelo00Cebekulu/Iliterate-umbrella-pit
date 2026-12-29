@@ -94,6 +94,24 @@ public sealed partial class GameSession
             State.Season?.ConstructorsTargetPosition ?? BoardTarget());
     }
 
+    /// <summary>The career's trophies and firsts, and where the next trophy may come from.</summary>
+    public CareerOutlookSnapshot GetCareerOutlook()
+    {
+        if (State.PlayerTeam is null)
+        {
+            throw new InvalidOperationException("Create a team before viewing the career.");
+        }
+
+        return CareerOutlook.Build(
+            State.PlayerTeam.Name,
+            CareerHistorySnapshot() ?? Array.Empty<PastSeasonSnapshot>(),
+            State.Season is null
+                ? null
+                : new PastSeasonSnapshot(State.Season.Number, State.Season.Review, SeasonCalendar.Build(State.Season, State.PlayerTeam.Name)),
+            GetSeasonOutlook(),
+            State.Season?.ConstructorsTargetPosition ?? BoardTarget());
+    }
+
     private void AddNews(NewsKind kind, string text)
     {
         int round = State.Season is null ? 0 : State.Season.CurrentEventIndex + 1;

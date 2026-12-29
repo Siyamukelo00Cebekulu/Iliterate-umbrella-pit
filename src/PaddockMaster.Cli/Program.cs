@@ -638,13 +638,16 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             FinanceOutlookSnapshot? money = current == TeamTab.Finances && snapshot.Team is not null
                 ? session.GetFinanceOutlook()
                 : null;
+            CareerOutlookSnapshot? career = current == TeamTab.History && snapshot.Team is not null
+                ? session.GetCareerOutlook()
+                : null;
             var picked = screen.Browse(
                 "Team view",
                 TeamViewRenderer.Count(snapshot, current, car),
                 selectedByTab.TryGetValue(current, out int remembered)
                     ? remembered
                     : TeamViewRenderer.Initial(snapshot, current),
-                (index, width) => view.Body(session.GetSnapshot(), current, index, width, screen.BodyRows, car, outlook, money),
+                (index, width) => view.Body(session.GetSnapshot(), current, index, width, screen.BodyRows, car, outlook, money, career),
                 TeamViewRenderer.Hints(current),
                 key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab ||
                     TeamViewRenderer.ForKey(key.KeyChar) is not null ||

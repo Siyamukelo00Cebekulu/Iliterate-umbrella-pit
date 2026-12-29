@@ -62,47 +62,8 @@ public static partial class FacilityPicture
         int wide = full ? Width : Math.Max(1, (int)(Width * scale));
         int high = full ? Height : Math.Max(1, (int)(Height * scale));
 
-        var bits = new int[wide, high];
-        var colours = new char[wide, high];
-        for (int row = 0; row < Height; row++)
-        {
-            string dots = source[row * 2];
-            string inks = source[row * 2 + 1];
-            for (int column = 0; column < dots.Length; column++)
-            {
-                // Without the names, the lines leading to them point at nothing.
-                if (!full && inks[column] is ('l' or 'n'))
-                {
-                    continue;
-                }
-
-                for (int dot = 0; dot < 8; dot++)
-                {
-                    // A braille character is U+2800 plus one bit for each of its eight dots.
-                    int dx = dot & 1;
-                    int dy = dot >> 1;
-                    if (dots[column] == ' ' || ((dots[column] - 0x2800) & TrackMaps.BrailleBit(dx, dy)) == 0)
-                    {
-                        continue;
-                    }
-
-                    int x = (int)((column * 2 + dx) * scale);
-                    int y = (int)((row * 4 + dy) * scale);
-                    if (x >= wide * 2 || y >= high * 4)
-                    {
-                        continue;
-                    }
-
-                    bits[x / 2, y / 4] |= TrackMaps.BrailleBit(x % 2, y % 4);
-                    // One colour a character: the one that matters most in it.
-                    char now = colours[x / 2, y / 4];
-                    if (now == '\0' || Rank(inks[column]) < Rank(now))
-                    {
-                        colours[x / 2, y / 4] = inks[column];
-                    }
-                }
-            }
-        }
+        // Without the names, the lines leading to them point at nothing.
+        (int[,] bits, char[,] colours) = BraillePicture.Scale(source, wide, high, scale, Rank, ink => !full && ink is ('l' or 'n'));
 
         var lines = new List<string>(high);
         for (int row = 0; row < high; row++)

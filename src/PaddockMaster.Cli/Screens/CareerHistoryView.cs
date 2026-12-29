@@ -9,7 +9,7 @@ namespace PaddockMaster.Cli.Screens;
 /// current season last, with where the team finished, the board's target and
 /// verdict, and who took the title. Each line fits <c>width</c> columns.
 /// </summary>
-public sealed class CareerHistoryView
+public sealed partial class CareerHistoryView
 {
     /// <summary>Columns before CHAMPIONS: season, finish, target, points, wins, board.</summary>
     private const int FixedWidth = 7 + 7 + 7 + 6 + 6 + 10;
@@ -29,12 +29,17 @@ public sealed class CareerHistoryView
             .OfType<SeasonReview>()
             .ToArray();
 
-    public IReadOnlyList<string> Body(GameSnapshot snapshot, int width, int height = 0)
+    public IReadOnlyList<string> Body(GameSnapshot snapshot, int width, int height = 0, CareerOutlookSnapshot? career = null)
     {
+        if (career is not null && HasRoom(width, height))
+        {
+            return Wide(snapshot, career, width, height);
+        }
+
         IReadOnlyList<SeasonReview> reviews = Reviews(snapshot);
         var lines = new List<string>
         {
-            " " + _theme.Header("CAREER") + "  " + Markup.Escape(Fit(Summary(reviews), width - 10)),
+            " " + _theme.Header("CAREER") + "  " + Markup.Escape(Shortened(Summary(reviews), width - 10)),
             string.Empty
         };
 
@@ -64,7 +69,7 @@ public sealed class CareerHistoryView
             });
         }
 
-        if (Current(snapshot, Row) is string current)
+        if (Current(snapshot, Row, round => $"after round {round}") is string current)
         {
             rows.Add(_theme.Header(current));
         }
@@ -85,7 +90,7 @@ public sealed class CareerHistoryView
         IReadOnlyList<SeasonReview> reviews = Reviews(snapshot);
         if (reviews.Count == 0)
         {
-            return "Your first season: each finished season adds a row here.";
+            return "Your first season: each finished season adds a row here. Each win fills a place in the cabinet.";
         }
 
         SeasonReview last = reviews[^1];
@@ -98,7 +103,10 @@ public sealed class CareerHistoryView
     }
 
     /// <summary>The season being raced, or waiting to start; null once it has a review.</summary>
-    private static string? Current(GameSnapshot snapshot, Func<string, string, string, string, string, string, string, string> row)
+    private static string? Current(
+        GameSnapshot snapshot,
+        Func<string, string, string, string, string, string, string, string> row,
+        Func<int, string> round)
     {
         SeasonSnapshot? season = snapshot.Season;
         if (season?.Review is not null || snapshot.Team is null || snapshot.CareerOver)
@@ -129,7 +137,7 @@ public sealed class CareerHistoryView
             place < 0 ? "-" : constructors[place].Points.ToString(),
             place < 0 ? "-" : constructors[place].Wins.ToString(),
             "racing",
-            $"after round {done} of {season.Calendar.Count}");
+            $"{round(done)} of {season.Calendar.Count}");
     }
 
     private static string Summary(IReadOnlyList<SeasonReview> reviews)

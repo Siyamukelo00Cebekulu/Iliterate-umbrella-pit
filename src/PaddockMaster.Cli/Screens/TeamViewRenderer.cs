@@ -90,7 +90,8 @@ public sealed class TeamViewRenderer
         int height = 0,
         CarProfileSnapshot? car = null,
         IReadOnlyList<CircuitOutlookSnapshot>? outlook = null,
-        FinanceOutlookSnapshot? money = null)
+        FinanceOutlookSnapshot? money = null,
+        CareerOutlookSnapshot? career = null)
     {
         var lines = new List<string> { TabStrip(tab, width) };
         TeamSnapshot? team = snapshot.Team;
@@ -113,7 +114,7 @@ public sealed class TeamViewRenderer
             TeamTab.Finances => _finances.Body(snapshot, money, width, height - lines.Count),
             TeamTab.Sponsors => Sponsors(snapshot, width, height - lines.Count),
             TeamTab.Standings => Standings(snapshot, width, height - 2),
-            TeamTab.History => _history.Body(snapshot, width, height > 0 ? height - lines.Count : 0),
+            TeamTab.History => _history.Body(snapshot, width, height > 0 ? height - lines.Count : 0, career),
             _ => _calendar.Body(CalendarView.Seasons(snapshot), selected, width, height > 0 ? height - lines.Count : 0, outlook)
         });
         return lines;
@@ -579,7 +580,7 @@ public sealed class TeamViewRenderer
             _theme.Muted("now ") + (onTrack ? _theme.Good(Pad(nowText, 6)) : Markup.Escape(Pad(nowText, 6))) + state;
     }
 
-    private static int ConstructorsPlace(GameSnapshot snapshot)
+    internal static int ConstructorsPlace(GameSnapshot snapshot)
     {
         ChampionshipStandingSnapshot[] table = snapshot.Season is { } season && Raced(snapshot)
             ? season.ConstructorStandings.ToArray()

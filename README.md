@@ -810,7 +810,9 @@ Driver deals run one to three seasons, counting the current one. Extend a deal
 from the Drivers tab (Enter); the driver asks for at least the market rate for
 their pace. Releasing a driver costs half the wages left on the deal. The
 **History** tab lists every season of the career, and the calendar goes back
-through past seasons.
+through past seasons. In a window of 107 columns or more it also shows your
+firsts, the circuits where the next win is most likely and a trophy cabinet
+with a cup for each title and circuit; a low window lists the trophies instead.
 
 ### Contract talks
 
