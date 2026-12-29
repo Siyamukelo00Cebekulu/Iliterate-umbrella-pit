@@ -275,7 +275,11 @@ public sealed class SessionScreenHost
             return;
         }
 
-        _boxArmed = null;
+        if (parsed.Command is SessionAbortCommand)
+        {
+            _boxArmed = null;
+        }
+
         if (parsed.Help)
         {
             OpenHelp(parsed.HelpTopic);
@@ -304,21 +308,26 @@ public sealed class SessionScreenHost
         }
         else if (parsed.Command is SessionCommand command)
         {
-            string? error = _session.Submit(command);
-            if (error is null)
-            {
-                CountOrder(command);
-            }
-
-            _feedback = error ?? command switch
-            {
-                SessionRunCommand run => $"{SessionScreenRenderer.ShortName(run.DriverName)}: out you go, {run.Laps} lap{(run.Laps == 1 ? string.Empty : "s")}.",
-                SessionPaceCommand pace => $"{SessionScreenRenderer.ShortName(pace.DriverName)}: {PaceName(pace.Pace)} pace.",
-                SessionSetupCommand setup => $"{SessionScreenRenderer.ShortName(setup.DriverName)}: changing the setup.",
-                SessionAbortCommand abort => $"{SessionScreenRenderer.ShortName(abort.DriverName)}: box, box.",
-                _ => $"{SessionScreenRenderer.ShortName(command.DriverName)}: the team runs this car now."
-            };
+            Give(command);
         }
+    }
+
+    private void Give(SessionCommand command)
+    {
+        string? error = _session.Submit(command);
+        if (error is null)
+        {
+            CountOrder(command);
+        }
+
+        _feedback = error ?? command switch
+        {
+            SessionRunCommand run => $"{SessionScreenRenderer.ShortName(run.DriverName)}: out you go, {run.Laps} lap{(run.Laps == 1 ? string.Empty : "s")}.",
+            SessionPaceCommand pace => $"{SessionScreenRenderer.ShortName(pace.DriverName)}: {PaceName(pace.Pace)} pace.",
+            SessionSetupCommand setup => $"{SessionScreenRenderer.ShortName(setup.DriverName)}: changing the setup.",
+            SessionAbortCommand abort => $"{SessionScreenRenderer.ShortName(abort.DriverName)}: box, box.",
+            _ => $"{SessionScreenRenderer.ShortName(command.DriverName)}: the team runs this car now."
+        };
     }
 
     /// <summary>
@@ -336,9 +345,25 @@ public sealed class SessionScreenHost
         }
 
         _boxArmed = (SelectedCar, car.Laps);
-        int? place = snapshot.PlayerCars.First(item => item.CarNumber == SelectedCar).PredictedPosition;
-        _feedback = $"{SessionScreenRenderer.ShortName(car.DriverName)} is on for P{place}. Give the lap up? Press Y or N.";
+        _feedback = null;
         return true;
+    }
+
+    /// <summary>The question about giving a lap up. It stays until it is answered or that lap is over.</summary>
+    private DecisionView? BoxQuestion(TrackSessionSnapshot snapshot)
+    {
+        if (_boxArmed is not { } asked ||
+            snapshot.Cars.FirstOrDefault(car => car.CarNumber == asked.Car) is not { State: SessionCarState.Flying } car ||
+            car.Laps != asked.Laps)
+        {
+            return null;
+        }
+
+        int? place = snapshot.PlayerCars.First(item => item.CarNumber == asked.Car).PredictedPosition;
+        return new DecisionView(
+            $"CAR {asked.Car}",
+            $"Give the lap up? {SessionScreenRenderer.ShortName(car.DriverName)} is on for P{place}.",
+            new[] { "Box now", "Finish the lap" });
     }
 
     private void CountOrder(SessionCommand command)
@@ -455,8 +480,6 @@ public sealed class SessionScreenHost
                         if (Volatile.Read(ref _ticks) - _feedbackTick >= FeedbackTicks)
                         {
                             _feedback = null;
-                            // The question is gone from the screen, so Y no longer answers it.
-                            _boxArmed = null;
                         }
                     }
 
@@ -535,17 +558,22 @@ public sealed class SessionScreenHost
         });
     }
 
-    private SessionScreenState State() => new(
-        _circuitName,
-        SelectedCar,
-        _buffer.ToString(),
-        _feedback,
-        _paused,
-        _speed,
-        _messages,
-        _pacer.SectorProgress,
-        _camera,
-        _menu.View(OrderMenu.ForSession(_session.GetSnapshot(), SelectedCar)));
+    private SessionScreenState State()
+    {
+        TrackSessionSnapshot snapshot = _session.GetSnapshot();
+        return new SessionScreenState(
+            _circuitName,
+            SelectedCar,
+            _buffer.ToString(),
+            _feedback,
+            _paused,
+            _speed,
+            _messages,
+            _pacer.SectorProgress,
+            _camera,
+            _menu.View(OrderMenu.ForSession(snapshot, SelectedCar)),
+            BoxQuestion(snapshot));
+    }
 
     private IRenderable Frame()
     {
@@ -556,21 +584,26 @@ public sealed class SessionScreenHost
             return new AmberTint(_help.Build(width, height, "SESSION PAUSED"), _tint);
         }
 
-        if (_tutorial?.Card is TutorialStep step)
+        TutorialStep? step = _tutorial?.Card;
+        if (step is not null || (_tutorial is { IsFinished: false } && !_session.IsFinished))
         {
-            // The card takes the foot of the screen; the session draws smaller above it.
+            // The card has the foot of the screen until the tutorial is over, between
+            // two steps too, so the session above it never changes size.
+            const string Running = "The session is running. Nothing in it counts for your career.";
             return new AmberTint(
                 new Rows(
                     BuildScreen(width, height - TutorialCard.Height),
-                    TutorialCard.Build(
-                        _theme,
-                        step,
-                        _tutorial.StepNumber,
-                        _tutorial.Steps.Count,
-                        _paused,
-                        width,
-                        waiting: "The session waits for you. Nothing in it counts for your career.",
-                        running: "The session is running. Nothing in it counts for your career.")),
+                    step is null
+                        ? TutorialCard.BuildBetween(_theme, _tutorial!.StepNumber, _tutorial.Steps.Count, width, Running)
+                        : TutorialCard.Build(
+                            _theme,
+                            step,
+                            _tutorial!.StepNumber,
+                            _tutorial.Steps.Count,
+                            _paused,
+                            width,
+                            waiting: "The session waits for you. Nothing in it counts for your career.",
+                            running: Running)),
                 _tint);
         }
 
@@ -746,14 +779,18 @@ public sealed class SessionScreenHost
     /// <summary>Y or N to the question about giving up a good lap.</summary>
     private void Answer(bool yes)
     {
-        if (_boxArmed is null)
+        TrackSessionSnapshot snapshot = _session.GetSnapshot();
+        if (BoxQuestion(snapshot) is null)
         {
+            _boxArmed = null;
             _feedback = "There is no question to answer.";
         }
         else if (yes)
         {
-            Submit("box");
-            return;
+            // To the car that was asked about, whichever is selected now.
+            string driver = snapshot.PlayerCars.First(car => car.CarNumber == _boxArmed!.Value.Car).DriverName;
+            _boxArmed = null;
+            Give(new SessionAbortCommand(driver));
         }
         else
         {

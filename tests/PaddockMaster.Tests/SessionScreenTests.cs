@@ -184,6 +184,63 @@ public sealed class SessionScreenTests
     }
 
     [Fact]
+    public void PracticeNeverShowsColumnsWithoutTheirHeading()
+    {
+        (_, TrackSession track) = Create(SessionKind.Practice);
+        var host = new SessionScreenHost(new TestConsole(), track, "Northstar", "Monza", new Theme());
+        for (int height = 18; height <= 60; height++)
+        {
+            string text = Text(host, 80, height);
+            Assert.Contains("DRIVER FEEDBACK", text);
+            Assert.Equal(text.Contains("Install lap"), text.Contains("PROGRAMME"));
+        }
+    }
+
+    [Fact]
+    public void ACarWithoutALapHasADashForItsPosition()
+    {
+        (_, TrackSession track) = Create(SessionKind.Practice);
+        var host = new SessionScreenHost(new TestConsole(), track, "Northstar", "Monza", new Theme());
+        Assert.Equal(2, Text(host).Split('\n').Count(line => line.Contains(" P-  -:--.---")));
+        Assert.DoesNotContain("P1 ", Text(host));
+
+        host.Submit("run soft 1");
+        while (track.GetSnapshot().Cars.Single(car => car.CarNumber == 1).BestLap is null)
+        {
+            track.Step();
+        }
+
+        int place = track.GetSnapshot().Cars.Single(car => car.CarNumber == 1).Position;
+        Assert.Contains($" P{place} ", Text(host));
+        Assert.Single(Text(host).Split('\n'), line => line.Contains(" P-  -:--.---"));
+    }
+
+    [Fact]
+    public void TheClockRunsDownWithoutJumps()
+    {
+        foreach (SessionKind kind in Enum.GetValues<SessionKind>())
+        {
+            (_, TrackSession track) = Create(kind);
+            SessionPart part = track.Part;
+            int last = SessionScreenRenderer.SecondsLeft(track.GetSnapshot(), 0);
+            Assert.Equal(track.GetSnapshot().SecondsLeft, last);
+            while (track.Part == part && !track.IsFinished)
+            {
+                foreach (double sector in new[] { 0, 0.25, 0.5, 0.75, 1 })
+                {
+                    int now = SessionScreenRenderer.SecondsLeft(track.GetSnapshot(), sector);
+                    Assert.InRange(last - now, 0, 30);
+                    last = now;
+                }
+
+                track.Step();
+            }
+
+            Assert.Equal(0, last);
+        }
+    }
+
+    [Fact]
     public void TheLargePracticeScreenHasSetupFeedbackAndProgramme()
     {
         (_, TrackSession track) = Create(SessionKind.Practice);

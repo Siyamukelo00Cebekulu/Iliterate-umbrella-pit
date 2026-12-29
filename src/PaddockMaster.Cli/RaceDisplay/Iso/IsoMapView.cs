@@ -7,6 +7,7 @@ namespace PaddockMaster.Cli.RaceDisplay.Iso;
 /// <param name="Tag">Its name tag.</param>
 /// <param name="Named">Tagged from above too, where only a few names fit.</param>
 /// <param name="Slow">Not on a timed lap: its tag and its dot are dimmer.</param>
+/// <param name="Rival">Next to one of your cars, so tagged when the camera is beside you.</param>
 public sealed record IsoMapCar(
     string DriverName,
     int Position,
@@ -16,7 +17,8 @@ public sealed record IsoMapCar(
     string? Tyre,
     string Tag,
     bool Named = false,
-    bool Slow = false)
+    bool Slow = false,
+    bool Rival = false)
 {
     public bool IsPlayerCar => CarNumber is not null;
 }

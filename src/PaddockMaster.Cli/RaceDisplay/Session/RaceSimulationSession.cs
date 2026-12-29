@@ -1483,8 +1483,8 @@ public sealed class RaceSimulationSession : IRaceSession
                 boxTyre = car.Tyre;
                 bool safetyCar = conditions.Flag == TrackFlag.SafetyCar;
                 key = $"neutralised-{carNumber}-{_flagChanges}";
-                text = $"{(safetyCar ? "Safety car" : "Virtual safety car")}: a stop costs " +
-                    $"{(safetyCar ? 9 : 12)}s instead of 20s. Box this lap?";
+                text = $"Box this lap? {(safetyCar ? "Safety car" : "Virtual safety car")}: a stop costs " +
+                    $"{(safetyCar ? 9 : 12)}s instead of 20s.";
             }
             else
             {

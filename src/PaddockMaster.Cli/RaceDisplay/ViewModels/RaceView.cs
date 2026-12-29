@@ -52,7 +52,8 @@ public sealed record RaceView(
     double SectorFraction = 0,
     bool OnGrid = false,
     RaceCamera Camera = RaceCamera.Circuit,
-    OrderMenuView? Menu = null);
+    OrderMenuView? Menu = null,
+    DecisionView? Decision = null);
 
 /// <summary>A running car on the track map: <see cref="Laps"/> is how far it has gone (only the fraction is drawn).</summary>
 public sealed record MapCarView(

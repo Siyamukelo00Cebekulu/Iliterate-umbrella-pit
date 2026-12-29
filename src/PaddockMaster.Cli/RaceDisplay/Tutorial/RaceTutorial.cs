@@ -313,7 +313,7 @@ public sealed class RaceTutorial
             new[]
             {
                 "The race runs on until a pit stop pays off. {STRATEGY} shows the window,",
-                "and the engineer asks on the {RADIO}. That can take several laps."
+                "and the engineer asks in the bar over the order line. Give it a few laps."
             },
             "Watch the race. `speed 8` gets there sooner.",
             (_, now) => now.StopCallCar is not null || now.PitCalls > 0 || now.RaceDone >= LatestStopLesson,
@@ -340,7 +340,7 @@ public sealed class RaceTutorial
         "PIT STOPS",
         new[]
         {
-            "The engineer wants a car in: the call is in {RADIO}, with what it gains.",
+            "The engineer wants a car in: {the bright bar} asks, and the radio says why.",
             "A stop costs about 20s, but worn or wrong tyres lose more than that."
         },
         "Press `Y` to box, or `N` to stay out.",

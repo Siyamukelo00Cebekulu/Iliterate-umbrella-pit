@@ -7,8 +7,15 @@ namespace PaddockMaster.Cli.Screens;
 /// <summary>What sits under the timing (setup, feedback, the live lap, the cut) and the two-line YOUR CARS panel.</summary>
 public sealed partial class SessionScreenRenderer
 {
-    /// <summary>A block under the timing. Lower priorities are shown first when rows are short; headings go last.</summary>
-    private sealed record Block(int Priority, string? Heading, IReadOnlyList<string> Rows);
+    /// <summary>
+    /// A block under the timing. Lower priorities are shown first when rows are
+    /// short; headings go last, except where the rows mean nothing without one
+    /// (<paramref name="Labelled"/>): that heading stays or the whole block goes.
+    /// </summary>
+    private sealed record Block(int Priority, string? Heading, IReadOnlyList<string> Rows, bool Labelled = false)
+    {
+        public int Height => Rows.Count + (Labelled ? 1 : 0);
+    }
 
     private IReadOnlyList<string> InfoRows(TrackSessionSnapshot snapshot, SessionScreenState state, int width, int height)
     {
@@ -32,10 +39,10 @@ public sealed partial class SessionScreenRenderer
         int used = 0;
         foreach (Block block in blocks.Where(block => block.Rows.Count > 0).OrderBy(block => block.Priority))
         {
-            if (used + block.Rows.Count <= height)
+            if (used + block.Height <= height)
             {
                 shown.Add(block);
-                used += block.Rows.Count;
+                used += block.Height;
             }
         }
 
@@ -43,10 +50,11 @@ public sealed partial class SessionScreenRenderer
         foreach (Block block in shown.Where(block => block.Heading is not null).OrderBy(block => block.Priority).ToArray())
         {
             // A heading and the blank line above it.
-            if (used + 2 <= height)
+            int more = block.Labelled ? 1 : 2;
+            if (used + more <= height)
             {
                 headed.Add(block);
-                used += 2;
+                used += more;
             }
         }
 
@@ -63,6 +71,10 @@ public sealed partial class SessionScreenRenderer
             if (headed.Contains(block))
             {
                 rows.Add(string.Empty);
+            }
+
+            if (headed.Contains(block) || block.Labelled)
+            {
                 rows.Add(_theme.Header(block.Heading!));
             }
 
@@ -123,8 +135,8 @@ public sealed partial class SessionScreenRenderer
         {
             new(0, null, new[] { setup }),
             new(3, null, areas),
-            new(1, "DRIVER FEEDBACK", feedback),
-            new(4, TextBlocks.Pad("PROGRAMME", 18) + cars, programme),
+            new(1, "DRIVER FEEDBACK", feedback, Labelled: true),
+            new(4, TextBlocks.Pad("PROGRAMME", 18) + cars, programme, Labelled: true),
             new(2, null, new[] { TyresRow(own) }),
             new(6, null, new[] { Readings(snapshot.Readings, width) })
         };
@@ -303,7 +315,7 @@ public sealed partial class SessionScreenRenderer
         {
             SessionCarSnapshot car = snapshot.Cars.First(item => item.CarNumber == own.CarNumber);
             string name = TextBlocks.Pad(ShortName(own.DriverName).ToUpperInvariant(), 12);
-            string head = $"{own.CarNumber} {name} {"P" + car.Position,-3}";
+            string head = $"{own.CarNumber} {name} {"P" + Place(car),-3}";
             string gap = roomy ? "  " : " ";
             string pace = own.Pace switch
             {

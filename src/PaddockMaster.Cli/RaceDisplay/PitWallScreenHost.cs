@@ -346,6 +346,11 @@ public sealed class PitWallScreenHost
         }
     }
 
+    private static readonly DecisionView QuitQuestion = new(
+        "RACE",
+        "QUIT? Both cars retire (DNF).",
+        new[] { "Leave the race", "Stay" });
+
     private IRenderable BuildCurrentFrame(int speedMultiplier)
     {
         int selectedCar = _commandController.SelectedCar;
@@ -359,7 +364,9 @@ public sealed class PitWallScreenHost
 
         RaceView view = currentView with
         {
-            CommandStatus = _commandController.Feedback,
+            // The question before quitting is in the decision bar, not on the order line.
+            CommandStatus = _commandController.IsQuitArmed ? null : _commandController.Feedback,
+            Decision = _commandController.IsQuitArmed ? QuitQuestion : null,
             PendingPitCall = _commandController.PendingPitIndicator,
             CommandInput = _commandBuffer.ToString(),
             IsPaused = _commandController.IsPaused,
@@ -377,7 +384,9 @@ public sealed class PitWallScreenHost
         }
 
         TutorialStep? step = _tutorial?.Card;
-        if (step is not null && PitWallLayoutSelector.Fits(_console.Profile.Width, _console.Profile.Height))
+        // The card keeps its rows between steps, so the screen above it never changes size.
+        bool more = _tutorial is { IsFinished: false } && view.Phase != RaceSessionPhase.Finished;
+        if ((step is not null || more) && PitWallLayoutSelector.Fits(_console.Profile.Width, _console.Profile.Height))
         {
             var screen = new Layout("Tutorial").SplitRows(
                 new Layout("Wall"),
@@ -389,13 +398,15 @@ public sealed class PitWallScreenHost
                 speedMultiplier,
                 _focus,
                 TutorialCard.Height));
-            screen["Card"].Update(TutorialCard.Build(
-                _theme,
-                step,
-                _tutorial!.StepNumber,
-                _tutorial.Steps.Count,
-                _commandController.IsPaused,
-                _console.Profile.Width));
+            screen["Card"].Update(step is null
+                ? TutorialCard.BuildBetween(_theme, _tutorial!.StepNumber, _tutorial.Steps.Count, _console.Profile.Width)
+                : TutorialCard.Build(
+                    _theme,
+                    step,
+                    _tutorial!.StepNumber,
+                    _tutorial.Steps.Count,
+                    _commandController.IsPaused,
+                    _console.Profile.Width));
             return new AmberTint(screen, _tint);
         }
 

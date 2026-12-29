@@ -4,6 +4,7 @@ using PaddockMaster.Cli.RaceDisplay;
 using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
 using PaddockMaster.Cli.RaceDisplay.Session;
+using PaddockMaster.Cli.RaceDisplay.Tutorial;
 using PaddockMaster.Core;
 using Spectre.Console.Testing;
 
@@ -212,8 +213,65 @@ public sealed class OrderMenuTests
         var console = new TestConsole().Width(80).Height(24);
         await Play(console, track, "box".Select(Char).Append(Key(ConsoleKey.Enter)).Append(Char(key)).ToArray());
 
-        Assert.Contains("Give the lap up? Press Y or N.", console.Output);
+        Assert.Contains("CAR 1  Give the lap up?", console.Output);
+        Assert.Contains("Y Box now  N Finish the lap", console.Output);
         Assert.Equal(boxes, track.CommandHistory.Any(item => item.Command is SessionAbortCommand));
+    }
+
+    [Fact]
+    public async Task TheAnswerGoesToTheCarAskedAboutAfterPickingTheOther()
+    {
+        TrackSession track = CreateTrackSession(SessionKind.Qualifying);
+        string driver = track.GetSnapshot().PlayerCars[0].DriverName;
+        Assert.Null(track.Submit(new SessionRunCommand(driver, TyreCompound.Soft)));
+        for (int tick = 0; tick < 20 && track.GetSnapshot().LapWorthFinishing(1) != true; tick++)
+        {
+            track.Step();
+        }
+
+        await Play(
+            new TestConsole().Width(80).Height(24),
+            track,
+            "box".Select(Char).Append(Key(ConsoleKey.Enter)).Append(Char('2')).Append(Char('+')).Append(Char('y')).ToArray());
+
+        Assert.Equal(driver, track.CommandHistory.Select(item => item.Command).OfType<SessionAbortCommand>().Single().DriverName);
+    }
+
+    [Fact]
+    public async Task TheRaceKeepsItsSizeBetweenTwoTutorialCards()
+    {
+        var first = new TutorialStep("PACE", new[] { "One." }, "Press `+`.", (_, now) => now.PaceChanges > 0);
+        var second = new TutorialStep("LATER", new[] { "One." }, "Wait.", (_, _) => false);
+        var console = new TestConsole().Width(80).Height(24);
+        // The race stands still, so the second card never comes up.
+        await Play(
+            console,
+            RaceViewer.CreateTutorialSession(RaceViewer.TutorialLaps, 3),
+            new[] { Char('+'), Char('1') },
+            new RaceTutorial(new[] { first, second }));
+
+        string[] lines = console.Output.Replace("\r", string.Empty).Split('\n');
+        int[] tops = Enumerable.Range(0, lines.Length).Where(row => lines[row].Contains("LAP 0/")).ToArray();
+        int[] cards = Enumerable.Range(0, lines.Length).Where(row => lines[row].Contains("TUTORIAL · ")).ToArray();
+        Assert.Contains(cards, row => lines[row].Contains("1/2 · PACE"));
+        Assert.Contains(cards, row => lines[row].Contains("1/2 · DONE"));
+        Assert.Equal(tops.Length, cards.Length);
+        Assert.All(tops.Zip(cards), pair => Assert.Equal(24 - TutorialCard.Height, pair.Second - pair.First));
+    }
+
+    [Fact]
+    public async Task TheQuestionBeforeQuittingIsInTheDecisionBar()
+    {
+        var console = new TestConsole().Width(80).Height(24);
+        await Play(
+            console,
+            RaceViewer.CreateTutorialSession(RaceViewer.TutorialLaps, 3),
+            "quit".Select(Char).Append(Key(ConsoleKey.Enter)).ToArray());
+
+        Assert.Contains("RACE  QUIT? Both cars retire (DNF).", console.Output);
+        Assert.Contains("Y Leave the race  N Stay", console.Output);
+        // Asked in one place only.
+        Assert.DoesNotContain("Press Y to leave", console.Output);
     }
 
     [Fact]
@@ -359,7 +417,11 @@ public sealed class OrderMenuTests
     }
 
     /// <summary>Plays the keys, each after the last one has been drawn, then leaves the race.</summary>
-    private static async Task Play(TestConsole console, RaceSimulationSession session, IReadOnlyList<ConsoleKeyInfo> keys)
+    private static async Task Play(
+        TestConsole console,
+        RaceSimulationSession session,
+        IReadOnlyList<ConsoleKeyInfo> keys,
+        RaceTutorial? tutorial = null)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         int frames = 0;
@@ -375,7 +437,8 @@ public sealed class OrderMenuTests
             {
                 Interlocked.Increment(ref frames);
                 return Task.Delay(1, token);
-            });
+            },
+            tutorial: tutorial);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.RunAsync(1, stop.Token));
     }
 

@@ -204,6 +204,68 @@ public sealed class PitWallFitTests
     }
 
     [Theory]
+    [MemberData(nameof(Screens))]
+    public void AQuestionLightsUpTheBarAndMovesNothing(int width, int height, PitWallScreenFocus focus)
+    {
+        RaceView view = LiveView();
+        string[] quiet = Render(view, width, height, focus);
+        string[] asked = Render(
+            view with { Decision = new DecisionView("RACE", "QUIT? Both cars retire (DNF).", new[] { "Leave the race", "Stay" }) },
+            width, height, focus);
+
+        AssertFits(asked, width, height);
+        int bar = height - 3;
+        Assert.Contains("QUIT? Both cars retire (DNF).", asked[bar]);
+        Assert.Contains("Y Leave the race  N Stay", asked[bar]);
+        Assert.Equal(quiet.Where((_, row) => row != bar), asked.Where((_, row) => row != bar));
+    }
+
+    [Fact]
+    public void AnEngineersQuestionIsInTheBarWithTheCarThatAsked()
+    {
+        RaceView view = LiveView();
+        RaceView asking = view with
+        {
+            SelectedCar = 1,
+            Radio = new RadioPanelView(1, new[]
+            {
+                new RadioMessageView(
+                    8, null, RadioMessageType.Engineer, "Chief Engineer", view.OwnCars![1].DriverName,
+                    "Box for softs? This is the best lap to stop: about 7s quicker to the flag.",
+                    IsUnread: true, NeedsReply: true, QuickOptions: new[] { "Box this lap (Soft)", "Stay out" })
+            })
+        };
+
+        // A narrow bar keeps the question and the keys; the radio has the reason.
+        string[] small = Render(asking, 80, 24, PitWallScreenFocus.Map);
+        Assert.Matches(new Regex(@"^╭ CAR 2  Box for softs\? +Y Box this lap \(Soft\)  N Stay out  ╮$"), small[21]);
+        Assert.Contains("quicker to the flag.", string.Join('\n', small));
+        Assert.Contains("about 7s quicker to the flag.", Render(asking, 126, 44, PitWallScreenFocus.Map)[41]);
+        Assert.Contains("CAR 2  Box for softs?", Render(asking, 80, 24, PitWallScreenFocus.PitWall)[21]);
+        // The question before quitting comes first, as Y answers it first.
+        var quit = new DecisionView("RACE", "QUIT?", new[] { "Leave", "Stay" });
+        Assert.Same(quit, PitWallScreenRenderer.OpenDecision(asking with { Decision = quit }));
+    }
+
+    [Theory]
+    [InlineData(80, 24)]
+    [InlineData(126, 44)]
+    [InlineData(173, 51)]
+    public void TheRaceViewKeepsThePlanAndTheNextDecisionAndLeavesTheDetailToThePitWall(int width, int height)
+    {
+        string race = string.Join('\n', Render(LiveView(), width, height, PitWallScreenFocus.Map));
+        Assert.Contains("NEXT ", race);
+        Assert.Contains(width < 126 ? "PLAN " : "★ pick", race);
+        foreach (string detail in new[] { "AIR ", "HUM ", "WIND ", "UNDERCUT", "DEG ", "s/lap,", "PIT LOSS" })
+        {
+            Assert.DoesNotContain(detail, race);
+        }
+
+        string wall = string.Join('\n', Render(LiveView(), 173, 51, PitWallScreenFocus.PitWall));
+        Assert.All(new[] { "AIR ", "HUM ", "UNDERCUT", "DEG " }, detail => Assert.Contains(detail, wall));
+    }
+
+    [Theory]
     [InlineData(20, 20, 4, 7, 9)]
     [InlineData(28, 20, 5, 9, 14)]
     [InlineData(38, 20, 5, 10, 23)]

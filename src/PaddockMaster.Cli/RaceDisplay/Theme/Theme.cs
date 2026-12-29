@@ -106,10 +106,18 @@ public sealed class Theme
     /// <summary>What to press or type: a key or command, shown like a keycap.</summary>
     public string Key(string text) => StyleText("bold black on rgb(255,176,0)", text);
 
-    public string Muted(string text)
-    {
-        return StyleText("dim", text);
-    }
+    /// <summary>
+    /// Text that matters less. A colour of its own, not the terminal's "dim":
+    /// that came out at about 3.4 to 1 against a dark background, and small
+    /// text needs 4.5.
+    /// </summary>
+    public string Muted(string text) => StyleText("rgb(196,135,0)", text);
+
+    /// <summary>A question that waits for an answer: black on the brightest amber.</summary>
+    public string Decision(string text) => StyleText("bold black on rgb(255,214,128)", text);
+
+    /// <summary>The key that answers it, standing out of the bar.</summary>
+    public string DecisionKey(string text) => StyleText("bold rgb(255,214,128) on black", text);
 
     public string OwnCarMarker => Ascii ? ">" : "►";
 
@@ -210,6 +218,7 @@ public sealed class Theme
         return $"[{color} bold]{label}[/]";
     }
 
+    /// <summary>A bar half a line high, so bars on lines above each other never run together.</summary>
     public string PercentBar(int? percent, int width = 8)
     {
         if (percent is not (>= 0 and <= 100) || width < 1)
@@ -220,8 +229,8 @@ public sealed class Theme
         int filled = (int)Math.Round(
             percent.Value / 100d * width,
             MidpointRounding.AwayFromZero);
-        char full = Ascii ? '#' : '█';
-        char empty = Ascii ? '-' : '░';
+        char full = Ascii ? '#' : '▄';
+        char empty = Ascii ? '-' : '▁';
         return $"{new string(full, filled)}{new string(empty, width - filled)}";
     }
 

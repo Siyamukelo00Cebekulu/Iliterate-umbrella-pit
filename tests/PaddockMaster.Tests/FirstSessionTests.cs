@@ -661,12 +661,77 @@ public sealed class FirstSessionTests : IDisposable
         // Few cars have a time this early, so the first lap is inside the cut.
         Assert.True(track.GetSnapshot().LapWorthFinishing(1));
         host.Submit("box");
-        Assert.Contains("Give the lap up? Press Y or N.", host.Feedback);
+        string Screen() => string.Join('\n', host.BuildLines().Select(Spectre.Console.Markup.Remove));
+        Assert.Contains("Give the lap up?", Screen());
         Assert.DoesNotContain(track.CommandHistory, item => item.Command is SessionAbortCommand);
+
+        // Other orders leave it open: it is still waiting for its answer.
+        host.Submit("2");
+        host.Submit("+");
+        host.Submit("1");
+        Assert.Contains("Give the lap up?", Screen());
 
         host.Submit("box");
         Assert.Contains("box, box", host.Feedback);
         Assert.Contains(track.CommandHistory, item => item.Command is SessionAbortCommand);
+        Assert.DoesNotContain("Give the lap up?", Screen());
+    }
+
+    [Fact]
+    public void TheQuestionAboutALapGoesWhenTheLapIsOver()
+    {
+        TrackSession track = CreateSession(startSeason: true).CreateRehearsal().CreateTrackSession(SessionKind.Qualifying, simulate: false);
+        var host = new SessionScreenHost(new TestConsole(), track, "Northstar", "Spa", new Theme());
+        host.Submit("run soft");
+        for (int tick = 0; tick < 20 && track.GetSnapshot().LapWorthFinishing(1) != true; tick++)
+        {
+            track.Step();
+        }
+
+        host.Submit("box");
+        string Screen() => string.Join('\n', host.BuildLines().Select(Spectre.Console.Markup.Remove));
+        while (track.GetSnapshot().Cars.Single(car => car.CarNumber == 1).State == SessionCarState.Flying)
+        {
+            Assert.Contains("Give the lap up?", Screen());
+            track.Step();
+        }
+
+        Assert.DoesNotContain("Give the lap up?", Screen());
+    }
+
+    [Theory]
+    [InlineData(80, 24)]
+    [InlineData(120, 40)]
+    public void TheSessionKeepsItsSizeBetweenTwoCards(int width, int height)
+    {
+        TrackSession track = CreateSession(startSeason: true).CreateRehearsal().CreateTrackSession(SessionKind.Practice, simulate: false);
+        var never = new TutorialStep("LATER", new[] { "One." }, "Wait.", (_, _) => false);
+        var first = new TutorialStep("PACE", new[] { "One." }, "Press `+`.", (_, now) => now.PaceChanges > 0);
+        var console = new TestConsole().Width(width).Height(height);
+        var host = new SessionScreenHost(console, track, "Northstar", "Spa", new Theme(), tutorial: new RaceTutorial(new[] { first, never }));
+        string[] Frame()
+        {
+            var shown = new TestConsole().Width(width).Height(height);
+            shown.Write(host.BuildFrame());
+            return shown.Output.TrimEnd('\n').Replace("\r", string.Empty).Split('\n');
+        }
+
+        // From before the first card to between two of them, every panel stays where it is.
+        static int[] Edges(string[] lines) => lines.Select((line, row) => (line, row))
+            .Where(item => item.line.StartsWith('╭') || item.line.StartsWith('╰') || item.line.StartsWith('╔'))
+            .Select(item => item.row).ToArray();
+        string[] before = Frame();
+        host.StepTutorial();
+        string[] card = Frame();
+        host.Submit("+");
+        host.StepTutorial();
+        string[] between = Frame();
+
+        Assert.Contains("PACE", string.Join('\n', card));
+        Assert.Contains("TUTORIAL · 1/2 · DONE", string.Join('\n', between));
+        Assert.Equal(Edges(card), Edges(before));
+        Assert.Equal(Edges(card), Edges(between));
+        Assert.Contains("DRIVER FEEDBACK", string.Join('\n', card));
     }
 
     [Fact]

@@ -47,7 +47,7 @@ public sealed class IsoRaceMapTests
         Assert.Contains("COPSE", all);
         foreach (MapCarView car in view.MapCars!.Where(car => car.IsPlayerCar))
         {
-            Assert.Contains($"{car.CarNumber} {Surname(car)} P{car.Position}", all);
+            Assert.Contains($"{car.CarNumber} {Code(view, car)} P{car.Position}", all);
         }
     }
 
@@ -61,7 +61,7 @@ public sealed class IsoRaceMapTests
         string all = string.Join('\n', Render(view, 173, 51));
 
         Assert.Contains($"SILVERSTONE · CAR {selected}", all);
-        Assert.Contains($"{selected} {Surname(car)} P{car.Position}", all);
+        Assert.Contains($"{selected} {Code(view, car)} P{car.Position}", all);
     }
 
     [Fact]
@@ -273,7 +273,36 @@ public sealed class IsoRaceMapTests
 
     private static Theme PixelTheme() => new() { Pixels = PixelScreen.With(8, 17, IsoPicture.Night) };
 
-    private static string Surname(MapCarView car) => car.DriverName.Split(' ')[^1].ToUpperInvariant();
+    private static string Code(RaceView view, MapCarView car) =>
+        IsoRaceMap.DriverCodes(view.TimingRows!.Select(row => row.DriverName))[car.DriverName];
+
+    [Fact]
+    public void NoTwoDriversShareACode()
+    {
+        string[] grid =
+        {
+            "Luis Costa", "Maria Costa", "Marco Costa", "Ken Tanaka", "Yui Tanaka", "Ada Okafor", "Amy Okafor",
+            "Ann Tan", "Bo Li", "Bo Lim", "Cher", "Ivy O'Neil", "Priya Shah"
+        };
+        IReadOnlyDictionary<string, string> codes = IsoRaceMap.DriverCodes(grid);
+
+        Assert.Equal(grid.Length, codes.Values.Distinct().Count());
+        Assert.All(codes.Values, code => Assert.Equal(3, code.Length));
+        Assert.Equal("SHA", codes["Priya Shah"]);
+        Assert.Equal("LCO", codes["Luis Costa"]);
+        // The same whatever order the cars are in.
+        Assert.Equal(codes.OrderBy(item => item.Key), IsoRaceMap.DriverCodes(grid.Reverse()).OrderBy(item => item.Key));
+    }
+
+    [Fact]
+    public void OnlyTheCarsNextToYoursAreRivals()
+    {
+        (string, bool)[] order = { ("A", false), ("B", false), ("Mine", true), ("C", false), ("D", false), ("Mate", true) };
+
+        Assert.Equal(new[] { "B", "C", "D" }, IsoRaceMap.NearestRivals(order).Order());
+        // Round a lap, the last car on the road is just behind the first.
+        Assert.Equal(new[] { "A", "B", "C", "D" }, IsoRaceMap.NearestRivals(order, round: true).Order());
+    }
 
     private static MapCarView[] Cars(params (string Name, double Laps)[] cars) =>
         cars.Select((car, index) => new MapCarView(index + 1, null, car.Name, false, car.Laps)).ToArray();
