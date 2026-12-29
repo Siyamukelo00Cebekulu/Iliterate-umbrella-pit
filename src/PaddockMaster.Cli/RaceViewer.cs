@@ -14,8 +14,12 @@ namespace PaddockMaster.Cli;
 public sealed class RaceViewer
 {
     public const string TutorialTeam = "Academy";
-    public const int TutorialLaps = 20;
     public const string TutorialCircuit = "SIL";
+
+    /// <summary>Half distance: a dry stop pays there, and never in a short race.</summary>
+    public static readonly int TutorialLaps = Track.LapsFor(RaceLength.Half);
+
+    private static Circuit Track => SeasonCalendar.Circuits.First(circuit => circuit.Code == TutorialCircuit);
 
     public Task RunAsync(
         int lapCount,
@@ -64,7 +68,8 @@ public sealed class RaceViewer
             entries,
             lapCount,
             seed,
-            settings: RaceSettings.Full(TutorialTeam));
+            Track.Character,
+            RaceSettings.Full(TutorialTeam).At(RaceLength.Half));
         race.RunQualifying();
         race.Start();
         string commentaryPath = Path.Combine(AppContext.BaseDirectory, "content", "commentary.json");

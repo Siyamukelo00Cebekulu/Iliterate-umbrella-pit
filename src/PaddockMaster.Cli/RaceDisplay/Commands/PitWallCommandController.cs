@@ -12,6 +12,9 @@ public sealed class PitWallCommandController
 {
     private const string PausedFeedback = "PAUSED · Space or `resume` to continue";
 
+    /// <summary>Sectors an answer stays on the command line: a lap, then it is old news.</summary>
+    public const int FeedbackTicks = 3;
+
     /// <summary>The fastest the last lap runs, so the finish can be followed.</summary>
     public const int FinalLapSpeed = 2;
     private static readonly PitWallPaceMode[] PaceLadder =
@@ -23,11 +26,13 @@ public sealed class PitWallCommandController
 
     private readonly IRaceSession _session;
     private readonly object _sync = new();
-    private readonly SortedDictionary<int, (PitCallCommand Call, int? BoxLap)> _pendingPits = new();
+    private readonly SortedDictionary<int, (PitCallCommand Call, int? BoxLap, int? CommitTick)> _pendingPits = new();
     private int _speedMultiplier = 1;
     private bool _isPaused;
     private int _selectedCar = 1;
     private string? _feedback;
+    private string? _shownFeedback;
+    private int _shownSinceTick;
     private bool _quitArmed;
     private bool _quitRequested;
     private bool _finalLapSlowed;
@@ -229,6 +234,40 @@ public sealed class PitWallCommandController
     }
 
     /// <summary>
+    /// Clears an answer that has been up for <see cref="FeedbackTicks"/>
+    /// sectors, so an order from laps ago never reads as the latest. The
+    /// question before quitting stays until it is answered.
+    /// </summary>
+    public void ExpireFeedback(int tick)
+    {
+        lock (_sync)
+        {
+            if (!ReferenceEquals(_feedback, _shownFeedback))
+            {
+                _shownFeedback = _feedback;
+                _shownSinceTick = tick;
+            }
+            else if (_feedback is not null && !_quitArmed && !_isPaused && tick - _shownSinceTick >= FeedbackTicks)
+            {
+                _feedback = null;
+                _shownFeedback = null;
+            }
+        }
+    }
+
+    /// <summary>The car whose pit call can still be cancelled at <paramref name="tick"/>, if any.</summary>
+    public int? CarWithOpenPitCall(int tick)
+    {
+        lock (_sync)
+        {
+            return _pendingPits
+                .Where(pending => pending.Value.CommitTick is int commit && commit > tick)
+                .Select(pending => (int?)pending.Key)
+                .FirstOrDefault();
+        }
+    }
+
+    /// <summary>
     /// Once the leader starts the last lap, a race running faster than
     /// <see cref="FinalLapSpeed"/> drops to it, once, so the run to the flag
     /// can be watched rather than missed; `speed 8` hurries it again.
@@ -309,7 +348,9 @@ public sealed class PitWallCommandController
             submission = _session.Submit(command);
         }
 
-        status ??= CommandFeedback.Format(submission);
+        status ??= CommandFeedback.Format(command, submission);
+        // A radio reply can be a pit call too.
+        PitWallCommand order = submission.Order ?? command;
         lock (_sync)
         {
             _quitArmed = armQuit;
@@ -317,13 +358,14 @@ public sealed class PitWallCommandController
             if (submission.Status is RaceCommandSubmissionStatus.Accepted or
                 RaceCommandSubmissionStatus.Queued)
             {
-                if (command is PitCallCommand pitCall)
+                if (order is PitCallCommand pitCall)
                 {
                     _pendingPits[pitCall.CarNumber ?? _selectedCar] = (
                         pitCall,
-                        submission.AppliesOnLap ?? submission.AppliesAtTick);
+                        submission.AppliesOnLap ?? submission.AppliesAtTick,
+                        submission.AppliesAtTick);
                 }
-                else if (command is CancelPitCallCommand cancel)
+                else if (order is CancelPitCallCommand cancel)
                 {
                     _pendingPits.Remove(cancel.CarNumber ?? _selectedCar);
                 }

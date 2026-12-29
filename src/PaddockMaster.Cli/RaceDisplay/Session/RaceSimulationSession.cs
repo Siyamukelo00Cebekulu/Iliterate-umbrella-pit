@@ -16,6 +16,12 @@ public sealed class RaceSimulationSession : IRaceSession
         string StrategyKey,
         int ReceivedAtTick);
 
+    /// <summary>Laps before a weather call the player turned down is made again.</summary>
+    private const int AskAgainLaps = 3;
+
+    /// <summary>The reply that turns down a change of pace.</summary>
+    private const string KeepPace = "Keep this pace";
+
     /// <summary>Radio messages count as new for one lap after they arrive.</summary>
     private const int RadioNewForTicks = RaceSimulation.SectorsPerLap;
     private readonly string? _circuitCode;
@@ -30,6 +36,9 @@ public sealed class RaceSimulationSession : IRaceSession
     private readonly CommentaryContext _commentaryContext;
     private readonly List<ScheduledRaceCommand> _pendingPitCalls = new();
     private readonly List<RadioHistoryEntry> _radioHistory = new();
+
+    /// <summary>The lap each car last turned down a stop, whatever the reason it was asked for.</summary>
+    private readonly Dictionary<int, int> _stopDeclinedOnLap = new();
     private readonly HashSet<int> _fuelAdviceActiveCars = new();
     private readonly List<RaceControlMessageView> _raceControlMessages = new();
     private readonly IReadOnlyDictionary<string, (string Code, int Colour)> _teams;
@@ -167,7 +176,13 @@ public sealed class RaceSimulationSession : IRaceSession
                     },
                 ToFlagState(flag),
                 snapshot.Status != RaceStatus.Finished,
-                Weather: conditions is null ? null : BuildWeatherView(conditions, selectedCar),
+                Weather: conditions is null
+                    ? null
+                    : BuildWeatherView(
+                        conditions,
+                        selectedCar,
+                        _simulation.GetWeatherTyreCalls(_playerTeamName)
+                            .FirstOrDefault(call => call.DriverName == selectedCar?.DriverName)),
                 RaceControl: new RaceControlLogView(_raceControlMessages.ToArray()),
                 TimingRows: timingRows,
                 OwnCars: ownCars
@@ -342,7 +357,11 @@ public sealed class RaceSimulationSession : IRaceSession
             .ToArray() ?? Array.Empty<RaceCarSnapshot>();
         if (snapshot.Conditions is RaceConditionsSnapshot conditions)
         {
-            EnsureConditionsAdvice(snapshot.CurrentLap, conditions, ownCars);
+            EnsureConditionsAdvice(
+                snapshot.CurrentLap,
+                conditions,
+                ownCars,
+                _simulation.GetWeatherTyreCalls(_playerTeamName));
         }
 
         EnsureRadioAdvice(
@@ -528,6 +547,12 @@ public sealed class RaceSimulationSession : IRaceSession
             WindowEndLap: pitWall?.WindowEndLap);
     }
 
+    /// <summary>
+    /// The engineer's strategy calls: fuel that will not last, a stop on the
+    /// lap it is worth most (not when the window opens, which is laps too
+    /// early on soft tyres), or a better pace. An unanswered stop call is
+    /// made again every lap; one turned down waits <see cref="AskAgainLaps"/> laps.
+    /// </summary>
     private void EnsureRadioAdvice(
         int currentLap,
         IReadOnlyList<RaceCarSnapshot> ownCars,
@@ -559,36 +584,52 @@ public sealed class RaceSimulationSession : IRaceSession
             {
                 continue;
             }
-            if (_radioHistory.Any(entry =>
-                entry.CarNumber == carNumber && entry.Message.NeedsReply))
-            {
-                continue;
-            }
 
-            bool pitWindowOpensNextLap = projection is not null &&
-                projection.PlannedStops > 0 &&
-                projection.PitWindowStartLap <= currentLap + 1 &&
-                projection.PitWindowEndLap >= currentLap + 1;
+            bool stopIsDue = projection is { PlannedStops: > 0, RecommendedTyre: not null } &&
+                projection.RecommendedPitLap <= currentLap + 1 &&
+                !(_stopDeclinedOnLap.TryGetValue(carNumber, out int declined) && currentLap - declined < AskAgainLaps) &&
+                !_pendingPitCalls.Any(call =>
+                    call.Command is PitCommand pit && pit.DriverName == car.DriverName);
             bool paceChangeRecommended = projection is not null &&
                 projection.CurrentPaceMode != projection.RecommendedPaceMode;
-            if (fuel is null && !pitWindowOpensNextLap && !paceChangeRecommended)
+            string? key = fuel is not null
+                ? $"fuel-{carNumber}-{currentLap}"
+                : stopIsDue
+                    ? $"strategy-{carNumber}-box-{car.PitStops}"
+                    : paceChangeRecommended
+                        ? $"strategy-{carNumber}-{projection!.RecommendedPaceMode}-{car.PitStops}"
+                        : null;
+            if (OpenQuestion(carNumber) is RadioHistoryEntry open)
+            {
+                bool strategyCall = open.StrategyKey.StartsWith("strategy-", StringComparison.Ordinal);
+                bool fuelCall = open.StrategyKey.StartsWith("fuel-", StringComparison.Ordinal);
+                bool outOfDate = strategyCall
+                    ? (stopIsDue || open.StrategyKey != key) && open.Message.Lap != currentLap
+                    : fuelCall && fuel is null;
+                if (!outOfDate)
+                {
+                    continue;
+                }
+
+                // Its window has closed or moved on: advice for laps gone by must not look current.
+                _radioHistory.Remove(open);
+            }
+
+            if (key is null)
             {
                 continue;
             }
 
-            string key = fuel is not null
-                ? $"fuel-{carNumber}-{currentLap}"
-                : $"strategy-{carNumber}-{projection!.PitWindowStartLap}-" +
-                  $"{projection.PitWindowEndLap}-{projection.RecommendedPaceMode}";
-            if (_radioHistory.Any(message =>
+            RadioHistoryEntry? asked = _radioHistory.LastOrDefault(message =>
                 message.CarNumber == carNumber &&
-                string.Equals(message.StrategyKey, key, StringComparison.Ordinal)))
+                string.Equals(message.StrategyKey, key, StringComparison.Ordinal));
+            if (asked is not null && !(stopIsDue && currentLap - asked.Message.Lap >= AskAgainLaps))
             {
                 continue;
             }
 
             var options = new List<(string Label, PitWallCommand? Action)>();
-            if (fuel is not null || pitWindowOpensNextLap)
+            if (fuel is not null || stopIsDue)
             {
                 TyreCompound tyre = projection?.RecommendedTyre ?? TyreCompound.Medium;
                 options.Add((
@@ -609,9 +650,18 @@ public sealed class RaceSimulationSession : IRaceSession
                     new SetPaceCommand(carNumber, pace)));
             }
 
-            options.Add(("Stay out", null));
-            string advice = fuel?.Message ?? projection!.Recommendation;
-            string text = advice;
+            options.Add((fuel is not null || stopIsDue ? "Stay out" : KeepPace, null));
+            // The question comes first, so a small panel cuts the reason and not the question.
+            string text = fuel?.Message ?? (stopIsDue
+                ? string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Box for {TyrePlural(projection!.RecommendedTyre!.Value)}? This is the best lap to stop: about {projection.StopGainSeconds:0}s quicker to the flag.")
+                : projection!.RecommendedPaceMode switch
+                {
+                    CorePaceMode.Push => "Push? The tyres and fuel will take it, and it is the quickest way to the flag.",
+                    CorePaceMode.Conserve => "Save the car? It is the quickest way to the flag.",
+                    _ => "Back to standard pace? It is the quickest way to the flag."
+                });
             AppendRadioMessage(
                 carNumber,
                 currentLap,
@@ -633,14 +683,19 @@ public sealed class RaceSimulationSession : IRaceSession
         }
     }
 
+    /// <summary>The question this car's engineer is still waiting on, if any.</summary>
+    private RadioHistoryEntry? OpenQuestion(int carNumber) => _radioHistory.LastOrDefault(entry =>
+        entry.CarNumber == carNumber && entry.Message.NeedsReply);
+
     private RadioPanelView BuildRadioPanel(int currentTick)
     {
         RadioMessageView[] messages = _radioHistory
             .Select(entry => entry.Message with
             {
-                // Answered calls are stored as read; others stay new for a lap.
-                IsUnread = entry.Message.IsUnread &&
-                    currentTick - entry.ReceivedAtTick < RadioNewForTicks
+                // A question is open until it is answered; other messages stay new for a lap.
+                IsUnread = entry.Message.NeedsReply ||
+                    (entry.Message.IsUnread &&
+                        currentTick - entry.ReceivedAtTick < RadioNewForTicks)
             })
             .ToArray();
         return new RadioPanelView(
@@ -671,7 +726,8 @@ public sealed class RaceSimulationSession : IRaceSession
                 text,
                 IsUnread: true,
                 NeedsReply: needsReply,
-                quickOptions),
+                quickOptions,
+                AsksForStop: needsReply && actions?.FirstOrDefault() is PitCallCommand),
             actions ?? Array.Empty<PitWallCommand?>(),
             strategyKey,
             _simulation.CurrentTick));
@@ -776,7 +832,7 @@ public sealed class RaceSimulationSession : IRaceSession
             return Reject("There are no race ticks remaining for this command.");
         }
 
-        MarkRadioRequestsHandled(command.CarNumber);
+        MarkRadioRequestsHandled(command.CarNumber, aboutPace: true);
         AppendRadioMessage(
             command.CarNumber ?? 1,
             _simulation.GetSnapshot().CurrentLap,
@@ -791,7 +847,8 @@ public sealed class RaceSimulationSession : IRaceSession
         return new RaceCommandSubmission(
             RaceCommandSubmissionStatus.Queued,
             tick,
-            AppliesOnLap: lap);
+            AppliesOnLap: lap,
+            DriverName: driverName);
     }
 
     private RaceCommandSubmission SubmitBattery(SetBatteryCommand command)
@@ -888,7 +945,8 @@ public sealed class RaceSimulationSession : IRaceSession
         return new RaceCommandSubmission(
             RaceCommandSubmissionStatus.Queued,
             tick,
-            AppliesOnLap: lap);
+            AppliesOnLap: lap,
+            DriverName: driverName);
     }
 
     private RaceCommandSubmission SubmitPitCall(PitCallCommand command)
@@ -952,15 +1010,23 @@ public sealed class RaceSimulationSession : IRaceSession
         return new RaceCommandSubmission(
             RaceCommandSubmissionStatus.Queued,
             tick,
-            AppliesOnLap: boxLap);
+            AppliesOnLap: boxLap,
+            DriverName: driverName);
     }
 
-    private void MarkRadioRequestsHandled(int? carNumber)
+    /// <summary>
+    /// Closes the car's open questions once an order settles them. A pace
+    /// order settles strategy and fuel calls, never a call to change tyres.
+    /// </summary>
+    private void MarkRadioRequestsHandled(int? carNumber, bool aboutPace = false)
     {
         for (int index = 0; index < _radioHistory.Count; index++)
         {
             RadioHistoryEntry entry = _radioHistory[index];
-            if (entry.Message.NeedsReply &&
+            bool settled = !aboutPace ||
+                entry.StrategyKey.StartsWith("strategy-", StringComparison.Ordinal) ||
+                entry.StrategyKey.StartsWith("fuel-", StringComparison.Ordinal);
+            if (entry.Message.NeedsReply && settled &&
                 (carNumber is null || entry.CarNumber == carNumber.Value))
             {
                 _radioHistory[index] = entry with
@@ -993,7 +1059,7 @@ public sealed class RaceSimulationSession : IRaceSession
             _pendingPitCalls.Remove(scheduled);
         }
 
-        return new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted);
+        return new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted, DriverName: driverName);
     }
 
     private RaceCommandSubmission ReplyToRadio(ReplyToRadioCommand command)
@@ -1046,8 +1112,15 @@ public sealed class RaceSimulationSession : IRaceSession
                 Message = entry.Message with { IsUnread = false, NeedsReply = false }
             };
         }
+        if (action is null && entry.Message.AsksForStop)
+        {
+            _stopDeclinedOnLap[car] = _simulation.GetSnapshot().CurrentLap;
+        }
+
+        bool keepsPace = action is null && entry.Message.QuickOptions?[command.OptionNumber - 1] == KeepPace;
         string replyText = action switch
         {
+            null when keepsPace => "Copy. Same pace.",
             null => "Copy. We will stay out.",
             PitCallCommand => "Copy. Box call received.",
             SetPaceCommand pace => $"Copy. Switching to {pace.Mode} pace.",
@@ -1064,7 +1137,7 @@ public sealed class RaceSimulationSession : IRaceSession
             quickOptions: null,
             actions: null,
             strategyKey: $"radio-reply-{car}-{_radioHistory.Count}");
-        return result;
+        return result with { DriverName = _playerDriverNames[car - 1], Order = action, KeepsPace = keepsPace };
     }
 
     private RaceCommandSubmission SkipToEnd()
@@ -1344,16 +1417,22 @@ public sealed class RaceSimulationSession : IRaceSession
     /// Engineer calls driven by the conditions: a box call when the car is on
     /// the wrong tyre for the track, and a cheap-stop call under a safety car.
     /// These come before ordinary strategy calls and replace an unanswered one.
+    /// An unanswered weather call is made again every lap with what it costs
+    /// now; one the player turned down waits <see cref="AskAgainLaps"/> laps.
+    /// A call whose reason has gone is taken down.
     /// </summary>
     private void EnsureConditionsAdvice(
         int currentLap,
         RaceConditionsSnapshot conditions,
-        IReadOnlyList<RaceCarSnapshot> ownCars)
+        IReadOnlyList<RaceCarSnapshot> ownCars,
+        IReadOnlyList<WeatherTyreCall> tyreCalls)
     {
         if (currentLap >= _totalLaps)
         {
             return;
         }
+
+        bool neutralised = conditions.Flag is TrackFlag.SafetyCar or TrackFlag.VirtualSafetyCar;
 
         foreach (RaceCarSnapshot car in ownCars.Where(car => !car.Retired))
         {
@@ -1365,26 +1444,29 @@ public sealed class RaceSimulationSession : IRaceSession
                 continue;
             }
 
-            TyreCompound ideal = conditions.IdealTyreFamily;
             string key;
             string text;
             TyreCompound boxTyre;
-            if (!RaceWeather.SuitsTrack(car.Tyre, conditions.Wetness))
+            RadioHistoryEntry? open = OpenQuestion(carNumber);
+            if (tyreCalls.FirstOrDefault(call => call.DriverName == car.DriverName) is WeatherTyreCall tyreCall)
             {
-                boxTyre = RaceWeather.IsSlick(ideal) ? TyreCompound.Medium : ideal;
+                boxTyre = tyreCall.Tyre;
                 key = $"weather-{carNumber}-{boxTyre}-{car.PitStops}";
-                text = RaceWeather.IsSlick(ideal)
-                    ? "The track is drying: slicks are faster now. Box for mediums?"
-                    : ideal == TyreCompound.Wet
-                        ? "Standing water out there. Box for full wets?"
-                        : RaceWeather.IsSlick(car.Tyre)
-                            ? "It's too wet for slicks, we're losing seconds and could crash. Box for inters?"
-                            : "Rain is easing: inters are faster now. Box for inters?";
+                text = WeatherCallText(tyreCall, conditions, car);
+                RadioHistoryEntry? last = _radioHistory.LastOrDefault(entry =>
+                    entry.CarNumber == carNumber && entry.StrategyKey == key);
+                int asked = last?.Message.Lap ?? int.MinValue;
+                if (last is not null && currentLap - asked < (last.Message.NeedsReply ? 1 : AskAgainLaps))
+                {
+                    continue;
+                }
+
+                // Asked again: the new call takes the old one's place.
+                _radioHistory.RemoveAll(entry => entry.CarNumber == carNumber && entry.StrategyKey == key);
             }
-            else if (conditions.Flag is TrackFlag.SafetyCar or TrackFlag.VirtualSafetyCar &&
-                car.TyreAgeLaps >= 4)
+            else if (neutralised && RaceWeather.SuitsTrack(car.Tyre, conditions.Wetness) && car.TyreAgeLaps >= 4)
             {
-                boxTyre = RaceWeather.IsSlick(car.Tyre) ? car.Tyre : ideal;
+                boxTyre = car.Tyre;
                 bool safetyCar = conditions.Flag == TrackFlag.SafetyCar;
                 key = $"neutralised-{carNumber}-{_flagChanges}";
                 text = $"{(safetyCar ? "Safety car" : "Virtual safety car")}: a stop costs " +
@@ -1392,6 +1474,13 @@ public sealed class RaceSimulationSession : IRaceSession
             }
             else
             {
+                if (open is not null &&
+                    (open.StrategyKey.StartsWith("weather-", StringComparison.Ordinal) ||
+                        (!neutralised && open.StrategyKey.StartsWith("neutralised-", StringComparison.Ordinal))))
+                {
+                    _radioHistory.Remove(open);
+                }
+
                 continue;
             }
 
@@ -1422,6 +1511,31 @@ public sealed class RaceSimulationSession : IRaceSession
         }
     }
 
+    /// <summary>The question, why the car is on the wrong tyre, and what that costs.</summary>
+    private static string WeatherCallText(
+        WeatherTyreCall call,
+        RaceConditionsSnapshot conditions,
+        RaceCarSnapshot car)
+    {
+        string fitted = RaceWeather.IsSlick(call.Fitted) ? "slicks" : TyrePlural(call.Fitted);
+        string cost = call.SecondsLostPerLap.ToString("0.0", CultureInfo.InvariantCulture);
+        string reason = car.TyreWearPercent >= 100 ? $"Our {fitted} are finished"
+            : RaceWeather.IsSlick(call.Tyre) ? "The track is drying"
+            : call.Tyre == TyreCompound.Wet
+                ? conditions.Wetness >= RaceWeather.WetThreshold ? "Standing water" : "The rain is setting in"
+            : RaceWeather.IsSlick(call.Fitted) ? "Too wet for slicks"
+            : "The rain is easing";
+        // The question comes first, so a small panel cuts the reason and not the question.
+        return $"Box for {TyrePlural(call.Tyre)}? {reason}: {fitted} lose {cost}s a lap.";
+    }
+
+    private static string TyrePlural(TyreCompound tyre) => tyre switch
+    {
+        TyreCompound.Intermediate => "inters",
+        TyreCompound.Wet => "wets",
+        _ => tyre.ToString().ToLowerInvariant() + "s"
+    };
+
     private static RaceFlagState ToFlagState(TrackFlag flag) => flag switch
     {
         TrackFlag.Yellow => RaceFlagState.Yellow,
@@ -1432,7 +1546,8 @@ public sealed class RaceSimulationSession : IRaceSession
 
     private static WeatherView BuildWeatherView(
         RaceConditionsSnapshot conditions,
-        RaceCarSnapshot? selectedCar)
+        RaceCarSnapshot? selectedCar,
+        WeatherTyreCall? tyreCall)
     {
         double wetness = conditions.Wetness;
         bool raining = RaceWeather.IsRaining(conditions.RainIntensity);
@@ -1464,7 +1579,7 @@ public sealed class RaceSimulationSession : IRaceSession
             rainNow,
             forecast,
             forecast.Length == 0 ? null : EstimateConfidence.Medium,
-            WeatherAdvice(conditions, selectedCar, forecast),
+            WeatherAdvice(conditions, selectedCar, tyreCall, forecast),
             raining
                 ? null
                 : forecast.FirstOrDefault(point => point.RainProbabilityPercent >= RaceSimulation.RainLikelyPercent)?.Lap);
@@ -1473,16 +1588,20 @@ public sealed class RaceSimulationSession : IRaceSession
     private static string WeatherAdvice(
         RaceConditionsSnapshot conditions,
         RaceCarSnapshot? car,
+        WeatherTyreCall? tyreCall,
         IReadOnlyList<WeatherForecastPoint> forecast)
     {
-        TyreCompound ideal = conditions.IdealTyreFamily;
+        // The order comes first, so a narrow panel never cuts it off.
+        if (tyreCall is not null)
+        {
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"Box for {TyrePlural(tyreCall.Tyre)}: losing {tyreCall.SecondsLostPerLap:0.0}s a lap.");
+        }
+
         if (car is not null && !car.Retired && !RaceWeather.SuitsTrack(car.Tyre, conditions.Wetness))
         {
-            return RaceWeather.IsSlick(ideal)
-                ? "Dry enough for slicks: box."
-                : ideal == TyreCompound.Wet
-                    ? "Standing water: box for wets."
-                    : "Wrong tyres for a damp track: box for inters.";
+            return "Stay out: a stop won't pay back.";
         }
 
         if (RaceWeather.IsRaining(conditions.RainIntensity))
@@ -1491,10 +1610,21 @@ public sealed class RaceSimulationSession : IRaceSession
         }
 
         WeatherForecastPoint? rain = forecast.FirstOrDefault(point =>
-            point.RainProbabilityPercent >= 60);
-        return rain is null
-            ? conditions.Wetness > 0.05 ? "Dry now; the track is drying." : "Dry. No rain expected."
-            : $"Rain likely around L{rain.Lap}.";
+            point.RainProbabilityPercent >= RaceSimulation.RainLikelyPercent);
+        if (rain is not null)
+        {
+            return $"Rain likely around L{rain.Lap}.";
+        }
+
+        WeatherForecastPoint[] possible = forecast
+            .SkipWhile(point => !(point.RainProbabilityPercent >= RaceSimulation.RainPossiblePercent))
+            .TakeWhile(point => point.RainProbabilityPercent >= RaceSimulation.RainPossiblePercent)
+            .ToArray();
+        return possible.Length > 0
+            ? possible.Length == 1
+                ? $"Rain possible, L{possible[0].Lap}."
+                : $"Rain possible, L{possible[0].Lap}-L{possible[^1].Lap}."
+            : conditions.Wetness > 0.05 ? "Dry now; the track is drying." : "Dry. No rain expected.";
     }
 
     private int? CarNumberOrNull(string? driverName)

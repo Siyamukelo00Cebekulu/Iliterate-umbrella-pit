@@ -277,7 +277,7 @@ public sealed partial class PitWallScreenRenderer
             int beside = inner - VisibleWidth(heading) - 2;
             if (pending.Text.Length <= beside || room == 1)
             {
-                lines.Add(heading + "  " + Markup.Escape(Shorten(pending.Text, beside)));
+                lines.Add(heading + "  " + _theme.Header(Shorten(pending.Text, beside)));
             }
             else
             {
@@ -289,7 +289,7 @@ public sealed partial class PitWallScreenRenderer
                     wrapped = wrapped.Take(room - 2).Append(Shorten(rest, inner)).ToList();
                 }
 
-                lines.AddRange(wrapped.Select(Markup.Escape));
+                lines.AddRange(wrapped.Select(_theme.Header));
             }
 
             lines.AddRange(choices);

@@ -147,7 +147,10 @@ public sealed class HomeRenderer
         string title = $"ROUND {season.CurrentEventIndex + 1} OF {season.Calendar.Count} · " +
             $"{circuit.Name.ToUpperInvariant()} · {circuit.Country.ToUpperInvariant()}";
         string laps = $"{current.LapCount} LAPS";
-        string rain = $"Rain {(int)Math.Round(circuit.Character.RainChance * 100)}%";
+        // This race's forecast, the same figure as the circuit guide and the car setup.
+        string rain = current.RaceForecast is not SessionForecast forecast ? "Rain --"
+            : forecast.PeakRain < 0.1 ? "Dry race"
+            : $"Rain {(int)Math.Round(forecast.PeakRain * 100)}%";
         string done = _theme.Ascii ? "[x]" : "■";
         string open = _theme.Ascii ? "[ ]" : "□";
         bool weekendOpen = snapshot.Phase == GamePhase.RaceWeekend && !current.RaceCompleted;

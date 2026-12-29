@@ -61,6 +61,7 @@ public sealed class SessionScreenHost
     private int _paceChanges;
     private int _setupOrders;
     private int _feedbackTick;
+    private (int Car, int Laps)? _boxArmed;
     private readonly StringBuilder _buffer = new();
     private readonly List<string> _messages = new();
     private string? _feedback;
@@ -266,6 +267,12 @@ public sealed class SessionScreenHost
         SessionInput parsed = Parse(input, SelectedCar, drivers);
         _feedback = parsed.Error;
         _feedbackTick = Volatile.Read(ref _ticks);
+        if (parsed.Command is SessionAbortCommand && AsksBeforeBoxing())
+        {
+            return;
+        }
+
+        _boxArmed = null;
         if (parsed.Help)
         {
             OpenHelp(parsed.HelpTopic);
@@ -309,6 +316,26 @@ public sealed class SessionScreenHost
                 _ => $"{SessionScreenRenderer.ShortName(command.DriverName)}: the team runs this car now."
             };
         }
+    }
+
+    /// <summary>
+    /// A qualifying lap that is on for the cut is not thrown away by one word:
+    /// the first `box` asks, the second on the same lap brings the car in.
+    /// </summary>
+    private bool AsksBeforeBoxing()
+    {
+        TrackSessionSnapshot snapshot = _session.GetSnapshot();
+        SessionCarSnapshot? car = snapshot.Cars.FirstOrDefault(item => item.CarNumber == SelectedCar);
+        if (snapshot.Kind != SessionKind.Qualifying || car is null || snapshot.LapWorthFinishing(SelectedCar) != true ||
+            _boxArmed == (SelectedCar, car.Laps))
+        {
+            return false;
+        }
+
+        _boxArmed = (SelectedCar, car.Laps);
+        int? place = snapshot.PlayerCars.First(item => item.CarNumber == SelectedCar).PredictedPosition;
+        _feedback = $"{SessionScreenRenderer.ShortName(car.DriverName)} is on for P{place}. Type box again to give the lap up.";
+        return true;
     }
 
     private void CountOrder(SessionCommand command)
@@ -523,7 +550,7 @@ public sealed class SessionScreenHost
             return new AmberTint(_help.Build(width, height, "SESSION PAUSED"), _tint);
         }
 
-        if (_tutorial?.Current is TutorialStep step)
+        if (_tutorial?.Card is TutorialStep step)
         {
             // The card takes the foot of the screen; the session draws smaller above it.
             return new AmberTint(
@@ -555,6 +582,7 @@ public sealed class SessionScreenHost
             return false;
         }
 
+        TrackSessionSnapshot snapshot = _session.GetSnapshot();
         TutorialStep? before = _tutorial.Current;
         TutorialRequest request = _tutorial.Update(new TutorialSignals(
             Volatile.Read(ref _ticks),
@@ -568,7 +596,9 @@ public sealed class SessionScreenHost
             _helpOpens,
             _speedOrders,
             _secondCarRuns,
-            _setupOrders));
+            _setupOrders,
+            Setup: SetupStageOf(snapshot),
+            LapWorthFinishing: snapshot.LapWorthFinishing(SelectedCar)));
         if (request == TutorialRequest.Pause)
         {
             _paused = true;
@@ -579,6 +609,19 @@ public sealed class SessionScreenHost
         }
 
         return !ReferenceEquals(before, _tutorial.Current);
+    }
+
+    /// <summary>What car 1 needs before `setup` would be accepted.</summary>
+    private static SetupStage SetupStageOf(TrackSessionSnapshot snapshot)
+    {
+        SessionCarSnapshot? car = snapshot.Cars.FirstOrDefault(item => item.CarNumber == 1);
+        bool hasFeedback = snapshot.PlayerCars.FirstOrDefault(item => item.CarNumber == 1)?.Feedback is not null;
+        return car?.State switch
+        {
+            SessionCarState.OutLap or SessionCarState.Flying => hasFeedback ? SetupStage.NeedsBox : SetupStage.OnFirstLap,
+            SessionCarState.InLap => SetupStage.ComingIn,
+            _ => hasFeedback ? SetupStage.Ready : SetupStage.NeedsRun
+        };
     }
 
     /// <summary>The screen as text, card included, for tests.</summary>

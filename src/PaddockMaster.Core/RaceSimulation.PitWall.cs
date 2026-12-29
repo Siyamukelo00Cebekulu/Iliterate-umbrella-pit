@@ -24,6 +24,9 @@ public sealed partial class RaceSimulation
     /// <summary>A forecast at least this likely is worth planning for.</summary>
     public const int RainLikelyPercent = 60;
 
+    /// <summary>A forecast at least this likely is worth a mention.</summary>
+    public const int RainPossiblePercent = 30;
+
     /// <summary>Lap-to-lap spread in seconds, from three sector draws of up to 0.8s.</summary>
     private const double LapSpreadSeconds = 0.85;
 
@@ -95,7 +98,6 @@ public sealed partial class RaceSimulation
     private sealed class StintTable
     {
         private static readonly TyreCompound[] Slicks = { TyreCompound.Hard, TyreCompound.Medium, TyreCompound.Soft };
-        private static readonly TyreCompound[] Rain = { TyreCompound.Intermediate, TyreCompound.Wet };
         private readonly RuntimeEntry _runtime;
         private readonly int _remaining;
         private readonly double[] _current;
@@ -117,7 +119,7 @@ public sealed partial class RaceSimulation
             _stopNow = race.PitLoss() + runtime.Entry.PitStopDelta;
             _stopLater = PitLossSeconds + runtime.Entry.PitStopDelta;
             _current = race.StintTimes(runtime, runtime.Tyre, runtime.TyreWear, runtime.LapStartFuel, remaining);
-            _fresh = (race._wetness < RaceWeather.DampThreshold ? Slicks : Rain)
+            _fresh = (race._wetness < RaceWeather.DampThreshold ? Slicks : race.PlanCompounds(runtime, remaining))
                 .ToDictionary(tyre => tyre, tyre => race.StintTimes(runtime, tyre, 0, 100, remaining));
             _freshTyre = new TyreCompound[remaining + 1];
             _rest = new double[MaxPlannedStops][];

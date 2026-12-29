@@ -97,7 +97,8 @@ public sealed class PitWallScreenHost
 
         if (result.Succeeded)
         {
-            switch (result.ParseResult.Command)
+            // An answer to the engineer counts as the order it gave.
+            switch (result.Submission?.Order ?? result.ParseResult.Command)
             {
                 case SetPaceCommand:
                     Interlocked.Increment(ref _paceChanges);
@@ -343,6 +344,7 @@ public sealed class PitWallScreenHost
         int selectedCar = _commandController.SelectedCar;
         RaceView currentView = _raceSession.GetView(_playerTeamId, selectedCar);
         _commandController.UpdateCurrentLap(currentView.CurrentLap);
+        _commandController.ExpireFeedback(Volatile.Read(ref _ticks));
         if (currentView.Phase != RaceSessionPhase.Finished)
         {
             _commandController.SlowForFinalLap(currentView.CurrentLap, currentView.TotalLaps);
@@ -366,7 +368,7 @@ public sealed class PitWallScreenHost
                 _tint);
         }
 
-        TutorialStep? step = _tutorial?.Current;
+        TutorialStep? step = _tutorial?.Card;
         if (step is not null && PitWallLayoutSelector.Fits(_console.Profile.Width, _console.Profile.Height))
         {
             var screen = new Layout("Tutorial").SplitRows(
@@ -422,7 +424,11 @@ public sealed class PitWallScreenHost
             Volatile.Read(ref _pitCalls),
             Volatile.Read(ref _helpOpens),
             Volatile.Read(ref _speedOrders),
-            Volatile.Read(ref _secondCarCalls)));
+            Volatile.Read(ref _secondCarCalls),
+            OpenPitCar: _commandController.CarWithOpenPitCall(Volatile.Read(ref _ticks)),
+            StopCallCar: CarAskedToStop(_lastView),
+            RaceDone: _lastView is { TotalLaps: > 0 } view ? view.CurrentLap / (double)view.TotalLaps : 0,
+            RetiredCars: RetiredCars(_lastView)));
         if (request == TutorialRequest.Pause)
         {
             _commandController.SetPaused(true);
@@ -434,6 +440,17 @@ public sealed class PitWallScreenHost
 
         return !ReferenceEquals(before, _tutorial.Current);
     }
+
+    /// <summary>The car the engineer is asking to bring in, if any.</summary>
+    private static int? CarAskedToStop(RaceView? view) =>
+        view is not null && PitWallScreenRenderer.PendingCall(view) is { AsksForStop: true } call
+            ? view.OwnCars?.FirstOrDefault(car => car.DriverName == call.Recipient)?.CarNumber
+            : null;
+
+    private static int[] RetiredCars(RaceView? view) => view?.OwnCars?
+        .Where(car => view.TimingRows?.Any(row => row.DriverName == car.DriverName && row.PitStatus == "Retired") == true)
+        .Select(car => car.CarNumber ?? 0)
+        .ToArray() ?? Array.Empty<int>();
 
     private void HandleInput(ConsoleKeyInfo key)
     {

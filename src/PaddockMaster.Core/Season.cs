@@ -107,7 +107,8 @@ public sealed record SeasonEventSnapshot(
     PracticeResultSnapshot? Practice = null,
     IReadOnlyList<RaceResult>? Results = null,
     WeekendState? Weekend = null,
-    RaceReport? Report = null);
+    RaceReport? Report = null,
+    SessionForecast? RaceForecast = null);
 
 public sealed record PracticeResultSnapshot(
     PracticeFocus Focus,

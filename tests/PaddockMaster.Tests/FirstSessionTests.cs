@@ -552,7 +552,7 @@ public sealed class FirstSessionTests : IDisposable
 
         public void Answer(System.Threading.Channels.ChannelWriter<ConsoleKeyInfo> writer)
         {
-            TutorialStep? step = tutorial.Current;
+            TutorialStep? step = tutorial.Card;
             if (step is null)
             {
                 if (track.IsFinished)
@@ -594,6 +594,96 @@ public sealed class FirstSessionTests : IDisposable
                 writer.TryWrite(key);
             }
         }
+    }
+
+    [Theory]
+    [InlineData(SetupStage.NeedsRun, "run soft")]
+    [InlineData(SetupStage.NeedsBox, "box")]
+    [InlineData(SetupStage.Ready, "setup")]
+    [InlineData(SetupStage.OnFirstLap, null)]
+    [InlineData(SetupStage.ComingIn, null)]
+    public void TheSetupCardAsksOnlyForTheOrderThatWorksNow(SetupStage stage, string? order)
+    {
+        var tutorial = new RaceTutorial(new[] { FirstSessionTutorial.PracticeSteps().Single(step => step.Title == "SETUP") });
+        tutorial.Update(new TutorialSignals(9, false, 1, PaddockMaster.Cli.RaceDisplay.Layouts.PitWallScreenFocus.PitWall, false, 1, 0, 1, 0, Setup: stage));
+
+        string task = tutorial.Card!.Task;
+        Assert.True(TutorialCard.Plain(task).Length <= 74, task);
+        foreach (string word in new[] { "run soft", "box", "setup" })
+        {
+            Assert.Equal(word == order, task.Contains($"`{word}`", StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void TheLapCardOffersBoxOnlyForALapThatMissesTheCut(bool? worthFinishing, bool offersBox)
+    {
+        var tutorial = new RaceTutorial(new[] { FirstSessionTutorial.QualifyingSteps().Single(step => step.Title == "READ THE LAP") });
+        tutorial.Update(new TutorialSignals(9, false, 1, PaddockMaster.Cli.RaceDisplay.Layouts.PitWallScreenFocus.PitWall, false, 1, 0, 1, 0, LapWorthFinishing: worthFinishing));
+
+        Assert.True(TutorialCard.Plain(tutorial.Card!.Task).Length <= 74, tutorial.Card.Task);
+        Assert.Equal(offersBox, tutorial.Card.Task.Contains("box", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(SessionKind.Practice, "SEND A CAR OUT")]
+    [InlineData(SessionKind.Qualifying, "SET A LAP")]
+    public void TheSendACarOutCardFollowsTheClockStartingAtOnce(SessionKind kind, string title)
+    {
+        TrackSession track = CreateSession(startSeason: true).CreateRehearsal().CreateTrackSession(kind, simulate: false);
+        var host = new SessionScreenHost(new TestConsole(), track, "Northstar", "Spa", new Theme(),
+            tutorial: new RaceTutorial(kind == SessionKind.Practice
+                ? FirstSessionTutorial.PracticeSteps()
+                : FirstSessionTutorial.QualifyingSteps()));
+        host.StepTutorial();
+
+        host.Submit("p");
+        host.StepTutorial();
+
+        Assert.Equal(title, host.Tutorial!.Current!.Title);
+        Assert.True(host.IsPaused);
+    }
+
+    [Fact]
+    public void BoxAsksFirstWhenAQualifyingLapIsOnForTheCut()
+    {
+        TrackSession track = CreateSession(startSeason: true).CreateRehearsal().CreateTrackSession(SessionKind.Qualifying, simulate: false);
+        var host = new SessionScreenHost(new TestConsole(), track, "Northstar", "Spa", new Theme());
+        host.Submit("run soft");
+        for (int tick = 0; tick < 20 && track.GetSnapshot().LapWorthFinishing(1) is null; tick++)
+        {
+            track.Step();
+        }
+
+        // Few cars have a time this early, so the first lap is inside the cut.
+        Assert.True(track.GetSnapshot().LapWorthFinishing(1));
+        host.Submit("box");
+        Assert.Contains("Type box again to give the lap up.", host.Feedback);
+        Assert.DoesNotContain(track.CommandHistory, item => item.Command is SessionAbortCommand);
+
+        host.Submit("box");
+        Assert.Contains("box, box", host.Feedback);
+        Assert.Contains(track.CommandHistory, item => item.Command is SessionAbortCommand);
+    }
+
+    [Fact]
+    public void TeamHqShowsTheSameRainAsTheCircuitGuide()
+    {
+        GameSession session = CreateSession(startSeason: true);
+        SessionForecast race = session.GetWeekendForecast().Single(item => item.Session == "Race");
+        SeasonEventSnapshot current = session.GetSnapshot().Season!.Calendar[0];
+        Assert.Equal(race, current.RaceForecast);
+        Assert.All(session.GetSnapshot().Season!.Calendar.Skip(1), item => Assert.Null(item.RaceForecast));
+
+        var console = new TestConsole().Width(80).Height(24);
+        ManagementScreen screen = CreateScreen(console, session, Keys(ConsoleKey.Escape));
+        screen.Home(HomeMenu.Build(session), key => key.Key == ConsoleKey.Escape ? "x" : null);
+        Assert.Contains(
+            race.PeakRain < 0.1 ? "Dry race" : $"Rain {(int)Math.Round(race.PeakRain * 100)}%",
+            console.Output);
     }
 
     private static string Rejected(SessionScreenHost host, string run)

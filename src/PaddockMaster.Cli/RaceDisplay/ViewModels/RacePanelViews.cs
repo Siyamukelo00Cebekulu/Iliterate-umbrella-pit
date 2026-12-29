@@ -78,7 +78,8 @@ public sealed record RadioMessageView(
     string Text,
     bool IsUnread,
     bool NeedsReply,
-    IReadOnlyList<string>? QuickOptions);
+    IReadOnlyList<string>? QuickOptions,
+    bool AsksForStop = false);
 
 public enum RadioMessageType
 {

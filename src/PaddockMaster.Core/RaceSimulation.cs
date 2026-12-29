@@ -675,7 +675,7 @@ public sealed partial class RaceSimulation
             ForecastTable forecast = BuildForecast(playerCar, remainingLaps, playerCar.PaceMode);
             double noStopTime = forecast.NoStop;
             ForecastPlan[] pitPlans = Enumerable.Range(1, remainingLaps)
-                .SelectMany(offset => Enum.GetValues<TyreCompound>()
+                .SelectMany(offset => forecast.AfterStop.Keys
                     .Select(tyre => new ForecastPlan(
                         offset,
                         tyre,
@@ -766,11 +766,12 @@ public sealed partial class RaceSimulation
                     remainingLaps))
                 .ToArray();
 
+            double stopGain = noStopTime - bestPitPlan.ProjectedFinishTimeSeconds;
             string recommendation = recommendPit
                 ? FormattableString.Invariant(
-                    $"Pit window L{pitWindowStart}-L{pitWindowEnd}; best lap L{CompletedLaps + bestPitPlan.PitOffset} for {bestPitPlan.Tyre}. Projected gain {noStopTime - bestPitPlan.ProjectedFinishTimeSeconds:0.0}s. Best modeled pace: {recommendedPace}.")
+                    $"Pit window L{pitWindowStart}-L{pitWindowEnd}; best lap L{CompletedLaps + bestPitPlan.PitOffset} for {bestPitPlan.Tyre}. Projected gain {stopGain:0.0}s. Best modeled pace: {recommendedPace}.")
                 : FormattableString.Invariant(
-                    $"Stay out; the best plan with a stop is {bestPitPlan.ProjectedFinishTimeSeconds - noStopTime:0.0}s slower. Best modeled pace: {recommendedPace}.");
+                    $"Stay out: a stop {(stopGain > 0 ? "gains only" : "costs")} {Math.Abs(stopGain):0.0}s. Best modeled pace: {recommendedPace}.");
 
             return new RaceStrategyProjectionSnapshot(
                 playerCar.Entry.DriverName ?? "Unknown driver",
@@ -788,7 +789,10 @@ public sealed partial class RaceSimulation
                 rejoinPosition,
                 nearbyGaps.Length,
                 rivalProjections,
-                recommendation);
+                recommendation)
+            {
+                StopGainSeconds = stopGain
+            };
         }).ToArray();
         _strategyProjectionCacheTick = _currentTick;
         _strategyProjectionCacheTeam = playerTeamName;
@@ -1314,7 +1318,7 @@ public sealed partial class RaceSimulation
     {
         double stopLater = PitLossSeconds + runtime.Entry.PitStopDelta;
         double[] current = StintTimes(runtime, runtime.Tyre, runtime.TyreWear, runtime.LapStartFuel, remainingLaps, pace);
-        var after = Enum.GetValues<TyreCompound>().ToDictionary(
+        var after = PlanCompounds(runtime, remainingLaps).ToDictionary(
             tyre => tyre,
             tyre => StintTimes(runtime, tyre, 0, 100, remainingLaps, pace).Select(time => (Time: time, Stops: 0)).ToArray());
         double[][] stints = after.Values.Select(times => times.Select(item => item.Time).ToArray()).ToArray();

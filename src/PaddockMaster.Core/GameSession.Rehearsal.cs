@@ -35,9 +35,10 @@ public sealed partial class GameSession
         SeasonEvent round = season.Calendar[index];
         SeasonEvent fresh = round with
         {
-            // The tutorial's cards are written for a short race.
-            LapCount = SeasonCalendar.ShortLapCount,
-            Length = RaceLength.Short,
+            // Half distance: the shortest race where a dry stop pays, so the
+            // tutorial can teach one the engineer really asks for.
+            LapCount = SeasonCalendar.Find(round.Name).LapsFor(RaceLength.Half),
+            Length = RaceLength.Half,
             Seed = RehearsalSeed(round.Seed),
             RaceCompleted = false,
             Results = null,

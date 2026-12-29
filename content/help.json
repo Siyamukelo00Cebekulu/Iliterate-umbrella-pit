@@ -40,7 +40,7 @@
         "guide"
       ],
       "body": [
-        "The Tutorial race (season menu) teaches the pit wall in one short race.",
+        "The Tutorial race (season menu) teaches the pit wall in one race.",
         "It is a separate race: nothing in it counts for your career or save.",
         "",
         "HOW IT WORKS",
@@ -140,7 +140,7 @@
         "Inters and wets are slow on a dry track and wear out fast.",
         "Wet weather favours skilled drivers.",
         "When your car is on the wrong tyres the engineer asks on the",
-        "radio: answer `radio <car> 1` to box. A race that starts wet",
+        "radio: answer `radio 1` to box. A race that starts wet",
         "starts on inters or wets."
       ]
     },
@@ -260,7 +260,8 @@
         "A message marked [reply] lists numbered options under it.",
         "Answer with `radio <option>`, e.g. `radio 2`: it goes to the",
         "selected car. When the other car asks, the panel says pick car.",
-        "If you do not answer, the message stops being new after a lap."
+        "A question stays open until you answer it or its moment passes.",
+        "A tyre call is made again every lap, with what it costs you."
       ]
     },
     {
@@ -281,7 +282,8 @@
         "Orders go to the selected car: 1 or 2 picks it.",
         "  run [tyre] [laps]         Out lap, timed laps, then back in",
         "  long run [tyre]           Six laps, on mediums (practice)",
-        "  box or abort              Give up the lap and come in",
+        "  box or abort              Give up the lap and come in; asks",
+        "                            first if the lap is on for the cut",
         "  setup                     Act on the feedback (practice)",
         "  + / -, pace push|std|save Push is quicker, wears more, risks more",
         "  auto                      The team runs this car from now on",

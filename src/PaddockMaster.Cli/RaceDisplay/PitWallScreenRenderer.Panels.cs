@@ -235,7 +235,7 @@ public sealed partial class PitWallScreenRenderer
                 wrapped[^1] = last.TrimEnd() + end;
             }
 
-            lines.AddRange(wrapped.Select(Markup.Escape));
+            lines.AddRange(wrapped.Select(_theme.Header));
             if (pending.QuickOptions is { Count: > 0 } options)
             {
                 lines.AddRange(options.Select((option, index) =>
@@ -262,7 +262,7 @@ public sealed partial class PitWallScreenRenderer
     }
 
     /// <summary>The call waiting for a reply, preferring the selected car's.</summary>
-    private static RadioMessageView? PendingCall(RaceView view)
+    public static RadioMessageView? PendingCall(RaceView view)
     {
         string? selectedDriver = view.OwnCars?
             .FirstOrDefault(car => car.CarNumber == view.SelectedCar)?.DriverName;
@@ -296,7 +296,10 @@ public sealed partial class PitWallScreenRenderer
         // Shorten the name, never the [reply] tag.
         int room = Math.Max(1, innerWidth - lap.Length - 6 - reply.Length);
         string rest = Fit($" {who}", room) + reply;
-        return $"{_theme.Muted(lap)} {_theme.RadioTag(message.Type)}{Markup.Escape(rest)}";
+        // A question stays bright until it is answered.
+        return message.NeedsReply
+            ? $"{_theme.Header(lap)} {_theme.RadioTag(message.Type)}{_theme.Warning(rest)}"
+            : $"{_theme.Muted(lap)} {_theme.RadioTag(message.Type)}{Markup.Escape(rest)}";
     }
 
     private Panel BuildCompactCommandLine(RaceView view, int innerWidth)

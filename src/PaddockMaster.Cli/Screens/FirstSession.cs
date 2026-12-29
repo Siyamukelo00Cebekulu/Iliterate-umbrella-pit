@@ -202,7 +202,7 @@ public sealed class FirstSessionTutorial
             "Press `V` for the team view"),
         TutorialStop.TeamView => new(5, "TEAM VIEW", new[]
             {
-                "Eight tabs, one team: drivers to calendar. {LEFT/RIGHT} flips between",
+                "Nine tabs, one team: drivers to calendar. {LEFT/RIGHT} flips between",
                 "them, and the lit tab is where you are. Each tab lists its own keys."
             },
             "`RIGHT` for the next tab, `ESC` when you are done"),
@@ -289,7 +289,8 @@ public sealed class FirstSessionTutorial
                 "`run soft 3` is three laps on softs. Laps build setup and teach tyres."
             },
             "Type `run soft 3` and press `ENTER`.",
-            (_, now) => now.PitCalls > 0),
+            (_, now) => now.PitCalls > 0,
+            FollowsOn: true),
         new TutorialStep(
             "PACE",
             new[]
@@ -312,22 +313,30 @@ public sealed class FirstSessionTutorial
             "SPEED AND SKIP",
             new[]
             {
-                "`speed 4` runs the clock faster. `skip` hands both cars to the team",
+                "The clock runs at 1x, 2x, 4x or 8x. `skip` hands both cars to the team",
                 "and runs the rest at once, the same as Sim practice at Team HQ."
             },
-            "Press `?` for every order, then `ESC` to close it.",
-            (_, now) => now.HelpOpens > 0 && !now.HelpOpen),
-        // The car has to come back first, so the clock runs while this one waits.
+            "Type `speed 4` and press `ENTER`.",
+            (_, now) => now.SpeedOrders > 0),
+        // The clock runs while this one waits, and the card asks only for the order that works now.
         new TutorialStep(
             "SETUP",
             new[]
             {
-                "After a run the driver names the weakest part. When {YOUR CARS} says",
-                "car 1 is IN GARAGE, `setup` works on that part for four minutes."
+                "After a lap the driver names the weakest part, and the crew can work on",
+                "it for four minutes. Car 1 has to be IN GARAGE under {YOUR CARS} first."
             },
             "Press `1`, type `setup` and press `ENTER`.",
             (_, now) => now.SetupOrders > 0,
-            PausesRace: false),
+            PausesRace: false,
+            Live: (step, now) => now.Setup switch
+            {
+                SetupStage.NeedsRun => step with { Task = "Press `1`, type `run soft` and press `ENTER`: it needs a lap first." },
+                SetupStage.OnFirstLap => step with { Task = "Car 1 is on its first lap: let it finish." },
+                SetupStage.NeedsBox => step with { Task = "Press `1`, type `box` and press `ENTER` to bring car 1 in." },
+                SetupStage.ComingIn => step with { Task = "Car 1 is on its way in." },
+                _ => step
+            }),
         new TutorialStep(
             "KEEP LAPPING",
             new[]
@@ -360,7 +369,8 @@ public sealed class FirstSessionTutorial
                 "you are out. Soft tyres are the quickest over one lap."
             },
             "Type `run soft` and press `ENTER`.",
-            (_, now) => now.PitCalls > 0),
+            (_, now) => now.PitCalls > 0,
+            FollowsOn: true),
         new TutorialStep(
             "BOTH CARS",
             new[]
@@ -377,9 +387,15 @@ public sealed class FirstSessionTutorial
                 "On a lap, {YOUR CARS} shows each sector and the place you are on for.",
                 "Sector colours: purple best of all, green your own best, yellow slower."
             },
-            "Watch the sectors come in; `box` gives up a bad lap.",
+            "Watch the sectors come in.",
             (start, now) => now.Ticks >= start.Ticks + RaceTutorial.TicksBetweenSteps,
-            PausesRace: false),
+            PausesRace: false,
+            Live: (step, now) => now.LapWorthFinishing switch
+            {
+                true => step with { Task = "This lap is on for the cut: let it finish." },
+                false => step with { Task = "This lap misses the cut: `box` gives it up and saves the tyres." },
+                null => step
+            }),
         new TutorialStep(
             "EVERY ROUND",
             new[]

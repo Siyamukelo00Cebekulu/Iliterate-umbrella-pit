@@ -199,7 +199,7 @@ public sealed partial class GameSession
             ? null
             : new SeasonSnapshot(
                 State.Season.Calendar
-                    .Select(seasonEvent => new SeasonEventSnapshot(
+                    .Select((seasonEvent, index) => new SeasonEventSnapshot(
                         seasonEvent.Name,
                         seasonEvent.LapCount,
                         seasonEvent.RaceCompleted,
@@ -210,7 +210,9 @@ public sealed partial class GameSession
                                 seasonEvent.Practice.RatingBonus),
                         seasonEvent.Results,
                         seasonEvent.Weekend,
-                        seasonEvent.Report))
+                        seasonEvent.Report,
+                        // Only the round at hand has a forecast, the one the circuit guide shows.
+                        index == State.Season.CurrentEventIndex ? RaceForecast(seasonEvent) : null))
                     .ToArray(),
                 State.Season.CurrentEventIndex,
                 State.Season.DriverStandings

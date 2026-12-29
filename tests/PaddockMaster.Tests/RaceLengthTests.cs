@@ -132,6 +132,65 @@ public sealed class RaceLengthTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(RaceLength.Short, false)]
+    [InlineData(RaceLength.Half, true)]
+    [InlineData(RaceLength.Full, true)]
+    public void TheEngineerAsksForStopsOnlyAtDistancesWhereTheyPay(RaceLength length, bool asks)
+    {
+        // Silverstone in the dry: one car makes the stops it is advised to, then never stops.
+        // A stop can rejoin in traffic and lose a single race, so the gain is judged on average.
+        var gains = new List<double>();
+        for (int seed = 1; seed <= 12; seed++)
+        {
+            RaceSimulation advised = StopRace(length, seed);
+            int stops = 0;
+            while (advised.Status != RaceStatus.Finished)
+            {
+                int lap = advised.CurrentTick / RaceSimulation.SectorsPerLap;
+                if (advised.CurrentTick % RaceSimulation.SectorsPerLap == 0 && lap < advised.LapCount - 2 &&
+                    advised.GetStrategyProjections("Player")[0] is { PlannedStops: > 0 } advice &&
+                    advice.RecommendedPitLap == lap + 1)
+                {
+                    advised.QueueCommand(new PitCommand(advice.RecommendedTyre, "Player"), advised.CurrentTick + 1);
+                    stops++;
+                }
+
+                advised.Step();
+            }
+
+            Assert.Equal(asks, stops > 0);
+            if (asks)
+            {
+                RaceSimulation stayedOut = StopRace(length, seed);
+                stayedOut.RunToEnd();
+                gains.Add(Time(stayedOut) - Time(advised));
+            }
+        }
+
+        if (asks)
+        {
+            Assert.True(gains.Average() > 2, $"The advised stops gain {gains.Average():0.0}s on average.");
+        }
+
+        static double Time(RaceSimulation race) =>
+            race.GetSnapshot().Cars!.Single(car => car.TeamName == "Player").TotalTimeSeconds;
+    }
+
+    private static RaceSimulation StopRace(RaceLength length, int seed)
+    {
+        Circuit track = SeasonCalendar.Find("Silverstone");
+        RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(seed)
+            .Select((entry, index) => entry with { TeamName = index == 0 ? "Player" : entry.TeamName, DriverName = $"Driver {index}" })
+            .ToArray();
+        // No breakdowns or crashes, so the only difference is the stops.
+        var race = new RaceSimulation(entries, track.LapsFor(length), seed, track.Character,
+            RaceSettings.Full("Player").At(length) with { Weather = false, RaceControl = false });
+        race.RunQualifying();
+        race.Start();
+        return race;
+    }
+
     private static NamePools TestPools() => new(
         Enumerable.Range(1, 12).Select(index => $"Team {index}").ToArray(),
         Enumerable.Range(1, 20).Select(index => $"Driver {index}").ToArray(),

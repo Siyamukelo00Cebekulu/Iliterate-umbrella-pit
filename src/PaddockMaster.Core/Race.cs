@@ -268,7 +268,11 @@ public sealed record RaceStrategyProjectionSnapshot(
     int? RejoinPosition,
     int CarsWithinTwoSecondsAtRejoin,
     IReadOnlyList<RivalPitProjectionSnapshot> RivalProjections,
-    string Recommendation);
+    string Recommendation)
+{
+    /// <summary>What the best plan with a stop gains on staying out to the flag; below zero when staying out is quicker.</summary>
+    public double StopGainSeconds { get; init; }
+}
 
 public sealed record RivalPitProjectionSnapshot(
     string DriverName,
