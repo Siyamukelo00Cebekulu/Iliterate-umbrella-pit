@@ -209,6 +209,47 @@ public sealed class PitWallCommandController
         return Execute(parsed, WithSelectedCar(command));
     }
 
+    /// <summary>
+    /// Yes or no from the player: to leaving the race while that is being
+    /// asked, otherwise to the engineer, for whichever car the question is about.
+    /// </summary>
+    public CommandProcessingResult Answer(bool yes)
+    {
+        lock (_sync)
+        {
+            if (_quitArmed && !yes)
+            {
+                _quitArmed = false;
+                _feedback = "STAYING IN THE RACE";
+                return new CommandProcessingResult(new CommandParseResult(null, null, null), null, _feedback);
+            }
+        }
+
+        PitWallCommand command = IsQuitArmed ? new QuitRaceCommand() : new AnswerRadioCommand(SelectedCar, yes);
+        return Execute(new CommandParseResult(command, null, null), command);
+    }
+
+    /// <summary>True while the player is being asked whether to leave the race.</summary>
+    public bool IsQuitArmed
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _quitArmed;
+            }
+        }
+    }
+
+    /// <summary>True while a pit call for the car is waiting to be served.</summary>
+    public bool HasPitCall(int carNumber)
+    {
+        lock (_sync)
+        {
+            return _pendingPits.ContainsKey(carNumber);
+        }
+    }
+
     public void SetInitialSpeed(int speedMultiplier)
     {
         _ = RacePacer.GetTickInterval(speedMultiplier);
@@ -312,7 +353,7 @@ public sealed class PitWallCommandController
                 else
                 {
                     armQuit = true;
-                    status = "QUIT? Both cars retire (DNF). Type `quit` again to confirm.";
+                    status = "QUIT? Both cars retire (DNF). Press Y to leave, N to stay.";
                 }
             }
 
@@ -387,6 +428,7 @@ public sealed class PitWallCommandController
             SetFuelMixCommand { CarNumber: null } fuel => fuel with { CarNumber = car },
             BattleCommand { CarNumber: null } battle => battle with { CarNumber = car },
             ReplyToRadioCommand { CarNumber: null } reply => reply with { CarNumber = car },
+            AnswerRadioCommand { CarNumber: null } answer => answer with { CarNumber = car },
             _ => command
         };
     }

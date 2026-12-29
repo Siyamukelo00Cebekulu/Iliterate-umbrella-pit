@@ -263,14 +263,12 @@ public sealed partial class PitWallScreenRenderer
     {
         RadioMessageView[] messages = view.Radio?.Messages.ToArray() ?? Array.Empty<RadioMessageView>();
         RadioMessageView? pending = PendingCall(view);
-        string title = $"RADIO{Dot}{view.Radio?.UnreadCount ?? 0} UNREAD{ReplyHint(view, pending)}";
+        string title = $"RADIO{Dot}{view.Radio?.UnreadCount ?? 0} UNREAD{ReplyHint(pending)}";
         var lines = new List<string>();
         if (pending is not null)
         {
             string heading = RadioHeading(pending, inner);
-            string[] options = (pending.QuickOptions ?? Array.Empty<string>())
-                .Select((option, index) => _theme.Header($"{index + 1} {option}"))
-                .ToArray();
+            string[] options = ReplyOptions(pending).Select(_theme.Header).ToArray();
             List<string> choices = Flow(options, inner);
             int room = Math.Max(1, height - choices.Count);
             // The call follows its heading when there is width for it.

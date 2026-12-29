@@ -1,5 +1,6 @@
 using System.Globalization;
 using PaddockMaster.Cli.RaceDisplay;
+using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Iso;
 using PaddockMaster.Cli.Title;
 using PaddockMaster.Core;
@@ -17,7 +18,8 @@ public sealed record SessionScreenState(
     int Speed = 1,
     IReadOnlyList<string>? Messages = null,
     double SectorFraction = 0,
-    RaceCamera Camera = RaceCamera.Circuit);
+    RaceCamera Camera = RaceCamera.Circuit,
+    OrderMenuView? Menu = null);
 
 /// <summary>
 /// The practice and qualifying screen, 80x24 and up, laid out like the race's
@@ -91,8 +93,8 @@ public sealed partial class SessionScreenRenderer
     {
         // The most dispensable first: the help lists them all.
         var hints = kind == SessionKind.Practice
-            ? new List<string> { "? help", "1/2 car", "run soft 3", "long run", "box", "setup", "+/- pace", "Space pause", "speed 4", "skip" }
-            : new List<string> { "? help", "1/2 car", "run soft", "abort lap", "box", "+/- pace", "Space pause", "speed 4", "skip" };
+            ? new List<string> { "Enter orders", "? help", "1/2 car", "run soft 3", "long run", "box", "setup", "+/- pace", "Space pause", "speed 4", "skip" }
+            : new List<string> { "Enter orders", "? help", "1/2 car", "run soft", "abort lap", "box", "+/- pace", "Space pause", "speed 4", "skip" };
         foreach (string spare in new[] { "speed 4", "skip", "box", "Space pause", "+/- pace" })
         {
             if (string.Join("  ", hints).Length <= width)
@@ -148,6 +150,11 @@ public sealed partial class SessionScreenRenderer
     private string CommandRow(TrackSessionSnapshot snapshot, SessionScreenState state, int width)
     {
         string prompt = $"CAR {state.SelectedCar} >";
+        if (state.Menu is OrderMenuView menu && !snapshot.Finished)
+        {
+            return _theme.Header(prompt) + " " + OrderMenu.Draw(_theme, menu, width - prompt.Length - 1);
+        }
+
         string typed = $" {state.Input}{(snapshot.Finished ? string.Empty : "_")}  ";
         int room = Math.Max(0, width - prompt.Length - typed.Length);
         string status = snapshot.Finished

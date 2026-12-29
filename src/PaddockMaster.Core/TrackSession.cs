@@ -180,6 +180,9 @@ public sealed class TrackSession
     private readonly List<ScheduledSessionCommand> _history = new();
     private readonly List<SessionEvent> _events = new();
     private readonly Dictionary<TyreCompound, (double Best, int Laps)> _learning = new();
+
+    /// <summary>The most timed laps one run can have.</summary>
+    public static int MaxRunLaps(SessionKind kind) => kind == SessionKind.Practice ? MaximumRunLaps : MaximumQualifyingLaps;
     private readonly List<TyreReading> _readings;
     private readonly IReadOnlyDictionary<string, int> _setupGain;
     private int _eventCursor;
@@ -428,7 +431,7 @@ public sealed class TrackSession
                     return $"{car.Entry.DriverName} is already on track.";
                 }
 
-                int maxLaps = Kind == SessionKind.Practice ? MaximumRunLaps : MaximumQualifyingLaps;
+                int maxLaps = MaxRunLaps(Kind);
                 if (run.Laps < 1 || run.Laps > maxLaps)
                 {
                     return $"A run is 1 to {maxLaps} laps.";

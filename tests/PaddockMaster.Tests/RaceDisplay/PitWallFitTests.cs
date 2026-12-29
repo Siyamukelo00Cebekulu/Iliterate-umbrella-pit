@@ -145,8 +145,8 @@ public sealed class PitWallFitTests
         string output = string.Join('\n', Render(view, 80, 24, PitWallScreenFocus.PitWall));
 
         Assert.Contains("…", output);
-        Assert.Contains("1 Box this lap", output);
-        Assert.Contains("2 Stay out", output);
+        Assert.Contains("Y Box this lap", output);
+        Assert.Contains("N Stay out", output);
     }
 
     [Theory]

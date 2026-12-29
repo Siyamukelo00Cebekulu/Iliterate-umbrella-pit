@@ -94,6 +94,8 @@ public sealed class CommandParserTests
     [InlineData('p', RaceHotkeyAction.Unknown)]
     [InlineData('s', RaceHotkeyAction.Unknown)]
     [InlineData('q', RaceHotkeyAction.Unknown)]
+    [InlineData('y', RaceHotkeyAction.AnswerYes)]
+    [InlineData('N', RaceHotkeyAction.AnswerNo)]
     public void HotkeyMapRecognizesRaceActions(char key, RaceHotkeyAction expected)
     {
         Assert.Equal(
@@ -297,7 +299,7 @@ public sealed class CommandParserTests
         controller.Process("quit");
         controller.ExpireFeedback(20);
         controller.ExpireFeedback(60);
-        Assert.Contains("again to confirm", controller.Feedback);
+        Assert.Contains("Press Y to leave", controller.Feedback);
     }
 
     [Fact]

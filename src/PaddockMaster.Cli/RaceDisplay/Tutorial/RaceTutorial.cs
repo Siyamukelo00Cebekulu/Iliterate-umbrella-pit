@@ -34,7 +34,8 @@ public sealed record TutorialSignals(
     bool? LapWorthFinishing = null,
     int? StopCallCar = null,
     double RaceDone = 0,
-    IReadOnlyList<int>? RetiredCars = null);
+    IReadOnlyList<int>? RetiredCars = null,
+    int MenuOpens = 0);
 
 /// <summary>What car 1 needs before the crew can change its setup.</summary>
 public enum SetupStage
@@ -263,6 +264,15 @@ public sealed class RaceTutorial
             "Press `+` or `-` to change the selected car's pace.",
             (_, now) => now.PaceChanges > 0),
         new TutorialStep(
+            "ORDERS",
+            new[]
+            {
+                "`ENTER` on an empty line lists the orders for the selected car: the arrows",
+                "choose, `ESC` goes back. You can also type one, such as `box soft`."
+            },
+            "Press `ENTER` to open the orders.",
+            (_, now) => now.MenuOpens > 0),
+        new TutorialStep(
             "THE PIT WALL SCREEN",
             new[]
             {
@@ -333,7 +343,7 @@ public sealed class RaceTutorial
             "The engineer wants a car in: the call is in {RADIO}, with what it gains.",
             "A stop costs about 20s, but worn or wrong tyres lose more than that."
         },
-        "Type `radio 1` and press `ENTER` to box.",
+        "Press `Y` to box, or `N` to stay out.",
         (start, now) => start.PitCalls > 0 || RunningCar(now) is null ||
             (start.StopCallCar is null
                 ? now.PitCalls > 0 && now.OpenPitCar is null
@@ -343,9 +353,10 @@ public sealed class RaceTutorial
 
     private static TutorialStep LivePitStops(TutorialStep step, TutorialSignals now)
     {
-        if (now.StopCallCar is int asked)
+        // The answer goes to the car that asked, so there is no car to pick first.
+        if (now.StopCallCar is not null)
         {
-            return step with { Task = OrderTo(asked, now, "radio 1", " to box.") };
+            return step;
         }
 
         int car = now.OpenPitCar ?? RunningCar(now) ?? now.SelectedCar;
@@ -356,14 +367,14 @@ public sealed class RaceTutorial
                 "No stop pays off in this race, so the engineer has not asked for one.",
                 "Practise the call: order a stop, then take it back while there is time."
             },
-            Task = OrderTo(car, now, now.PitCalls > 0 ? "pit cancel" : "pit in 5 hard", ".")
+            Task = OrderTo(car, now, now.PitCalls > 0 ? "pit cancel" : "pit in 5 hard")
         };
     }
 
-    private static string OrderTo(int car, TutorialSignals now, string order, string end) =>
+    private static string OrderTo(int car, TutorialSignals now, string order) =>
         car == now.SelectedCar
-            ? $"Type `{order}` and press `ENTER`{end}"
-            : $"Press `{car}`, type `{order}` and press `ENTER`{end}";
+            ? $"Type `{order}` and press `ENTER`."
+            : $"Press `{car}`, type `{order}` and press `ENTER`.";
 
     /// <summary>The selected car, or the other one when that has retired.</summary>
     private static int? RunningCar(TutorialSignals now) =>

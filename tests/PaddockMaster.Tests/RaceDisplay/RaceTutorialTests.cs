@@ -120,6 +120,7 @@ public sealed class RaceTutorialTests
 
     [Theory]
     [InlineData("PACE")]
+    [InlineData("ORDERS")]
     [InlineData("PIT STOPS")]
     [InlineData("RACE SPEED")]
     [InlineData("HELP")]
@@ -130,6 +131,7 @@ public sealed class RaceTutorialTests
         TutorialSignals before = Signals(ticks: 10, paused: true, speed: 4);
         TutorialSignals done = Signals(ticks: 10, paused: true, speed: 4, pace: 1, pits: 1, helps: 1, speedOrders: 1);
 
+        done = done with { MenuOpens = 1 };
         Assert.False(step.Done(before, before));
         Assert.True(step.Done(done, done));
     }
@@ -137,7 +139,7 @@ public sealed class RaceTutorialTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    public void ThePitLessonWaitsForTheEngineerAndNamesTheCarThatAsked(int car)
+    public void ThePitLessonWaitsForTheEngineerAndAsksForOneKey(int car)
     {
         RaceTutorial tutorial = PitLesson();
         TutorialSignals running = Signals(ticks: 21, car: car);
@@ -149,12 +151,12 @@ public sealed class RaceTutorialTests
 
         TutorialSignals asked = running with { Ticks = 30, StopCallCar = car };
         Assert.Equal(TutorialRequest.Pause, tutorial.Update(asked));
-        Assert.Equal("Type `radio 1` and press `ENTER` to box.", tutorial.Card!.Task);
+        Assert.Equal("Press `Y` to box, or `N` to stay out.", tutorial.Card!.Task);
 
-        // With the other car picked, the card says to go to the one that was asked.
+        // The answer goes to the car that asked, so the card is the same with the other one picked.
         asked = asked with { Paused = true };
         tutorial.Update(asked with { SelectedCar = 3 - car });
-        Assert.StartsWith($"Press `{car}`, type `radio 1`", tutorial.Card!.Task);
+        Assert.Equal("Press `Y` to box, or `N` to stay out.", tutorial.Card!.Task);
 
         Assert.Equal(TutorialRequest.Resume, tutorial.Update(asked with { PitCalls = 1, OpenPitCar = car }));
     }
@@ -273,7 +275,7 @@ public sealed class RaceTutorialTests
         Assert.StartsWith("╚", lines[^1]);
         Assert.All(lines, line => Assert.True(line.Length <= 80, line));
         string output = string.Join('\n', lines);
-        Assert.Contains("TUTORIAL · 1/10 · THE RACE", output);
+        Assert.Contains("TUTORIAL · 1/11 · THE RACE", output);
         Assert.Contains("Press SPACE to start the race.", output);
         Assert.Contains("TIMING", output);
     }
@@ -310,13 +312,13 @@ public sealed class RaceTutorialTests
         Press("THE RACE", Char(' '));
         Press("YOUR CARS", Char('2'));
         Press("PACE", Char('+'));
+        Press("ORDERS", Key(ConsoleKey.Enter));
         Press("THE PIT WALL SCREEN", Key(ConsoleKey.F2));
         Press("BACK TO THE RACE", Key(ConsoleKey.F1));
         Press("RACE SPEED", Type("speed 4"));
         Press("HELP", Char('?'));
         script.Add((() => host?.IsHelpOpen == true, Key(ConsoleKey.Escape)));
-        // The engineer asks for car 2 in both of these races, and it is selected.
-        Press("PIT STOPS", Type("radio 1"));
+        Press("PIT STOPS", Char('y'));
 
         host = RaceViewer.CreateTutorialHost(
             console,
@@ -334,7 +336,7 @@ public sealed class RaceTutorialTests
         Assert.True(host.Tutorial!.IsFinished);
         Assert.Contains("CHEQUERED FLAG", console.Output);
         Assert.Matches(stop, console.Output);
-        Assert.Contains("TUTORIAL · 10/10 · YOU'RE READY", console.Output);
+        Assert.Contains("TUTORIAL · 11/11 · YOU'RE READY", console.Output);
     }
 
     [Fact]
@@ -361,6 +363,7 @@ public sealed class RaceTutorialTests
                 .Concat(Type("pit now hard"))
                 .Append(Char(' '))
                 .ToArray());
+        Press("ORDERS", Key(ConsoleKey.Enter));
         Press("THE PIT WALL SCREEN", Key(ConsoleKey.F2));
         Press("BACK TO THE RACE", Key(ConsoleKey.F1));
         Press("HELP", Char('?'));
@@ -379,12 +382,12 @@ public sealed class RaceTutorialTests
         await host.RunAsync(4).WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.True(host.Tutorial!.IsFinished);
-        Assert.Contains("TUTORIAL · 10/10 · YOU'RE READY", console.Output);
-        Assert.DoesNotContain("TUTORIAL · 2/10 · YOUR CARS", console.Output);
-        Assert.DoesNotContain("TUTORIAL · 3/10 · PACE", console.Output);
-        Assert.DoesNotContain("TUTORIAL · 6/10 · RACE SPEED", console.Output);
-        Assert.DoesNotContain("TUTORIAL · 8/10 · WAIT FOR THE CALL", console.Output);
-        Assert.DoesNotContain("TUTORIAL · 9/10 · PIT STOPS", console.Output);
+        Assert.Contains("TUTORIAL · 11/11 · YOU'RE READY", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 2/11 · YOUR CARS", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 3/11 · PACE", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 7/11 · RACE SPEED", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 9/11 · WAIT FOR THE CALL", console.Output);
+        Assert.DoesNotContain("TUTORIAL · 10/11 · PIT STOPS", console.Output);
     }
 
     private static ConsoleKeyInfo Char(char value) => new(value, ConsoleKey.NoName, false, false, false);

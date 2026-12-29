@@ -1,6 +1,7 @@
 using System.Text;
 using System.Threading.Channels;
 using PaddockMaster.Cli.Help;
+using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Iso;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
 using PaddockMaster.Cli.RaceDisplay.Session;
@@ -62,6 +63,7 @@ public sealed class SessionScreenHost
     private int _setupOrders;
     private int _feedbackTick;
     private (int Car, int Laps)? _boxArmed;
+    private readonly OrderMenu _menu = new();
     private readonly StringBuilder _buffer = new();
     private readonly List<string> _messages = new();
     private string? _feedback;
@@ -128,7 +130,8 @@ public sealed class SessionScreenHost
             return new SessionInput();
         }
 
-        string verb = words[0];
+        // The race's word for coming in works here too.
+        string verb = words[0] == "pit" ? "box" : words[0];
         string[] rest = words[1..];
         if (verb is "?" or "help" or "h")
         {
@@ -320,7 +323,7 @@ public sealed class SessionScreenHost
 
     /// <summary>
     /// A qualifying lap that is on for the cut is not thrown away by one word:
-    /// the first `box` asks, the second on the same lap brings the car in.
+    /// the first `box` asks, and Y or a second `box` on the same lap brings the car in.
     /// </summary>
     private bool AsksBeforeBoxing()
     {
@@ -334,7 +337,7 @@ public sealed class SessionScreenHost
 
         _boxArmed = (SelectedCar, car.Laps);
         int? place = snapshot.PlayerCars.First(item => item.CarNumber == SelectedCar).PredictedPosition;
-        _feedback = $"{SessionScreenRenderer.ShortName(car.DriverName)} is on for P{place}. Type box again to give the lap up.";
+        _feedback = $"{SessionScreenRenderer.ShortName(car.DriverName)} is on for P{place}. Give the lap up? Press Y or N.";
         return true;
     }
 
@@ -452,6 +455,8 @@ public sealed class SessionScreenHost
                         if (Volatile.Read(ref _ticks) - _feedbackTick >= FeedbackTicks)
                         {
                             _feedback = null;
+                            // The question is gone from the screen, so Y no longer answers it.
+                            _boxArmed = null;
                         }
                     }
 
@@ -539,7 +544,8 @@ public sealed class SessionScreenHost
         _speed,
         _messages,
         _pacer.SectorProgress,
-        _camera);
+        _camera,
+        _menu.View(OrderMenu.ForSession(_session.GetSnapshot(), SelectedCar)));
 
     private IRenderable Frame()
     {
@@ -656,9 +662,18 @@ public sealed class SessionScreenHost
             return;
         }
 
+        if (_menu.IsOpen && HandleMenuKey(key))
+        {
+            return;
+        }
+
         bool empty = _buffer.Length == 0;
         switch (key.Key)
         {
+            case ConsoleKey.Enter when string.IsNullOrWhiteSpace(_buffer.ToString()):
+                _buffer.Clear();
+                _menu.Open();
+                return;
             case ConsoleKey.Enter:
                 string line = _buffer.ToString();
                 _buffer.Clear();
@@ -691,10 +706,62 @@ public sealed class SessionScreenHost
             return;
         }
 
+        if (empty && char.ToLowerInvariant(key.KeyChar) is 'y' or 'n')
+        {
+            Answer(char.ToLowerInvariant(key.KeyChar) == 'y');
+            return;
+        }
+
         if (!char.IsControl(key.KeyChar) && _buffer.Length < 60)
         {
             _buffer.Append(key.KeyChar);
         }
+    }
+
+    /// <summary>As in the race: a car key goes back to the first list, and typing closes the menu.</summary>
+    private bool HandleMenuKey(ConsoleKeyInfo key)
+    {
+        if (_menu.Handle(key, OrderMenu.ForSession(_session.GetSnapshot(), SelectedCar)) is OrderMenuResult picked)
+        {
+            if (picked.Order is not null)
+            {
+                Submit(picked.Order);
+            }
+
+            return true;
+        }
+
+        if (key.KeyChar is '1' or '2')
+        {
+            _menu.Reset();
+        }
+        else if (!char.IsControl(key.KeyChar) && key.KeyChar is not (' ' or '?' or '+' or '=' or '-'))
+        {
+            _menu.Close();
+        }
+
+        return false;
+    }
+
+    /// <summary>Y or N to the question about giving up a good lap.</summary>
+    private void Answer(bool yes)
+    {
+        if (_boxArmed is null)
+        {
+            _feedback = "There is no question to answer.";
+        }
+        else if (yes)
+        {
+            Submit("box");
+            return;
+        }
+        else
+        {
+            _boxArmed = null;
+            _feedback = "Staying out on this lap.";
+        }
+
+        _feedbackTick = Volatile.Read(ref _ticks);
     }
 
     private void OpenHelp(string? topic)

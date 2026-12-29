@@ -65,9 +65,9 @@ public static class CommandFeedback
             SetTeamOrdersCommand { Order: TeamOrder.Swap } => "Team order: swap places.",
             SetTeamOrdersCommand { Order: TeamOrder.LetThrough } => "Team order: let the faster car through.",
             SetTeamOrdersCommand => "Team order: hold position.",
-            ReplyToRadioCommand reply => submission.Order is PitWallCommand order
+            ReplyToRadioCommand or AnswerRadioCommand => submission.Order is PitWallCommand order
                 ? Describe(order, submission)
-                : Car(reply.CarNumber, submission.KeepsPace ? "keeping this pace" : "staying out"),
+                : Car(null, submission.KeepsPace ? "keeping this pace" : "staying out"),
             SetRaceSpeedCommand speed => $"Race speed {speed.Multiplier}x.",
             SkipToEndCommand => "Running to the flag.",
             _ => "Done."

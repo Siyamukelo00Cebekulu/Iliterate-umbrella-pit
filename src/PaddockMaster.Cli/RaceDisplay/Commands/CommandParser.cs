@@ -54,9 +54,18 @@ public static class CommandParser
                 : Failure("Quit does not take arguments.", "Type `quit` to leave the race (both cars retire).");
         }
 
+        // `box` is the word practice and qualifying use: here it is a pit call now.
+        if (tokens[0].Length >= 2 && "box".StartsWith(tokens[0], StringComparison.OrdinalIgnoreCase))
+        {
+            string[] rest = tokens[1..];
+            bool timed = rest.Length > 0 && (IsCarNumber(rest[0]) ||
+                new[] { "now", "in", "cancel" }.Contains(rest[0], StringComparer.OrdinalIgnoreCase));
+            return ParsePit((timed ? new[] { "pit" } : new[] { "pit", "now" }).Concat(rest).ToArray());
+        }
+
         if (!TryResolve(tokens[0], CommandNames, out string? command, out string? error))
         {
-            return Failure(error!, "Use one of: pit, pace, batt, fuel, attack, defend, orders, radio, speed, skip, pause, resume, quit, help.");
+            return Failure(error!, "Use one of: pit or box, pace, batt, fuel, attack, defend, orders, radio, speed, skip, pause, resume, quit, help.");
         }
 
         return command switch

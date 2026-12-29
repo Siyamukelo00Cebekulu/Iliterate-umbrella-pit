@@ -19,6 +19,8 @@ public sealed class RaceSimulationSession : IRaceSession
     /// <summary>Laps before a weather call the player turned down is made again.</summary>
     private const int AskAgainLaps = 3;
 
+    private const string NoQuestion = "The engineer has no question waiting.";
+
     /// <summary>The reply that turns down a change of pace.</summary>
     private const string KeepPace = "Keep this pace";
 
@@ -285,6 +287,7 @@ public sealed class RaceSimulationSession : IRaceSession
                 PitCallCommand pit => SubmitPitCall(pit),
                 CancelPitCallCommand cancel => CancelPitCall(cancel),
                 ReplyToRadioCommand reply => ReplyToRadio(reply),
+                AnswerRadioCommand answer => AnswerRadio(answer),
                 SkipToEndCommand => SkipToEnd(),
                 _ => Reject(
                     "This command is not supported by the current race simulation.")
@@ -1062,6 +1065,16 @@ public sealed class RaceSimulationSession : IRaceSession
         return new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted, DriverName: driverName);
     }
 
+    /// <summary>Yes is the first option, what the engineer asked for; no is the last.</summary>
+    private RaceCommandSubmission AnswerRadio(AnswerRadioCommand command)
+    {
+        int car = command.CarNumber ?? 1;
+        RadioHistoryEntry? entry = OpenQuestion(car) ?? _radioHistory.LastOrDefault(item => item.Message.NeedsReply);
+        return entry is null
+            ? Reject(NoQuestion)
+            : ReplyToRadio(new ReplyToRadioCommand(entry.CarNumber, command.Yes ? 1 : entry.Actions.Count));
+    }
+
     private RaceCommandSubmission ReplyToRadio(ReplyToRadioCommand command)
     {
         int car = command.CarNumber ?? 1;
@@ -1075,15 +1088,16 @@ public sealed class RaceSimulationSession : IRaceSession
             entry.CarNumber == car && entry.Message.NeedsReply);
         if (historyIndex < 0)
         {
-            // The question is the other car's: say which car to pick.
-            RadioHistoryEntry? waiting = _radioHistory.LastOrDefault(entry =>
-                entry.CarNumber != car && entry.Message.NeedsReply);
-            return Reject(waiting is { CarNumber: int other }
-                ? $"Car {car} has no question waiting. Car {other} does: press {other}, then `radio {command.OptionNumber}`."
-                : "There is no active radio recommendation for that car.");
+            // The question is the other car's: the answer goes there.
+            historyIndex = _radioHistory.FindLastIndex(entry => entry.Message.NeedsReply);
+            if (historyIndex < 0)
+            {
+                return Reject(NoQuestion);
+            }
         }
 
         RadioHistoryEntry entry = _radioHistory[historyIndex];
+        car = entry.CarNumber;
         if (command.OptionNumber < 1 ||
             command.OptionNumber > entry.Actions.Count)
         {

@@ -42,6 +42,8 @@ public sealed class PitWallScreenHost
     private int _secondCarCalls;
     private int _speedOrders;
     private int _helpOpens;
+    private int _menuOpens;
+    private readonly OrderMenu _menu = new();
 
     public PitWallScreenHost(
         IAnsiConsole console,
@@ -95,6 +97,13 @@ public sealed class PitWallScreenHost
             OpenHelp(help.Topic);
         }
 
+        CountOrder(result);
+        return result;
+    }
+
+    /// <summary>Keeps the counts the tutorial judges its steps on.</summary>
+    private void CountOrder(CommandProcessingResult result)
+    {
         if (result.Succeeded)
         {
             // An answer to the engineer counts as the order it gave.
@@ -116,8 +125,6 @@ public sealed class PitWallScreenHost
                     break;
             }
         }
-
-        return result;
     }
 
     public PitWallScreenFocus Focus => _focus;
@@ -360,6 +367,7 @@ public sealed class PitWallScreenHost
             SectorFraction = _pacer.SectorProgress,
             Camera = _camera
         };
+        view = view with { Menu = _menu.View(MenuFor(view)) };
         _lastView = view;
         if (_help?.IsOpen == true)
         {
@@ -428,7 +436,8 @@ public sealed class PitWallScreenHost
             OpenPitCar: _commandController.CarWithOpenPitCall(Volatile.Read(ref _ticks)),
             StopCallCar: CarAskedToStop(_lastView),
             RaceDone: _lastView is { TotalLaps: > 0 } view ? view.CurrentLap / (double)view.TotalLaps : 0,
-            RetiredCars: RetiredCars(_lastView)));
+            RetiredCars: RetiredCars(_lastView),
+            MenuOpens: Volatile.Read(ref _menuOpens)));
         if (request == TutorialRequest.Pause)
         {
             _commandController.SetPaused(true);
@@ -464,8 +473,18 @@ public sealed class PitWallScreenHost
             return;
         }
 
+        if (_menu.IsOpen && HandleMenuKey(key))
+        {
+            return;
+        }
+
         switch (key.Key)
         {
+            case ConsoleKey.Enter when string.IsNullOrWhiteSpace(_commandBuffer.ToString()):
+                _commandBuffer.Clear();
+                _menu.Open();
+                Interlocked.Increment(ref _menuOpens);
+                return;
             case ConsoleKey.Enter:
                 SubmitBuffer();
                 return;
@@ -519,6 +538,45 @@ public sealed class PitWallScreenHost
         }
     }
 
+    private Func<int, OrderMenuLevel> MenuFor(RaceView view)
+    {
+        int car = _commandController.SelectedCar;
+        return OrderMenu.ForRace(view, car, _commandController.HasPitCall(car));
+    }
+
+    /// <summary>
+    /// A key while the order menu is open. Picking a car goes back to the first
+    /// list, and starting to type closes the menu; both then act as usual.
+    /// </summary>
+    private bool HandleMenuKey(ConsoleKeyInfo key)
+    {
+        if (_lastView is not null && _menu.Handle(key, MenuFor(_lastView)) is OrderMenuResult picked)
+        {
+            if (picked.Order is not null)
+            {
+                SubmitLine(picked.Order);
+            }
+            else if (picked.Note is not null)
+            {
+                _commandController.SetFeedback(picked.Note);
+            }
+
+            return true;
+        }
+
+        if (HotkeyMap.Map(key) is RaceHotkeyAction.SelectCarOne or RaceHotkeyAction.SelectCarTwo)
+        {
+            _menu.Reset();
+        }
+        else if (!char.IsControl(key.KeyChar) &&
+            HotkeyMap.Map(key) is RaceHotkeyAction.Unknown or RaceHotkeyAction.AnswerYes or RaceHotkeyAction.AnswerNo)
+        {
+            _menu.Close();
+        }
+
+        return false;
+    }
+
     private bool HandleLineStartKey(RaceHotkeyAction action)
     {
         int availableCars = _lastView?.OwnCars?.Count ?? 0;
@@ -529,6 +587,10 @@ public sealed class PitWallScreenHost
                 return true;
             case RaceHotkeyAction.SelectCarTwo:
                 _commandController.SelectCar(2, availableCars);
+                return true;
+            case RaceHotkeyAction.AnswerYes:
+            case RaceHotkeyAction.AnswerNo:
+                CountOrder(_commandController.Answer(action == RaceHotkeyAction.AnswerYes));
                 return true;
             case RaceHotkeyAction.IncreasePace:
             case RaceHotkeyAction.DecreasePace:
@@ -561,8 +623,14 @@ public sealed class PitWallScreenHost
     private void SubmitBuffer()
     {
         string input = _commandBuffer.ToString();
-        SubmitCommand(input);
         _commandBuffer.Clear();
+        SubmitLine(input);
+    }
+
+    /// <summary>Sends an order, typed or picked from the menu, and remembers it for the Up key.</summary>
+    private void SubmitLine(string input)
+    {
+        SubmitCommand(input);
         if (!string.IsNullOrWhiteSpace(input) &&
             (_commandHistory.Count == 0 || _commandHistory[^1] != input))
         {

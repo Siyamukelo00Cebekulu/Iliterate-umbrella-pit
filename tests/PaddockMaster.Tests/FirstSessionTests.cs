@@ -661,7 +661,7 @@ public sealed class FirstSessionTests : IDisposable
         // Few cars have a time this early, so the first lap is inside the cut.
         Assert.True(track.GetSnapshot().LapWorthFinishing(1));
         host.Submit("box");
-        Assert.Contains("Type box again to give the lap up.", host.Feedback);
+        Assert.Contains("Give the lap up? Press Y or N.", host.Feedback);
         Assert.DoesNotContain(track.CommandHistory, item => item.Command is SessionAbortCommand);
 
         host.Submit("box");

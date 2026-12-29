@@ -1,3 +1,4 @@
+using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Commentary;
 using PaddockMaster.Cli.RaceDisplay.Iso;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
@@ -50,7 +51,8 @@ public sealed record RaceView(
     IReadOnlyList<MapCarView>? MapCars = null,
     double SectorFraction = 0,
     bool OnGrid = false,
-    RaceCamera Camera = RaceCamera.Circuit);
+    RaceCamera Camera = RaceCamera.Circuit,
+    OrderMenuView? Menu = null);
 
 /// <summary>A running car on the track map: <see cref="Laps"/> is how far it has gone (only the fraction is drawn).</summary>
 public sealed record MapCarView(

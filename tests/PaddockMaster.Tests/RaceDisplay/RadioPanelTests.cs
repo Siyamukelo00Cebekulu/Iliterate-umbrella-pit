@@ -44,8 +44,8 @@ public sealed class RadioPanelTests
         Assert.Contains("1 UNREAD", console.Output);
         Assert.Contains("DRV", console.Output);
         Assert.Contains("[reply]", console.Output);
-        Assert.Contains("1 Box this lap", console.Output);
-        Assert.Contains("2 Stay out", console.Output);
-        Assert.Contains("3 Manage tyres", console.Output);
+        Assert.Contains("Y Box this lap", console.Output);
+        Assert.Contains("radio 2 Stay out", console.Output);
+        Assert.Contains("N Manage tyres", console.Output);
     }
 }

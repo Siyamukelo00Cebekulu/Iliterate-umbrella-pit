@@ -1,4 +1,5 @@
 using System.Globalization;
+using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
 using PaddockMaster.Cli.Screens;
 using PaddockMaster.Core;
@@ -212,7 +213,7 @@ public sealed partial class PitWallScreenRenderer
             return BuildPanel("RADIO", "Radio quiet.");
         }
 
-        // A call waiting for a reply is shown first with its numbered options;
+        // A call waiting for a reply is shown first with its options and their keys;
         // the newest other messages fill the rest.
         RadioMessageView? pending = PendingCall(view);
         var lines = new List<string>();
@@ -236,11 +237,7 @@ public sealed partial class PitWallScreenRenderer
             }
 
             lines.AddRange(wrapped.Select(_theme.Header));
-            if (pending.QuickOptions is { Count: > 0 } options)
-            {
-                lines.AddRange(options.Select((option, index) =>
-                    _theme.Header(Fit($"{index + 1} {option}", innerWidth))));
-            }
+            lines.AddRange(ReplyOptions(pending).Select(option => _theme.Header(Fit(option, innerWidth))));
         }
 
         foreach (RadioMessageView message in radio.Messages
@@ -257,7 +254,7 @@ public sealed partial class PitWallScreenRenderer
         }
 
         string title = radio.UnreadCount > 0 ? $"RADIO {radio.UnreadCount} NEW" : "RADIO";
-        title += ReplyHint(view, pending);
+        title += ReplyHint(pending);
         return BuildMarkupPanel(title, string.Join(Environment.NewLine, lines.Take(innerHeight)));
     }
 
@@ -271,18 +268,18 @@ public sealed partial class PitWallScreenRenderer
             view.Radio?.Messages.LastOrDefault(message => message.NeedsReply);
     }
 
-    /// <summary>How to answer: replies go to the selected car, so another car's call says which to pick.</summary>
-    private string ReplyHint(RaceView view, RadioMessageView? pending)
-    {
-        if (pending is null)
-        {
-            return string.Empty;
-        }
+    /// <summary>How to answer: the keys go to the car that asked, whichever is selected.</summary>
+    private string ReplyHint(RadioMessageView? pending) =>
+        pending is null ? string.Empty : $"{Dot}Y/N";
 
-        int? car = view.OwnCars?.FirstOrDefault(own => own.DriverName == pending.Recipient)?.CarNumber;
-        return $" {(_theme.Ascii ? "-" : "·")} " + (car is int number && number != view.SelectedCar
-            ? $"pick car {number.ToString(CultureInfo.InvariantCulture)}"
-            : "radio <n>");
+    /// <summary>The replies with the key for each: Y takes the first, N the last, and any between are typed.</summary>
+    private static IEnumerable<string> ReplyOptions(RadioMessageView call)
+    {
+        IReadOnlyList<string> options = call.QuickOptions ?? Array.Empty<string>();
+        return options.Select((option, index) =>
+            index == 0 ? $"Y {option}"
+            : index == options.Count - 1 ? $"N {option}"
+            : $"radio {(index + 1).ToString(CultureInfo.InvariantCulture)} {option}");
     }
 
     private string RadioHeading(RadioMessageView message, int innerWidth)
@@ -305,9 +302,17 @@ public sealed partial class PitWallScreenRenderer
     private Panel BuildCompactCommandLine(RaceView view, int innerWidth)
     {
         string prompt = view.SelectedCar > 0 ? $"CAR {view.SelectedCar} >" : ">";
+        if (view.Menu is OrderMenuView menu)
+        {
+            return new Panel(new Markup(
+                    $"{_theme.Header(prompt)} {OrderMenu.Draw(_theme, menu, innerWidth - prompt.Length - 1)}"))
+                .Border(_theme.Border)
+                .BorderColor(_theme.BorderColor);
+        }
+
         string input = view.CommandInput ?? string.Empty;
         string status = string.IsNullOrWhiteSpace(view.CommandStatus)
-            ? "? help  1/2 car  +/- pace  Space pause  pit now hard"
+            ? "Enter orders  ? help  1/2 car  +/- pace  Space pause"
             : view.CommandStatus;
         if (!string.IsNullOrWhiteSpace(view.PendingPitCall))
         {
