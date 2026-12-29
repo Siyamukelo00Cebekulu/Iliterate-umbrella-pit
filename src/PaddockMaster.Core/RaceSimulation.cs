@@ -64,6 +64,10 @@ public sealed partial class RaceSimulation
     /// </summary>
     private const double DryLapSeconds = 200;
 
+    /// <summary>The fuel efficiency at which fuel weighs what it says, and the points either way that would double it or do away with it.</summary>
+    private const int OrdinaryFuelEfficiency = 75;
+    private const double FuelWeightPoints = 125;
+
     private sealed record ForecastPlan(
         int PitOffset,
         TyreCompound Tyre,
@@ -87,8 +91,10 @@ public sealed partial class RaceSimulation
             StraightScore = CarPerformance.StraightScore(Car) + (trim?.StraightSpeed ?? 0);
             TyreWearFactor = circuit.TyreStress * (1.25 - Car.TyreManagement / 200d) * entry.TyreWearScale * (trim?.WearScale ?? 1) * rates.TyreWear;
             FuelBurnFactor = circuit.FuelDemand * (1.2 - Car.FuelEfficiency / 250d) * (trim?.FuelScale ?? 1) * rates.Fuel;
-            // At a race length's own rates a thrifty car needs less fuel on board for the same laps.
-            FuelWeightFactor = lengthRates is null ? 1 : (1.2 - Car.FuelEfficiency / 250d) * (trim?.FuelScale ?? 1) / 0.9;
+            // At a race length's own rates a thrifty car needs less fuel on board for the same laps. Every stop fills
+            // the tank, so the saving counts for more than the burn alone, or lasting longer would only make it heavier.
+            FuelWeightFactor = lengthRates is null ? 1
+                : (1 + (OrdinaryFuelEfficiency - Car.FuelEfficiency) / FuelWeightPoints) * (trim?.FuelScale ?? 1);
             double heat = Math.Max(0.5, 1 + (circuit.Heat - 1) * 2 * (1.5 - Car.Cooling / 100d));
             // Worn parts add their own risk on top of the car's reliability.
             FailureChance = rates.Breakdowns * (entry.WornPartRisk + (breakdowns

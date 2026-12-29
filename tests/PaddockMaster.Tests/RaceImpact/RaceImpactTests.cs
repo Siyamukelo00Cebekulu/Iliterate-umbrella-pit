@@ -112,6 +112,7 @@ public sealed class RaceImpactTests
     [InlineData(CarAttribute.MechanicalGrip)]
     [InlineData(CarAttribute.HighSpeedHandling)]
     [InlineData(CarAttribute.TyreManagement)]
+    [InlineData(CarAttribute.FuelEfficiency)]
     public void ABetterCarStatIsFaster(CarAttribute attribute) => Helps(Worth(ImpactFactors.Attribute(attribute, 25)));
 
     [Theory]

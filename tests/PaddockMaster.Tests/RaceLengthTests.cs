@@ -190,11 +190,25 @@ public sealed class RaceLengthTests : IDisposable
     public void EveryChangeOfPlaceOnTrackIsARecordedPass()
     {
         RaceSimulation race = Race(RaceLength.Half, 3, hold: true);
+        Dictionary<string, RaceCarSnapshot> before = Running(race);
+        int passes = 0;
+        int seen = 0;
         while (race.Step())
         {
+            Dictionary<string, RaceCarSnapshot> now = Running(race);
+            int recorded = race.Events.OfType<OvertakeEvent>().Count() - passes;
+            passes += recorded;
+            // A stop or a retirement in the same sector moves cars without a pass, or undoes one.
+            if (now.Count == before.Count && now.Keys.All(car => before[car].PitStops == now[car].PitStops))
+            {
+                Assert.Equal(Swapped(before, now), recorded);
+                seen += recorded;
+            }
+
+            before = now;
         }
 
-        Assert.Equal(Swaps(Race(RaceLength.Half, 3, hold: true)), race.Events.OfType<OvertakeEvent>().Count());
+        Assert.True(seen > 5, $"{seen}");
     }
 
     [Fact]
@@ -321,23 +335,30 @@ public sealed class RaceLengthTests : IDisposable
     /// <summary>Runs the race, counting places that changed hands between cars that did not stop.</summary>
     private static int Swaps(RaceSimulation race)
     {
-        Dictionary<string, RaceCarSnapshot> Running() => race.GetSnapshot().Cars!
-            .Where(car => !car.Retired)
-            .ToDictionary(car => car.DriverName!);
         int swaps = 0;
-        Dictionary<string, RaceCarSnapshot> before = Running();
+        Dictionary<string, RaceCarSnapshot> before = Running(race);
         bool more = true;
         while (more)
         {
             more = race.Step();
-            Dictionary<string, RaceCarSnapshot> now = Running();
-            string[] cars = now.Keys.Where(car => before[car].PitStops == now[car].PitStops).ToArray();
-            swaps += cars.SelectMany((car, index) => cars.Skip(index + 1).Select(other => (car, other)))
-                .Count(pair => before[pair.car].Position < before[pair.other].Position !=
-                    now[pair.car].Position < now[pair.other].Position);
+            Dictionary<string, RaceCarSnapshot> now = Running(race);
+            swaps += Swapped(before, now);
             before = now;
         }
 
         return swaps;
+    }
+
+    private static Dictionary<string, RaceCarSnapshot> Running(RaceSimulation race) => race.GetSnapshot().Cars!
+        .Where(car => !car.Retired)
+        .ToDictionary(car => car.DriverName!);
+
+    /// <summary>Pairs of cars that changed order between two moments, leaving out cars that stopped.</summary>
+    private static int Swapped(Dictionary<string, RaceCarSnapshot> before, Dictionary<string, RaceCarSnapshot> now)
+    {
+        string[] cars = now.Keys.Where(car => before[car].PitStops == now[car].PitStops).ToArray();
+        return cars.SelectMany((car, index) => cars.Skip(index + 1).Select(other => (car, other)))
+            .Count(pair => before[pair.car].Position < before[pair.other].Position !=
+                now[pair.car].Position < now[pair.other].Position);
     }
 }

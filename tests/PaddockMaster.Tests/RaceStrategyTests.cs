@@ -196,7 +196,8 @@ public sealed class RaceStrategyTests : IDisposable
         double predicted = 0;
         double actual = 0;
         int counted = 0;
-        foreach (int seed in Enumerable.Range(1, 14))
+        // Traffic and safety cars move one race by more than the plans differ, so it takes a few dozen.
+        foreach (int seed in Enumerable.Range(1, 40))
         {
             GameSession session = Qualified(seed);
             StrategyBoard board = session.GetStrategyBoard()!;
@@ -229,7 +230,7 @@ public sealed class RaceStrategyTests : IDisposable
             }
         }
 
-        Assert.True(counted >= 8);
+        Assert.True(counted >= 30);
         Assert.InRange(actual / predicted, 0.5, 1.5);
 
         static double Middle(RaceReport report)

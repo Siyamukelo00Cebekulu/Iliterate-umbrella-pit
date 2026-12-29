@@ -57,7 +57,9 @@ strategy screen says "no fuel"), and `BestStop` keeps a few kilograms back. The
 engineer's fuel question compares the range with the stop that is called; with
 none called it waits until three laps are left. A car that cannot finish another
 lap boxes by itself (`ComeInOnFumes`, `LowFuelStopEvent`), rivals half a lap
-sooner. Classic races have none of this, so the golden race does not move.
+sooner. Fuel efficiency lowers the burn and, more strongly, what the fuel costs in
+lap time (`FuelWeightFactor`): every stop fills the tank, so lower burn alone would
+leave a thrifty car heavier. Classic races have none of this, so the golden race does not move.
 
 Rivals plan too (`RaceSettings.RivalPlans`, on for season races only, so the
 tutorial and the Classic race are untouched). `PlanRivals` runs at the start: each
