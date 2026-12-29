@@ -243,8 +243,15 @@ public sealed class PitWallScreenHost
 
                     if (refresh)
                     {
-                        context.UpdateTarget(BuildCurrentFrame(
-                            _commandController.SpeedMultiplier));
+                        IRenderable frame = BuildCurrentFrame(_commandController.SpeedMultiplier);
+                        if (_raceSession.IsFinished)
+                        {
+                            // The race ended while this was built, so it may show the
+                            // classification: that is drawn once, below, ready for its key.
+                            break;
+                        }
+
+                        context.UpdateTarget(frame);
                     }
 
                     if (raceTask.IsCompleted)
@@ -269,16 +276,18 @@ public sealed class PitWallScreenHost
                 // The last laps can run between two frames: let the tutorial
                 // see them, so a step the race finished is closed.
                 StepTutorial();
-                context.UpdateTarget(BuildCurrentFrame(
-                    _commandController.SpeedMultiplier));
+                IRenderable classification = BuildCurrentFrame(_commandController.SpeedMultiplier);
+                // Keys from the race are dropped before the classification is on
+                // screen, never after: one pressed on seeing it has to count.
+                while (WaitAtFlag && input.Reader.TryRead(out _))
+                {
+                }
+
+                context.UpdateTarget(classification);
                 if (WaitAtFlag)
                 {
                     // Leave the classification up until a fresh key, so the
                     // finish is seen here and not first on the results page.
-                    while (input.Reader.TryRead(out _))
-                    {
-                    }
-
                     while (!input.Reader.TryRead(out _) && !input.Reader.Completion.IsCompleted)
                     {
                         await _frameDelay(

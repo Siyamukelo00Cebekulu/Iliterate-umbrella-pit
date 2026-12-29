@@ -3,6 +3,7 @@ using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
 using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Core;
+using Spectre.Console.Rendering;
 using Spectre.Console.Testing;
 
 namespace PaddockMaster.Tests.RaceDisplay;
@@ -181,6 +182,54 @@ public sealed class PitWallFocusAndClassificationTests
         Assert.Contains("CHEQUERED FLAG - CLASSIFICATION · PRESS ANY KEY", console.Output);
     }
 
+    /// <summary>
+    /// The race can end between two frames, or while one is being built. Either
+    /// way a key pressed the moment the classification is drawn must count.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AKeyPressedTheMomentTheFlagAppearsIsTaken(bool endsWhileAFrameIsBuilt)
+    {
+        var console = new TestConsole().Width(120).Height(40);
+        var session = new FakeRaceSession(CreateRaceView()) { FinishesAtView = endsWhileAFrameIsBuilt ? 2 : null };
+        var keys = new HeldKeys();
+        bool pressed = false;
+        console.Pipeline.Attach(new BeforeEachDraw(() =>
+        {
+            if (session.IsFinished && !pressed)
+            {
+                pressed = true;
+                keys.Press(' ');
+            }
+        }));
+        var host = new PitWallScreenHost(
+            console,
+            session,
+            Guid.NewGuid(),
+            new Theme(noColor: true),
+            new RacePacer((_, token) => endsWhileAFrameIsBuilt ? Task.Delay(1, token) : Task.CompletedTask),
+            keys,
+            frameDelay: (_, token) => Task.Delay(1, token))
+        {
+            WaitAtFlag = true
+        };
+
+        await host.RunAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(pressed);
+        Assert.Contains("CHEQUERED FLAG - CLASSIFICATION", console.Output);
+    }
+
+    private sealed class BeforeEachDraw(Action action) : IRenderHook
+    {
+        public IEnumerable<IRenderable> Process(RenderOptions options, IEnumerable<IRenderable> renderables)
+        {
+            action();
+            return renderables;
+        }
+    }
+
     /// <summary>Keys the test presses one at a time; never runs out on its own.</summary>
     private sealed class HeldKeys : IRaceKeyInput
     {
@@ -245,9 +294,19 @@ public sealed class PitWallFocusAndClassificationTests
 
         public bool IsFinished { get; private set; }
 
+        /// <summary>Ends the race while this view, counted from 1, is being read.</summary>
+        public int? FinishesAtView { get; init; }
+
+        private int _views;
+
         public RaceView GetView(Guid teamId)
         {
             _ = teamId;
+            if (++_views == FinishesAtView)
+            {
+                Step();
+            }
+
             return View;
         }
 
