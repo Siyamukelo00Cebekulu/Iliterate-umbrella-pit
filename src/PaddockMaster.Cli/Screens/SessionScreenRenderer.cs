@@ -1,5 +1,6 @@
 using System.Globalization;
 using PaddockMaster.Cli.RaceDisplay;
+using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Iso;
 using PaddockMaster.Cli.Title;
 using PaddockMaster.Core;
@@ -17,7 +18,9 @@ public sealed record SessionScreenState(
     int Speed = 1,
     IReadOnlyList<string>? Messages = null,
     double SectorFraction = 0,
-    RaceCamera Camera = RaceCamera.Circuit);
+    RaceCamera Camera = RaceCamera.Circuit,
+    OrderMenuView? Menu = null,
+    DecisionView? Decision = null);
 
 /// <summary>
 /// The practice and qualifying screen, 80x24 and up, laid out like the race's
@@ -78,7 +81,9 @@ public sealed partial class SessionScreenRenderer
             mainHeight);
         lines.AddRange(map.Zip(side, (left, right) => left + right));
         lines.AddRange(Box("YOUR CARS", CarRows(snapshot, state, width - Chrome), width, CarsHeight));
-        lines.AddRange(Box(null, new[] { CommandRow(snapshot, state, width - Chrome) }, width, CommandHeight));
+        // As in the race: what waits for an answer is in the top edge of the order panel.
+        string? decision = state.Decision is null ? null : DecisionBar.Draw(_theme, state.Decision, width - 2);
+        lines.AddRange(Box(null, new[] { CommandRow(snapshot, state, width - Chrome) }, width, CommandHeight, decision));
         return _theme.Ascii ? lines.Select(Ascii).ToArray() : lines;
     }
 
@@ -91,8 +96,8 @@ public sealed partial class SessionScreenRenderer
     {
         // The most dispensable first: the help lists them all.
         var hints = kind == SessionKind.Practice
-            ? new List<string> { "? help", "1/2 car", "run soft 3", "long run", "box", "setup", "+/- pace", "Space pause", "speed 4", "skip" }
-            : new List<string> { "? help", "1/2 car", "run soft", "abort lap", "box", "+/- pace", "Space pause", "speed 4", "skip" };
+            ? new List<string> { "Enter orders", "? help", "1/2 car", "run soft 3", "long run", "box", "setup", "+/- pace", "Space pause", "speed 4", "skip" }
+            : new List<string> { "Enter orders", "? help", "1/2 car", "run soft", "abort lap", "box", "+/- pace", "Space pause", "speed 4", "skip" };
         foreach (string spare in new[] { "speed 4", "skip", "box", "Space pause", "+/- pace" })
         {
             if (string.Join("  ", hints).Length <= width)
@@ -113,7 +118,7 @@ public sealed partial class SessionScreenRenderer
         string bar = $"[{new string('#', filled)}{new string('-', 10 - filled)}]";
         string clock = snapshot.Finished || snapshot.TicksLeft == 0
             ? "CHEQUERED FLAG"
-            : $"{Clock(snapshot.SecondsLeft),5} LEFT";
+            : $"{Clock(SecondsLeft(snapshot, state.SectorFraction)),5} LEFT";
         string speed = state.Paused ? "PAUSED" : $"SPEED {state.Speed}x";
         string line = _theme.Header($"{PartName(snapshot)} {bar}  {clock}  {speed}");
         if (!snapshot.Finished)
@@ -145,9 +150,29 @@ public sealed partial class SessionScreenRenderer
         return TextBlocks.PadMarkup(line, width);
     }
 
+    /// <summary>
+    /// The clock between two steps of the session. A step is up to two minutes
+    /// long, so it runs down with the sector the cars are driving.
+    /// </summary>
+    public static int SecondsLeft(TrackSessionSnapshot snapshot, double sectorFraction)
+    {
+        if (snapshot.TicksLeft <= 0)
+        {
+            return snapshot.SecondsLeft;
+        }
+
+        double step = snapshot.SecondsLeft / (double)snapshot.TicksLeft;
+        return (int)Math.Ceiling(snapshot.SecondsLeft - step * Math.Clamp(sectorFraction, 0, 1));
+    }
+
     private string CommandRow(TrackSessionSnapshot snapshot, SessionScreenState state, int width)
     {
         string prompt = $"CAR {state.SelectedCar} >";
+        if (state.Menu is OrderMenuView menu && !snapshot.Finished)
+        {
+            return _theme.Header(prompt) + " " + OrderMenu.Draw(_theme, menu, width - prompt.Length - 1);
+        }
+
         string typed = $" {state.Input}{(snapshot.Finished ? string.Empty : "_")}  ";
         int room = Math.Max(0, width - prompt.Length - typed.Length);
         string status = snapshot.Finished
@@ -226,8 +251,10 @@ public sealed partial class SessionScreenRenderer
         IReadOnlyList<Row> all = AllRows(snapshot);
         // The timing keeps your cars and the drop zone; the rest is shared
         // about 3 to 2 until both fit whole.
-        int least = Math.Min(all.Count + 1, snapshot.Kind == SessionKind.Practice ? 6 : 8);
-        int info = Math.Max(0, Math.Min(height - least, Math.Max(5, height * 2 / 5)));
+        bool practice = snapshot.Kind == SessionKind.Practice;
+        // Above a tutorial card practice gives up one more car, so the feedback keeps its heading.
+        int least = Math.Min(all.Count + 1, !practice ? 8 : height < 10 ? 5 : 6);
+        int info = Math.Max(0, Math.Min(height - least, Math.Max(practice ? 6 : 5, height * 2 / 5)));
         info = Math.Max(info, height - all.Count - 1);
         int timing = height - info;
         var rows = new List<string> { TimingHeading(snapshot, width) };
@@ -273,7 +300,8 @@ public sealed partial class SessionScreenRenderer
     /// <summary>
     /// The rows that fit: always your cars and the drop zone, with a car
     /// either side of it if there is room, then as many from the top as fit.
-    /// "···" marks a gap, unless those rows are needed for cars.
+    /// "···" marks a gap, unless those rows are needed for cars: in a short
+    /// table the position numbers show the gaps well enough.
     /// </summary>
     private static IReadOnlyList<Row> Window(IReadOnlyList<Row> all, int capacity)
     {
@@ -282,7 +310,7 @@ public sealed partial class SessionScreenRenderer
             return all;
         }
 
-        foreach ((bool neighbours, bool gaps) in new[] { (true, true), (true, false), (false, false) })
+        foreach ((bool neighbours, bool gaps) in new[] { (true, true), (true, false), (false, false) }.Skip(capacity < 8 ? 1 : 0))
         {
             var must = new HashSet<int>();
             for (int index = 0; index < all.Count; index++)
@@ -346,12 +374,17 @@ public sealed partial class SessionScreenRenderer
         return _theme.Muted(head + (snapshot.Kind == SessionKind.Practice ? " L T" : sectors ? "SEC STA" : "STA"));
     }
 
+    /// <summary>The position, or a dash before the car has a lap: until then the order means nothing.</summary>
+    private static string Place(SessionCarSnapshot car) => car.BestLap is null && car.State != SessionCarState.KnockedOut
+        ? "-"
+        : car.Position.ToString(CultureInfo.InvariantCulture);
+
     private string TimingLine(TrackSessionSnapshot snapshot, SessionCarSnapshot car, int width)
     {
         (int nameWidth, bool sectors) = TimingColumns(snapshot, width);
         bool practice = snapshot.Kind == SessionKind.Practice;
         bool own = car.CarNumber is not null;
-        string position = $"{(own ? _theme.OwnCarMarker : " ")}{car.Position,2} ";
+        string position = $"{(own ? _theme.OwnCarMarker : " ")}{Place(car),2} ";
         string name = TextBlocks.Pad(car.DriverName.Length <= nameWidth ? car.DriverName : ShortName(car.DriverName), nameWidth);
         string best = $" {LapTime(car.BestLap),8}";
         if (car.State == SessionCarState.KnockedOut)
@@ -458,7 +491,8 @@ public sealed partial class SessionScreenRenderer
     }
 
     /// <summary>A rounded panel like the pit wall's: exactly <paramref name="height"/> lines.</summary>
-    private IReadOnlyList<string> Box(string? title, IReadOnlyList<string> body, int width, int height)
+    /// <param name="banner">Markup two cells narrower than the panel, shown in its top edge instead of a title.</param>
+    private IReadOnlyList<string> Box(string? title, IReadOnlyList<string> body, int width, int height, string? banner = null)
     {
         (char h, string v, string tl, string tr, string bl, string br) = _theme.Ascii
             ? ('-', "|", "+", "+", "+", "+")
@@ -469,7 +503,7 @@ public sealed partial class SessionScreenRenderer
         string heading = title is null ? string.Empty : TextBlocks.Fit(_theme, title, width - 4);
         var lines = new List<string>
         {
-            Edge($"{tl}{h}") + _theme.Section(heading) + Edge(new string(h, width - 3 - heading.Length) + tr)
+            banner is not null ? Edge(tl) + banner + Edge(tr) : Edge($"{tl}{h}") + _theme.Section(heading) + Edge(new string(h, width - 3 - heading.Length) + tr)
         };
         for (int row = 0; row < height - 2; row++)
         {

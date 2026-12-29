@@ -218,7 +218,7 @@ public sealed class IsoRaceMap
             }
         }
 
-        foreach (PlacedCar car in shot.Cars.Where(car => close || car.View.IsPlayerCar || car.View.Named)
+        foreach (PlacedCar car in shot.Cars.Where(car => car.View.IsPlayerCar || (close ? car.View.Rival : car.View.Named))
             .OrderByDescending(car => car.View.IsPlayerCar).ThenBy(car => car.View.Position))
         {
             Tag(car.X, car.Y, car.View.Tag, Dark,
@@ -245,11 +245,60 @@ public sealed class IsoRaceMap
         return own.FirstOrDefault(car => car.CarNumber == view.SelectedCar) ?? own.FirstOrDefault();
     }
 
-    /// <summary>A name tag: the player's cars by number, the others by position, if they have one yet. A note replaces the position.</summary>
-    public static string TagText(string driverName, int? position, int? carNumber, string? note = null)
+    /// <summary>
+    /// A three-letter code for each driver, all different: the start of the
+    /// surname, and for drivers whose surnames start alike the first name's
+    /// initial and two letters of the surname (LCO and MCO, not two COS).
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> DriverCodes(IEnumerable<string> driverNames)
     {
-        string[] names = driverName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        string name = names.Length == 0 ? "?" : names[^1].ToUpperInvariant();
+        static string Letters(string text) => new string(text.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+        var drivers = driverNames.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(name =>
+        {
+            string[] names = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string surname = Letters(names.Length == 0 ? string.Empty : names[^1]).PadRight(3, 'X');
+            string first = Letters(names.Length < 2 ? string.Empty : names[0]);
+            return (Name: name, Surname: surname, Start: surname[..3], First: first);
+        }).ToArray();
+        ILookup<string, string> alike = drivers.ToLookup(driver => driver.Start, driver => driver.Name);
+        Dictionary<string, string> codes = drivers
+            .Where(driver => alike[driver.Start].Count() == 1)
+            .ToDictionary(driver => driver.Name, driver => driver.Start, StringComparer.Ordinal);
+        HashSet<string> taken = codes.Values.ToHashSet(StringComparer.Ordinal);
+        foreach (var driver in drivers.Where(driver => !codes.ContainsKey(driver.Name)))
+        {
+            codes[driver.Name] = driver.First.Take(1).Select(initial => $"{initial}{driver.Surname[..2]}")
+                .Concat(driver.First.Skip(1).Select(letter => $"{driver.First[0]}{letter}{driver.Surname[0]}"))
+                .Concat(driver.Surname.Skip(2).Select(letter => $"{driver.Surname[..2]}{letter}"))
+                .Concat(Enumerable.Range(1, 99).Select(number => string.Create(CultureInfo.InvariantCulture, $"{driver.Surname[0]}{number:00}")))
+                .First(taken.Add);
+        }
+
+        return codes;
+    }
+
+    /// <summary>The drivers just ahead of and just behind each of your cars, in the order given.</summary>
+    public static IReadOnlySet<string> NearestRivals(IReadOnlyList<(string DriverName, bool Own)> order, bool round = false)
+    {
+        var rivals = new HashSet<string>(StringComparer.Ordinal);
+        for (int index = 0; index < order.Count; index++)
+        {
+            foreach (int beside in order[index].Own ? new[] { index - 1, index + 1 } : Array.Empty<int>())
+            {
+                int at = round ? (beside + order.Count) % order.Count : beside;
+                if (at >= 0 && at < order.Count && !order[at].Own)
+                {
+                    rivals.Add(order[at].DriverName);
+                }
+            }
+        }
+
+        return rivals;
+    }
+
+    /// <summary>A tag: the player's cars by number, the others by position, if they have one yet. A note replaces the position.</summary>
+    public static string TagText(string name, int? position, int? carNumber, string? note = null)
+    {
         string place = string.Create(CultureInfo.InvariantCulture, $"P{position}");
         return carNumber is int number
             ? string.Create(CultureInfo.InvariantCulture, $" {number} {name} {note ?? place} ")
@@ -264,12 +313,15 @@ public sealed class IsoRaceMap
         Dictionary<string, RaceTimingRow> timing = (view.TimingRows ?? Array.Empty<RaceTimingRow>())
             .GroupBy(row => row.DriverName, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        IReadOnlyDictionary<string, string> codes = DriverCodes((view.TimingRows ?? Array.Empty<RaceTimingRow>())
+            .Select(row => row.DriverName).Concat(cars.Select(car => car.DriverName)));
+        IReadOnlySet<string> rivals = NearestRivals(cars.OrderBy(car => car.Position).Select(car => (car.DriverName, car.IsPlayerCar)).ToArray());
         IsoMapCar[] shown = cars.Select(car =>
         {
             RaceTimingRow? row = timing.GetValueOrDefault(car.DriverName);
             int? number = car.IsPlayerCar ? car.CarNumber ?? 0 : null;
             return new IsoMapCar(car.DriverName, car.Position, number, laps[car.DriverName], row?.TeamColour ?? 1, row?.Tyre,
-                TagText(car.DriverName, car.Position, number), Named: car.Position == 1);
+                TagText(codes[car.DriverName], car.Position, number), Named: car.Position == 1, Rival: rivals.Contains(car.DriverName));
         }).ToArray();
         string? followed = camera == RaceCamera.Follow ? Followed(view)?.DriverName : null;
         return new IsoMapView(

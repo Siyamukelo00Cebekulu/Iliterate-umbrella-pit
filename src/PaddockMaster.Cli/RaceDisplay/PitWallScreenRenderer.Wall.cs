@@ -74,7 +74,7 @@ public sealed partial class PitWallScreenRenderer
             ("Strategy", rightRows[1], inner => WallStrategy(view, right, inner)),
             ("Battle", rightRows[2], inner => WallBattle(view, right, inner)),
             ("Weather", rightRows[3], inner => WallWeather(view, right, inner)));
-        root["CommandLine"].Update(Fill(BuildCompactCommandLine(view, width - PanelChrome), CommandLineHeight));
+        root["CommandLine"].Update(BuildOrderPanel(view, width));
         return root;
     }
 
@@ -263,21 +263,19 @@ public sealed partial class PitWallScreenRenderer
     {
         RadioMessageView[] messages = view.Radio?.Messages.ToArray() ?? Array.Empty<RadioMessageView>();
         RadioMessageView? pending = PendingCall(view);
-        string title = $"RADIO{Dot}{view.Radio?.UnreadCount ?? 0} UNREAD{ReplyHint(view, pending)}";
+        string title = $"RADIO{Dot}{view.Radio?.UnreadCount ?? 0} UNREAD";
         var lines = new List<string>();
         if (pending is not null)
         {
             string heading = RadioHeading(pending, inner);
-            string[] options = (pending.QuickOptions ?? Array.Empty<string>())
-                .Select((option, index) => _theme.Header($"{index + 1} {option}"))
-                .ToArray();
+            string[] options = TypedAnswers(pending).Select(Markup.Escape).ToArray();
             List<string> choices = Flow(options, inner);
             int room = Math.Max(1, height - choices.Count);
             // The call follows its heading when there is width for it.
             int beside = inner - VisibleWidth(heading) - 2;
             if (pending.Text.Length <= beside || room == 1)
             {
-                lines.Add(heading + "  " + Markup.Escape(Shorten(pending.Text, beside)));
+                lines.Add(heading + "  " + _theme.Header(Shorten(pending.Text, beside)));
             }
             else
             {
@@ -289,7 +287,7 @@ public sealed partial class PitWallScreenRenderer
                     wrapped = wrapped.Take(room - 2).Append(Shorten(rest, inner)).ToList();
                 }
 
-                lines.AddRange(wrapped.Select(Markup.Escape));
+                lines.AddRange(wrapped.Select(_theme.Header));
             }
 
             lines.AddRange(choices);
@@ -477,7 +475,8 @@ public sealed partial class PitWallScreenRenderer
 
     // ---- Strategy --------------------------------------------------------------
 
-    private Panel WallStrategy(RaceView view, int inner, int height)
+    /// <param name="summary">The race view's version: the next decision and the plans, without the numbers behind them.</param>
+    private Panel WallStrategy(RaceView view, int inner, int height, bool summary = false)
     {
         string title = view.SelectedCar > 0 ? $"STRATEGY{Dot}PLANS FOR CAR {view.SelectedCar}" : "STRATEGY";
         RaceStrategyView? strategy = view.Strategy;
@@ -492,7 +491,7 @@ public sealed partial class PitWallScreenRenderer
             (strategy.WindowEndLap == strategy.WindowStartLap ? string.Empty : $"-{strategy.WindowEndLap}");
         bool open = strategy.WindowStartLap <= nextLap && strategy.WindowEndLap >= nextLap;
         string traffic = strategy.TrafficLevel is null or "Clear" ? string.Empty : ", traffic";
-        lines.Add(new WallLine(0, OneLine(
+        lines.Add(new WallLine(0, summary ? NextDecision(view, strategy, inner) : OneLine(
             inner,
             _theme.Muted("WINDOW ") + (strategy.WindowStartLap is null
                 ? Markup.Escape(strategy.PitWindow?.Value ?? "--")
@@ -508,7 +507,7 @@ public sealed partial class PitWallScreenRenderer
                 inner))));
         }
 
-        if (strategy.Tyres is { Count: > 0 } tyres)
+        if (!summary && strategy.Tyres is { Count: > 0 } tyres)
         {
             lines.Add(new WallLine(6, OneLine(inner, tyres
                 .Select((tyre, index) => (index == 0 ? _theme.Muted("DEG ") : string.Empty) + _theme.Tyre(tyre.Tyre) +
@@ -534,8 +533,7 @@ public sealed partial class PitWallScreenRenderer
             for (int index = 0; index < plans.Count; index++)
             {
                 RacePlan plan = plans[index];
-                string finish = plan.BestFinish is not int best ? "--"
-                    : plan.WorstFinish == best ? $"P{best}" : $"P{best}-{plan.WorstFinish}";
+                string finish = FinishOf(plan);
                 string delta = plan.DeltaSeconds.ToString("+0.0;-0.0;+0.0", CultureInfo.InvariantCulture) + "s";
                 string tag = plan.Kind switch
                 {
@@ -560,7 +558,7 @@ public sealed partial class PitWallScreenRenderer
             lines.Add(new WallLine(9, string.Empty));
         }
 
-        if (!view.OnGrid && strategy.RivalProjections is { Count: > 0 } rivals)
+        if (!summary && !view.OnGrid && strategy.RivalProjections is { Count: > 0 } rivals)
         {
             lines.Add(new WallLine(5, OneLine(inner, rivals
                 .Select((rival, index) => (index == 0 ? _theme.Muted("UNDERCUT ") : string.Empty) +
@@ -653,7 +651,7 @@ public sealed partial class PitWallScreenRenderer
             int to = Math.Max(from, LapAt(column + 1, width, view.TotalLaps) - 1);
             if (to < plan.Stints[0].FromLap)
             {
-                bar.Append(_theme.Muted(_theme.Ascii ? "." : "░"));
+                bar.Append(_theme.Muted(_theme.Ascii ? "." : "▁"));
             }
             else if (plan.Stints.SkipLast(1).Any(stint => stint.ToLap >= from && stint.ToLap <= to))
             {
@@ -662,7 +660,7 @@ public sealed partial class PitWallScreenRenderer
             else
             {
                 RacePlanStint stint = plan.Stints.First(item => item.ToLap >= to);
-                bar.Append(_theme.OnTyre(stint.Tyre, _theme.Ascii ? TyreLetter(stint.Tyre) : "█"));
+                bar.Append(_theme.OnTyre(stint.Tyre, _theme.Ascii ? TyreLetter(stint.Tyre) : "▄"));
             }
         }
 
@@ -762,7 +760,8 @@ public sealed partial class PitWallScreenRenderer
 
     // ---- Weather ---------------------------------------------------------------
 
-    private Panel WallWeather(RaceView view, int inner, int height)
+    /// <param name="summary">The race view's version: the surface and the rain, without temperatures, humidity and wind.</param>
+    private Panel WallWeather(RaceView view, int inner, int height, bool summary = false)
     {
         WeatherView? weather = view.Weather;
         var lines = new List<WallLine>();
@@ -781,12 +780,16 @@ public sealed partial class PitWallScreenRenderer
                 title += $"{Dot}RAIN FORECAST L{forecast[0].Lap}-L{forecast[^1].Lap}";
             }
 
-            lines.Add(new WallLine(3, OneLine(
-                inner,
-                _theme.Muted("NOW ") + $"AIR {FormatDouble(weather.AirTemperatureCelsius, TemperatureUnit)}",
-                $"TRACK {FormatDouble(weather.TrackTemperatureCelsius, TemperatureUnit)}",
-                weather.HumidityPercent is int humidity ? $"HUM {humidity}%" : string.Empty,
-                weather.WindSpeedKph is double wind ? $"WIND {FormatDouble(wind, " km/h")}" : string.Empty)));
+            if (!summary)
+            {
+                lines.Add(new WallLine(3, OneLine(
+                    inner,
+                    _theme.Muted("NOW ") + $"AIR {FormatDouble(weather.AirTemperatureCelsius, TemperatureUnit)}",
+                    $"TRACK {FormatDouble(weather.TrackTemperatureCelsius, TemperatureUnit)}",
+                    weather.HumidityPercent is int humidity ? $"HUM {humidity}%" : string.Empty,
+                    weather.WindSpeedKph is double wind ? $"WIND {FormatDouble(wind, " km/h")}" : string.Empty)));
+            }
+
             string rain = weather.RainLikelyLap is int likely
                 ? _theme.Cool(likely - view.CurrentLap <= 1 ? "rain next lap" : $"rain in {likely - view.CurrentLap} laps")
                 : _theme.Muted("rain ") + (weather.RainProbabilityPercent is int now ? $"{now}%" : "--");
@@ -813,7 +816,7 @@ public sealed partial class PitWallScreenRenderer
                 lines.Add(new WallLine(2, _theme.Muted("ADVICE ") + Markup.Escape(Shorten(weather.EngineerAdvice, inner - 7))));
             }
 
-            if (weather.ForecastConfidence is EstimateConfidence confidence)
+            if (!summary && weather.ForecastConfidence is EstimateConfidence confidence)
             {
                 lines.Add(new WallLine(8, _theme.Muted("CONFIDENCE ") + confidence.ToString().ToLowerInvariant()));
             }

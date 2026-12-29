@@ -245,8 +245,9 @@ public sealed class CarSetupTests
     [Fact]
     public void TheMenuOffersTheSetupOnlyAtARaceWeekend()
     {
-        Assert.Contains(HomeMenu.Build(RaceSummaryTests.StartedSession()), item => item.Label == CarSetupScreen.MenuLabel);
-        Assert.DoesNotContain(HomeMenu.Build(RaceSummaryTests.RacedSession()), item => item.Label == CarSetupScreen.MenuLabel);
+        Assert.Null(Assert.Single(HomeMenu.Build(RaceSummaryTests.StartedSession()), item => item.Label == CarSetupScreen.MenuLabel).Locked);
+        Assert.Equal("Opens at the next race weekend.",
+            Assert.Single(HomeMenu.Build(RaceSummaryTests.RacedSession()), item => item.Label == CarSetupScreen.MenuLabel).Locked);
     }
 
     // ---- The race summary --------------------------------------------------

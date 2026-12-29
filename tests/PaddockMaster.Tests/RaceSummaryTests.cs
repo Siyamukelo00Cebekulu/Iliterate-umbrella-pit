@@ -239,8 +239,9 @@ public sealed class RaceSummaryTests
     [Fact]
     public void TheMenuOffersTheSummaryOnceARaceIsRun()
     {
-        Assert.DoesNotContain(HomeMenu.Build(StartedSession()), item => item.Label == "Race summary");
-        Assert.Contains(HomeMenu.Build(RacedSession()), item => item.Label == "Race summary");
+        Assert.Equal("Opens after your first race.",
+            Assert.Single(HomeMenu.Build(StartedSession()), item => item.Label == "Race summary").Locked);
+        Assert.Null(Assert.Single(HomeMenu.Build(RacedSession()), item => item.Label == "Race summary").Locked);
     }
 
     // ---- Set-up ------------------------------------------------------------

@@ -43,9 +43,10 @@ public sealed class RadioPanelTests
         Assert.Contains("RADIO", console.Output);
         Assert.Contains("1 UNREAD", console.Output);
         Assert.Contains("DRV", console.Output);
-        Assert.Contains("[reply]", console.Output);
-        Assert.Contains("1 Box this lap", console.Output);
-        Assert.Contains("2 Stay out", console.Output);
-        Assert.Contains("3 Manage tyres", console.Output);
+        // The answers are in the decision bar; the one without a key is spelled out under the call too.
+        Assert.Contains("! ENGINEER  How long do I have?", console.Output);
+        Assert.Contains("Y Box this lap", console.Output);
+        Assert.Contains("radio 2 Stay out", console.Output);
+        Assert.Contains("N Manage tyres", console.Output);
     }
 }

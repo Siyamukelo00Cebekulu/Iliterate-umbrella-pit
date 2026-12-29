@@ -1,6 +1,7 @@
 using System.Text;
 using System.Threading.Channels;
 using PaddockMaster.Cli.Help;
+using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Iso;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
 using PaddockMaster.Cli.RaceDisplay.Session;
@@ -61,6 +62,8 @@ public sealed class SessionScreenHost
     private int _paceChanges;
     private int _setupOrders;
     private int _feedbackTick;
+    private (int Car, int Laps)? _boxArmed;
+    private readonly OrderMenu _menu = new();
     private readonly StringBuilder _buffer = new();
     private readonly List<string> _messages = new();
     private string? _feedback;
@@ -127,7 +130,8 @@ public sealed class SessionScreenHost
             return new SessionInput();
         }
 
-        string verb = words[0];
+        // The race's word for coming in works here too.
+        string verb = words[0] == "pit" ? "box" : words[0];
         string[] rest = words[1..];
         if (verb is "?" or "help" or "h")
         {
@@ -266,6 +270,16 @@ public sealed class SessionScreenHost
         SessionInput parsed = Parse(input, SelectedCar, drivers);
         _feedback = parsed.Error;
         _feedbackTick = Volatile.Read(ref _ticks);
+        if (parsed.Command is SessionAbortCommand && AsksBeforeBoxing())
+        {
+            return;
+        }
+
+        if (parsed.Command is SessionAbortCommand)
+        {
+            _boxArmed = null;
+        }
+
         if (parsed.Help)
         {
             OpenHelp(parsed.HelpTopic);
@@ -294,21 +308,62 @@ public sealed class SessionScreenHost
         }
         else if (parsed.Command is SessionCommand command)
         {
-            string? error = _session.Submit(command);
-            if (error is null)
-            {
-                CountOrder(command);
-            }
-
-            _feedback = error ?? command switch
-            {
-                SessionRunCommand run => $"{SessionScreenRenderer.ShortName(run.DriverName)}: out you go, {run.Laps} lap{(run.Laps == 1 ? string.Empty : "s")}.",
-                SessionPaceCommand pace => $"{SessionScreenRenderer.ShortName(pace.DriverName)}: {PaceName(pace.Pace)} pace.",
-                SessionSetupCommand setup => $"{SessionScreenRenderer.ShortName(setup.DriverName)}: changing the setup.",
-                SessionAbortCommand abort => $"{SessionScreenRenderer.ShortName(abort.DriverName)}: box, box.",
-                _ => $"{SessionScreenRenderer.ShortName(command.DriverName)}: the team runs this car now."
-            };
+            Give(command);
         }
+    }
+
+    private void Give(SessionCommand command)
+    {
+        string? error = _session.Submit(command);
+        if (error is null)
+        {
+            CountOrder(command);
+        }
+
+        _feedback = error ?? command switch
+        {
+            SessionRunCommand run => $"{SessionScreenRenderer.ShortName(run.DriverName)}: out you go, {run.Laps} lap{(run.Laps == 1 ? string.Empty : "s")}.",
+            SessionPaceCommand pace => $"{SessionScreenRenderer.ShortName(pace.DriverName)}: {PaceName(pace.Pace)} pace.",
+            SessionSetupCommand setup => $"{SessionScreenRenderer.ShortName(setup.DriverName)}: changing the setup.",
+            SessionAbortCommand abort => $"{SessionScreenRenderer.ShortName(abort.DriverName)}: box, box.",
+            _ => $"{SessionScreenRenderer.ShortName(command.DriverName)}: the team runs this car now."
+        };
+    }
+
+    /// <summary>
+    /// A qualifying lap that is on for the cut is not thrown away by one word:
+    /// the first `box` asks, and Y or a second `box` on the same lap brings the car in.
+    /// </summary>
+    private bool AsksBeforeBoxing()
+    {
+        TrackSessionSnapshot snapshot = _session.GetSnapshot();
+        SessionCarSnapshot? car = snapshot.Cars.FirstOrDefault(item => item.CarNumber == SelectedCar);
+        if (snapshot.Kind != SessionKind.Qualifying || car is null || snapshot.LapWorthFinishing(SelectedCar) != true ||
+            _boxArmed == (SelectedCar, car.Laps))
+        {
+            return false;
+        }
+
+        _boxArmed = (SelectedCar, car.Laps);
+        _feedback = null;
+        return true;
+    }
+
+    /// <summary>The question about giving a lap up. It stays until it is answered or that lap is over.</summary>
+    private DecisionView? BoxQuestion(TrackSessionSnapshot snapshot)
+    {
+        if (_boxArmed is not { } asked ||
+            snapshot.Cars.FirstOrDefault(car => car.CarNumber == asked.Car) is not { State: SessionCarState.Flying } car ||
+            car.Laps != asked.Laps)
+        {
+            return null;
+        }
+
+        int? place = snapshot.PlayerCars.First(item => item.CarNumber == asked.Car).PredictedPosition;
+        return new DecisionView(
+            $"CAR {asked.Car}",
+            $"Give the lap up? {SessionScreenRenderer.ShortName(car.DriverName)} is on for P{place}.",
+            new[] { "Box now", "Finish the lap" });
     }
 
     private void CountOrder(SessionCommand command)
@@ -503,16 +558,22 @@ public sealed class SessionScreenHost
         });
     }
 
-    private SessionScreenState State() => new(
-        _circuitName,
-        SelectedCar,
-        _buffer.ToString(),
-        _feedback,
-        _paused,
-        _speed,
-        _messages,
-        _pacer.SectorProgress,
-        _camera);
+    private SessionScreenState State()
+    {
+        TrackSessionSnapshot snapshot = _session.GetSnapshot();
+        return new SessionScreenState(
+            _circuitName,
+            SelectedCar,
+            _buffer.ToString(),
+            _feedback,
+            _paused,
+            _speed,
+            _messages,
+            _pacer.SectorProgress,
+            _camera,
+            _menu.View(OrderMenu.ForSession(snapshot, SelectedCar)),
+            BoxQuestion(snapshot));
+    }
 
     private IRenderable Frame()
     {
@@ -523,21 +584,26 @@ public sealed class SessionScreenHost
             return new AmberTint(_help.Build(width, height, "SESSION PAUSED"), _tint);
         }
 
-        if (_tutorial?.Current is TutorialStep step)
+        TutorialStep? step = _tutorial?.Card;
+        if (step is not null || (_tutorial is { IsFinished: false } && !_session.IsFinished))
         {
-            // The card takes the foot of the screen; the session draws smaller above it.
+            // The card has the foot of the screen until the tutorial is over, between
+            // two steps too, so the session above it never changes size.
+            const string Running = "The session is running. Nothing in it counts for your career.";
             return new AmberTint(
                 new Rows(
                     BuildScreen(width, height - TutorialCard.Height),
-                    TutorialCard.Build(
-                        _theme,
-                        step,
-                        _tutorial.StepNumber,
-                        _tutorial.Steps.Count,
-                        _paused,
-                        width,
-                        waiting: "The session waits for you. Nothing in it counts for your career.",
-                        running: "The session is running. Nothing in it counts for your career.")),
+                    step is null
+                        ? TutorialCard.BuildBetween(_theme, _tutorial!.StepNumber, _tutorial.Steps.Count, width, Running)
+                        : TutorialCard.Build(
+                            _theme,
+                            step,
+                            _tutorial!.StepNumber,
+                            _tutorial.Steps.Count,
+                            _paused,
+                            width,
+                            waiting: "The session waits for you. Nothing in it counts for your career.",
+                            running: Running)),
                 _tint);
         }
 
@@ -555,6 +621,7 @@ public sealed class SessionScreenHost
             return false;
         }
 
+        TrackSessionSnapshot snapshot = _session.GetSnapshot();
         TutorialStep? before = _tutorial.Current;
         TutorialRequest request = _tutorial.Update(new TutorialSignals(
             Volatile.Read(ref _ticks),
@@ -568,7 +635,9 @@ public sealed class SessionScreenHost
             _helpOpens,
             _speedOrders,
             _secondCarRuns,
-            _setupOrders));
+            _setupOrders,
+            Setup: SetupStageOf(snapshot),
+            LapWorthFinishing: snapshot.LapWorthFinishing(SelectedCar)));
         if (request == TutorialRequest.Pause)
         {
             _paused = true;
@@ -579,6 +648,19 @@ public sealed class SessionScreenHost
         }
 
         return !ReferenceEquals(before, _tutorial.Current);
+    }
+
+    /// <summary>What car 1 needs before `setup` would be accepted.</summary>
+    private static SetupStage SetupStageOf(TrackSessionSnapshot snapshot)
+    {
+        SessionCarSnapshot? car = snapshot.Cars.FirstOrDefault(item => item.CarNumber == 1);
+        bool hasFeedback = snapshot.PlayerCars.FirstOrDefault(item => item.CarNumber == 1)?.Feedback is not null;
+        return car?.State switch
+        {
+            SessionCarState.OutLap or SessionCarState.Flying => hasFeedback ? SetupStage.NeedsBox : SetupStage.OnFirstLap,
+            SessionCarState.InLap => SetupStage.ComingIn,
+            _ => hasFeedback ? SetupStage.Ready : SetupStage.NeedsRun
+        };
     }
 
     /// <summary>The screen as text, card included, for tests.</summary>
@@ -613,9 +695,18 @@ public sealed class SessionScreenHost
             return;
         }
 
+        if (_menu.IsOpen && HandleMenuKey(key))
+        {
+            return;
+        }
+
         bool empty = _buffer.Length == 0;
         switch (key.Key)
         {
+            case ConsoleKey.Enter when string.IsNullOrWhiteSpace(_buffer.ToString()):
+                _buffer.Clear();
+                _menu.Open();
+                return;
             case ConsoleKey.Enter:
                 string line = _buffer.ToString();
                 _buffer.Clear();
@@ -648,10 +739,66 @@ public sealed class SessionScreenHost
             return;
         }
 
+        if (empty && char.ToLowerInvariant(key.KeyChar) is 'y' or 'n')
+        {
+            Answer(char.ToLowerInvariant(key.KeyChar) == 'y');
+            return;
+        }
+
         if (!char.IsControl(key.KeyChar) && _buffer.Length < 60)
         {
             _buffer.Append(key.KeyChar);
         }
+    }
+
+    /// <summary>As in the race: a car key goes back to the first list, and typing closes the menu.</summary>
+    private bool HandleMenuKey(ConsoleKeyInfo key)
+    {
+        if (_menu.Handle(key, OrderMenu.ForSession(_session.GetSnapshot(), SelectedCar)) is OrderMenuResult picked)
+        {
+            if (picked.Order is not null)
+            {
+                Submit(picked.Order);
+            }
+
+            return true;
+        }
+
+        if (key.KeyChar is '1' or '2')
+        {
+            _menu.Reset();
+        }
+        else if (!char.IsControl(key.KeyChar) && key.KeyChar is not (' ' or '?' or '+' or '=' or '-'))
+        {
+            _menu.Close();
+        }
+
+        return false;
+    }
+
+    /// <summary>Y or N to the question about giving up a good lap.</summary>
+    private void Answer(bool yes)
+    {
+        TrackSessionSnapshot snapshot = _session.GetSnapshot();
+        if (BoxQuestion(snapshot) is null)
+        {
+            _boxArmed = null;
+            _feedback = "There is no question to answer.";
+        }
+        else if (yes)
+        {
+            // To the car that was asked about, whichever is selected now.
+            string driver = snapshot.PlayerCars.First(car => car.CarNumber == _boxArmed!.Value.Car).DriverName;
+            _boxArmed = null;
+            Give(new SessionAbortCommand(driver));
+        }
+        else
+        {
+            _boxArmed = null;
+            _feedback = "Staying out on this lap.";
+        }
+
+        _feedbackTick = Volatile.Read(ref _ticks);
     }
 
     private void OpenHelp(string? topic)

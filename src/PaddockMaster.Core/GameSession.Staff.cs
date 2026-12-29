@@ -32,6 +32,33 @@ public sealed partial class GameSession
         return state with { PlayerTeam = player, AiTeams = rivals, StaffMarket = market };
     }
 
+    /// <summary>
+    /// Gives everyone after the first holder of a name another one: your
+    /// staff keep theirs, then the rivals', then the market's.
+    /// </summary>
+    internal static GameState WithUniqueNames(GameState state)
+    {
+        if (state.StaffMarket is null)
+        {
+            return state;
+        }
+
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        IReadOnlyList<Staff> Rename(IReadOnlyList<Staff> staff)
+        {
+            Staff[] renamed = staff.Select(member => member with { Name = StaffRules.Unique(member.Name, taken) }).ToArray();
+            return renamed.SequenceEqual(staff) ? staff : renamed;
+        }
+
+        Team Named(Team team) => Rename(team.Staff) is var staff && ReferenceEquals(staff, team.Staff) ? team : team with { Staff = staff };
+        return state with
+        {
+            PlayerTeam = state.PlayerTeam is null ? null : Named(state.PlayerTeam),
+            AiTeams = state.AiTeams?.Select(Named).ToArray(),
+            StaffMarket = Rename(state.StaffMarket)
+        };
+    }
+
     /// <summary>Staff named after a team in an older save get a person's name; nothing else about them changes.</summary>
     private static GameState WithPersonNames(GameState state)
     {
@@ -326,10 +353,11 @@ public sealed partial class GameSession
         // Each season draws its own market and offers; the first keeps the career's seed.
         int seed = CareerRules.SeasonSeed(State.Seed, State.SeasonNumber);
         int hr = StaffRules.RatingOf(State.PlayerTeam, StaffRules.HrRecruitment);
+        IEnumerable<string> employed = rivals.Append(State.PlayerTeam).SelectMany(item => item.Staff).Select(member => member.Name);
         State = State with
         {
             AiTeams = State.AiTeams is null ? null : rivals,
-            StaffMarket = StaffRules.RefreshMarket(market, seed, round, hr)
+            StaffMarket = StaffRules.RefreshMarket(market, seed, round, hr, employed)
         };
 
         if (State.StaffOffer is null && State.AiTeams is { Count: > 0 } &&

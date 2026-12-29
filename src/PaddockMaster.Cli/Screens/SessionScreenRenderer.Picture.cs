@@ -65,6 +65,12 @@ public sealed partial class SessionScreenRenderer
             .Select((car, index) => (car.DriverName, index))
             .ToDictionary(item => item.DriverName, item => item.index, StringComparer.Ordinal);
         double apart = 1d / RaceSimulation.SectorsPerLap / Math.Max(1, places.Count);
+        double At(SessionCarSnapshot car) => (SectorOf(car) + moving) / RaceSimulation.SectorsPerLap - places[car.DriverName] * apart;
+        // Places are by lap time here, so the rivals to name are the ones beside you on the road.
+        IReadOnlySet<string> rivals = IsoRaceMap.NearestRivals(
+            snapshot.Cars.Where(IsOut).OrderBy(car => At(car) - Math.Floor(At(car))).Select(car => (car.DriverName, car.CarNumber is not null)).ToArray(),
+            round: true);
+        IReadOnlyDictionary<string, string> codes = IsoRaceMap.DriverCodes(snapshot.Cars.Select(car => car.DriverName));
         IsoMapCar[] cars = snapshot.Cars.Where(IsOut).Select(car =>
         {
             // Before a first lap the place on the timing means nothing.
@@ -73,16 +79,17 @@ public sealed partial class SessionScreenRenderer
                 car.DriverName,
                 car.Position,
                 car.CarNumber,
-                (SectorOf(car) + moving) / RaceSimulation.SectorsPerLap - places[car.DriverName] * apart,
+                At(car),
                 teams[car.TeamName].Colour,
                 car.Tyre?.ToString(),
-                IsoRaceMap.TagText(car.DriverName, timed ? car.Position : null, car.CarNumber, car.State switch
+                IsoRaceMap.TagText(codes[car.DriverName], timed ? car.Position : null, car.CarNumber, car.State switch
                 {
                     SessionCarState.OutLap => "OUT LAP",
                     SessionCarState.InLap => "IN LAP",
                     _ => timed ? null : "NO LAP"
                 }),
                 Named: timed && car.Position == 1,
+                Rival: rivals.Contains(car.DriverName),
                 Slow: car.State != SessionCarState.Flying);
         }).ToArray();
         return new IsoMapView(
@@ -104,67 +111,5 @@ public sealed partial class SessionScreenRenderer
             waiting,
             width,
             _theme.Muted("GARAGE ") + snapshot.Cars.Count(car => car.State == SessionCarState.Garage));
-    }
-
-    /// <summary>One renderable with another laid over some of its cells.</summary>
-    private sealed class Inset(IRenderable page, IRenderable picture, int column, int row, int columns, int rows) : IRenderable
-    {
-        public Measurement Measure(RenderOptions options, int maxWidth) => page.Measure(options, maxWidth);
-
-        public IEnumerable<Segment> Render(RenderOptions options, int maxWidth)
-        {
-            List<SegmentLine> lines = Segment.SplitLines(page.Render(options, maxWidth), maxWidth);
-            List<SegmentLine> laid = Segment.SplitLines(picture.Render(options, columns), columns);
-            for (int index = 0; index < lines.Count; index++)
-            {
-                if (index > 0)
-                {
-                    yield return Segment.LineBreak;
-                }
-
-                bool covered = index >= row && index < row + rows && index - row < laid.Count;
-                foreach (Segment segment in covered ? Cells(lines[index], 0, column) : lines[index])
-                {
-                    yield return segment;
-                }
-
-                if (covered)
-                {
-                    foreach (Segment segment in laid[index - row])
-                    {
-                        yield return segment;
-                    }
-
-                    int short_ = columns - laid[index - row].Sum(segment => segment.CellCount());
-                    if (short_ > 0)
-                    {
-                        yield return Segment.Padding(short_);
-                    }
-
-                    foreach (Segment segment in Cells(lines[index], column + columns, int.MaxValue))
-                    {
-                        yield return segment;
-                    }
-                }
-            }
-        }
-
-        /// <summary>The part of a line from one cell up to another.</summary>
-        private static IEnumerable<Segment> Cells(IEnumerable<Segment> line, int from, int to)
-        {
-            int at = 0;
-            foreach (Segment segment in line)
-            {
-                int length = segment.CellCount();
-                (int start, int end) = (Math.Max(from, at), Math.Min(to, at + length));
-                if (start < end)
-                {
-                    Segment rest = start > at ? segment.Split(start - at).Second! : segment;
-                    yield return end < at + length ? rest.Split(end - start).First : rest;
-                }
-
-                at += length;
-            }
-        }
     }
 }

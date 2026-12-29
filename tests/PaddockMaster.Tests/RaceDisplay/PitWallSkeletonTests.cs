@@ -126,7 +126,7 @@ public sealed class PitWallSkeletonTests
         host.RenderOnce();
 
         Assert.True(submitted.Succeeded);
-        Assert.Contains("QUEUED", console.Output);
+        Assert.Contains("Car 1: box in 3 laps, hard tyres.", console.Output);
         Assert.Contains("BOX IN 3", console.Output);
         Assert.Contains("HARD", console.Output);
     }

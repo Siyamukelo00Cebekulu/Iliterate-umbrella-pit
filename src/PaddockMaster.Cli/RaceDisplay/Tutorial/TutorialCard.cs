@@ -9,6 +9,31 @@ public static class TutorialCard
     /// <summary>Rows the card takes: two borders, two lines of text, the task and a hint.</summary>
     public const int Height = 6;
 
+    private const string Running = "The race is running. Type quit twice to leave the tutorial.";
+
+    /// <summary>The same rows between two cards: the screen above keeps its size, and the player knows more is coming.</summary>
+    public static IRenderable BuildBetween(Theme theme, int done, int count, int width, string running = Running)
+    {
+        int inner = Math.Max(10, width - 4);
+        return Frame(
+            theme,
+            done == 0 ? "STARTING" : $"{done}/{count}{Separator(theme)}DONE",
+            new[] { theme.Muted(PitWallScreenRenderer.Fit("The next card comes up here soon.", inner)), string.Empty, string.Empty, theme.Muted(PitWallScreenRenderer.Fit(running, inner)) });
+    }
+
+    private static string Separator(Theme theme) => theme.Ascii ? " - " : " · ";
+
+    private static IRenderable Frame(Theme theme, string title, IEnumerable<string> lines)
+    {
+        var panel = new Panel(new Markup(string.Join(Environment.NewLine, lines)))
+            .Header(theme.TutorialHeading($" TUTORIAL{Separator(theme)}{title} "))
+            .Border(theme.FrameBorder)
+            .BorderColor(theme.BorderColor);
+        panel.Expand = true;
+        panel.Height = Height;
+        return panel;
+    }
+
     public static IRenderable Build(
         Theme theme,
         TutorialStep step,
@@ -17,10 +42,9 @@ public static class TutorialCard
         bool paused,
         int width,
         string waiting = "The race waits for you. Type quit twice to leave the tutorial.",
-        string running = "The race is running. Type quit twice to leave the tutorial.")
+        string running = Running)
     {
         int inner = Math.Max(10, width - 4);
-        string separator = theme.Ascii ? " - " : " · ";
         string arrow = theme.Ascii ? ">" : "▶";
         var lines = new List<string>();
         foreach (string line in step.Lines.Take(2))
@@ -38,13 +62,7 @@ public static class TutorialCard
             step.PausesRace && paused ? waiting : running,
             inner)));
 
-        var panel = new Panel(new Markup(string.Join(Environment.NewLine, lines)))
-            .Header(theme.TutorialHeading($" TUTORIAL{separator}{number}/{count}{separator}{step.Title} "))
-            .Border(theme.FrameBorder)
-            .BorderColor(theme.BorderColor);
-        panel.Expand = true;
-        panel.Height = Height;
-        return panel;
+        return Frame(theme, $"{number}/{count}{Separator(theme)}{step.Title}", lines);
     }
 
     /// <summary>The text as the player reads it, without the highlight marks.</summary>

@@ -32,7 +32,7 @@ public static class BootSequence
         {
             "PADDOCK MASTER · PIT WALL SYSTEMS",
             string.Empty,
-            Row("LINK TEAM", team?.Name.ToUpperInvariant() ?? "NEW TEAM"),
+            Row("LINK TEAM", team?.Name ?? "NEW TEAM"),
             Row("SEASON", round),
             Row("BUDGET", team is null ? "--" : CarPartsRenderer.Money(team.Budget)),
             Row("DRIVERS", team is null ? "0" : team.Drivers.Count.ToString()),

@@ -28,6 +28,9 @@ public sealed class RehearsalTests
         Assert.Equal(GamePhase.RaceWeekend, rehearsal.State.Phase);
         Assert.Equal(0, rehearsal.State.Season!.CurrentEventIndex);
         Assert.Null(rehearsal.GetTrackSessionValidationError(SessionKind.Practice));
+        // Half distance, whatever the career runs: a dry stop pays there.
+        SeasonEvent round = rehearsal.State.Season.Calendar[0];
+        Assert.Equal((RaceLength.Half, SeasonCalendar.Find(round.Name).LapsFor(RaceLength.Half)), (round.Length, round.LapCount));
     }
 
     [Fact]

@@ -12,6 +12,9 @@ public sealed class PitWallCommandController
 {
     private const string PausedFeedback = "PAUSED · Space or `resume` to continue";
 
+    /// <summary>Sectors an answer stays on the command line: a lap, then it is old news.</summary>
+    public const int FeedbackTicks = 3;
+
     /// <summary>The fastest the last lap runs, so the finish can be followed.</summary>
     public const int FinalLapSpeed = 2;
     private static readonly PitWallPaceMode[] PaceLadder =
@@ -23,11 +26,13 @@ public sealed class PitWallCommandController
 
     private readonly IRaceSession _session;
     private readonly object _sync = new();
-    private readonly SortedDictionary<int, (PitCallCommand Call, int? BoxLap)> _pendingPits = new();
+    private readonly SortedDictionary<int, (PitCallCommand Call, int? BoxLap, int? CommitTick)> _pendingPits = new();
     private int _speedMultiplier = 1;
     private bool _isPaused;
     private int _selectedCar = 1;
     private string? _feedback;
+    private string? _shownFeedback;
+    private int _shownSinceTick;
     private bool _quitArmed;
     private bool _quitRequested;
     private bool _finalLapSlowed;
@@ -204,6 +209,47 @@ public sealed class PitWallCommandController
         return Execute(parsed, WithSelectedCar(command));
     }
 
+    /// <summary>
+    /// Yes or no from the player: to leaving the race while that is being
+    /// asked, otherwise to the engineer, for whichever car the question is about.
+    /// </summary>
+    public CommandProcessingResult Answer(bool yes)
+    {
+        lock (_sync)
+        {
+            if (_quitArmed && !yes)
+            {
+                _quitArmed = false;
+                _feedback = "STAYING IN THE RACE";
+                return new CommandProcessingResult(new CommandParseResult(null, null, null), null, _feedback);
+            }
+        }
+
+        PitWallCommand command = IsQuitArmed ? new QuitRaceCommand() : new AnswerRadioCommand(SelectedCar, yes);
+        return Execute(new CommandParseResult(command, null, null), command);
+    }
+
+    /// <summary>True while the player is being asked whether to leave the race.</summary>
+    public bool IsQuitArmed
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _quitArmed;
+            }
+        }
+    }
+
+    /// <summary>True while a pit call for the car is waiting to be served.</summary>
+    public bool HasPitCall(int carNumber)
+    {
+        lock (_sync)
+        {
+            return _pendingPits.ContainsKey(carNumber);
+        }
+    }
+
     public void SetInitialSpeed(int speedMultiplier)
     {
         _ = RacePacer.GetTickInterval(speedMultiplier);
@@ -225,6 +271,40 @@ public sealed class PitWallCommandController
             {
                 _pendingPits.Remove(car);
             }
+        }
+    }
+
+    /// <summary>
+    /// Clears an answer that has been up for <see cref="FeedbackTicks"/>
+    /// sectors, so an order from laps ago never reads as the latest. The
+    /// question before quitting stays until it is answered.
+    /// </summary>
+    public void ExpireFeedback(int tick)
+    {
+        lock (_sync)
+        {
+            if (!ReferenceEquals(_feedback, _shownFeedback))
+            {
+                _shownFeedback = _feedback;
+                _shownSinceTick = tick;
+            }
+            else if (_feedback is not null && !_quitArmed && !_isPaused && tick - _shownSinceTick >= FeedbackTicks)
+            {
+                _feedback = null;
+                _shownFeedback = null;
+            }
+        }
+    }
+
+    /// <summary>The car whose pit call can still be cancelled at <paramref name="tick"/>, if any.</summary>
+    public int? CarWithOpenPitCall(int tick)
+    {
+        lock (_sync)
+        {
+            return _pendingPits
+                .Where(pending => pending.Value.CommitTick is int commit && commit > tick)
+                .Select(pending => (int?)pending.Key)
+                .FirstOrDefault();
         }
     }
 
@@ -273,7 +353,7 @@ public sealed class PitWallCommandController
                 else
                 {
                     armQuit = true;
-                    status = "QUIT? Both cars retire (DNF). Type `quit` again to confirm.";
+                    status = "QUIT? Both cars retire (DNF). Press Y to leave, N to stay.";
                 }
             }
 
@@ -309,7 +389,9 @@ public sealed class PitWallCommandController
             submission = _session.Submit(command);
         }
 
-        status ??= CommandFeedback.Format(submission);
+        status ??= CommandFeedback.Format(command, submission);
+        // A radio reply can be a pit call too.
+        PitWallCommand order = submission.Order ?? command;
         lock (_sync)
         {
             _quitArmed = armQuit;
@@ -317,13 +399,14 @@ public sealed class PitWallCommandController
             if (submission.Status is RaceCommandSubmissionStatus.Accepted or
                 RaceCommandSubmissionStatus.Queued)
             {
-                if (command is PitCallCommand pitCall)
+                if (order is PitCallCommand pitCall)
                 {
                     _pendingPits[pitCall.CarNumber ?? _selectedCar] = (
                         pitCall,
-                        submission.AppliesOnLap ?? submission.AppliesAtTick);
+                        submission.AppliesOnLap ?? submission.AppliesAtTick,
+                        submission.AppliesAtTick);
                 }
-                else if (command is CancelPitCallCommand cancel)
+                else if (order is CancelPitCallCommand cancel)
                 {
                     _pendingPits.Remove(cancel.CarNumber ?? _selectedCar);
                 }
@@ -345,6 +428,7 @@ public sealed class PitWallCommandController
             SetFuelMixCommand { CarNumber: null } fuel => fuel with { CarNumber = car },
             BattleCommand { CarNumber: null } battle => battle with { CarNumber = car },
             ReplyToRadioCommand { CarNumber: null } reply => reply with { CarNumber = car },
+            AnswerRadioCommand { CarNumber: null } answer => answer with { CarNumber = car },
             _ => command
         };
     }

@@ -119,7 +119,24 @@ public sealed record TrackSessionSnapshot(
     IReadOnlyList<PlayerSessionCarSnapshot> PlayerCars,
     IReadOnlyList<TyreReading> Readings,
     int Tick,
-    double TrackTemperature);
+    double TrackTemperature)
+{
+    /// <summary>
+    /// Whether the lap a player's car is on beats its best and leaves it inside
+    /// the cut; null while there is no lap to judge.
+    /// </summary>
+    public bool? LapWorthFinishing(int carNumber)
+    {
+        PlayerSessionCarSnapshot? own = PlayerCars.FirstOrDefault(car => car.CarNumber == carNumber);
+        if (own?.PredictedLap is not double lap || own.PredictedPosition is not int place)
+        {
+            return null;
+        }
+
+        double? best = Cars.FirstOrDefault(car => car.CarNumber == carNumber)?.BestLap;
+        return (best is null || lap < best) && (Cut <= 0 || place <= Cut);
+    }
+}
 
 /// <summary>
 /// Practice or qualifying, run in sector ticks like the race and just as
@@ -163,6 +180,9 @@ public sealed class TrackSession
     private readonly List<ScheduledSessionCommand> _history = new();
     private readonly List<SessionEvent> _events = new();
     private readonly Dictionary<TyreCompound, (double Best, int Laps)> _learning = new();
+
+    /// <summary>The most timed laps one run can have.</summary>
+    public static int MaxRunLaps(SessionKind kind) => kind == SessionKind.Practice ? MaximumRunLaps : MaximumQualifyingLaps;
     private readonly List<TyreReading> _readings;
     private readonly IReadOnlyDictionary<string, int> _setupGain;
     private int _eventCursor;
@@ -411,7 +431,7 @@ public sealed class TrackSession
                     return $"{car.Entry.DriverName} is already on track.";
                 }
 
-                int maxLaps = Kind == SessionKind.Practice ? MaximumRunLaps : MaximumQualifyingLaps;
+                int maxLaps = MaxRunLaps(Kind);
                 if (run.Laps < 1 || run.Laps > maxLaps)
                 {
                     return $"A run is 1 to {maxLaps} laps.";

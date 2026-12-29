@@ -29,7 +29,8 @@ public sealed partial class PitWallScreenRenderer
     /// <summary>
     /// The race view on a large terminal, after boards 33 and 34: the track
     /// view with timing and strategy beside it, and both cars, the battles,
-    /// the radio and the weather below.
+    /// the radio and the weather below. It keeps what a decision needs;
+    /// temperatures, undercuts and tyre wear rates are on the pit wall.
     /// </summary>
     private IRenderable BuildBoard(RaceView view, int width, int height, int speedMultiplier)
     {
@@ -65,9 +66,9 @@ public sealed partial class PitWallScreenRenderer
         Show("Radio", lower - CarsRows, inner => WallRadio(view, carsWidth - PanelChrome, inner));
         Show("Battle", lower, inner => WallBattle(view, battleWidth - PanelChrome, inner));
         Show("Timing", timing, inner => WallTiming(view, rows, sideWidth - PanelChrome, inner, teams: true));
-        Show("Strategy", upper - timing, inner => WallStrategy(view, sideWidth - PanelChrome, inner));
-        Show("Weather", lower, inner => WallWeather(view, sideWidth - PanelChrome, inner));
-        root["CommandLine"].Update(Fill(BuildCompactCommandLine(view, width - PanelChrome), CommandLineHeight));
+        Show("Strategy", upper - timing, inner => WallStrategy(view, sideWidth - PanelChrome, inner, summary: true));
+        Show("Weather", lower, inner => WallWeather(view, sideWidth - PanelChrome, inner, summary: true));
+        root["CommandLine"].Update(BuildOrderPanel(view, width));
         return root;
     }
 
@@ -111,14 +112,14 @@ public sealed partial class PitWallScreenRenderer
         if (strategyHeight > 0)
         {
             root["Strategy"].Update(Fill(
-                BuildCompactStrategyPanel(view.Strategy, sideWidth - PanelChrome, strategyHeight - 2),
+                BuildCompactStrategyPanel(view, sideWidth - PanelChrome, strategyHeight - 2),
                 strategyHeight));
         }
 
         root["Radio"].Update(Fill(
             BuildCompactRadioPanel(view, sideWidth - PanelChrome, radioHeight - 2),
             radioHeight));
-        root["CommandLine"].Update(Fill(BuildCompactCommandLine(view, width - PanelChrome), CommandLineHeight));
+        root["CommandLine"].Update(BuildOrderPanel(view, width));
         return root;
     }
 

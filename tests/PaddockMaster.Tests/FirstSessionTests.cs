@@ -306,7 +306,7 @@ public sealed class FirstSessionTests : IDisposable
 
         string text = string.Join('\n', LastFrame(console.Output));
         Assert.Contains("Season started.", text);
-        Assert.Contains("Back to factory", text);
+        Assert.Contains("Exit", text);
         Assert.Contains("TUTORIAL 1 OF 8 · TEAM HQ", text);
     }
 
@@ -390,7 +390,8 @@ public sealed class FirstSessionTests : IDisposable
         // Only the session that is due shows, locked, with no sim beside it.
         Assert.Equal(tutorial.WeekendLock, Item(items, "Practice").Locked);
         Assert.DoesNotContain(items, item => item.Label is "Qualifying" or "Start the race" or
-            "Sim practice" or "Sim qualifying" or "Tutorial race");
+            "Sim practice" or "Sim qualifying");
+        Assert.Equal(tutorial.WeekendLock, Item(items, "Tutorial race").Locked);
 
         tutorial.Complete(TutorialStop.Practice);
         items = HomeMenu.Build(session, tutorial);
@@ -404,7 +405,8 @@ public sealed class FirstSessionTests : IDisposable
         tutorial.Complete(TutorialStop.Race);
         items = HomeMenu.Build(session, tutorial);
         Assert.DoesNotContain(items, item => item.Label.StartsWith("Try ", StringComparison.Ordinal));
-        Assert.All(items, item => Assert.Null(item.Locked));
+        // Nothing waits for the tutorial any more; the summary waits for a race.
+        Assert.Equal("Race summary", Assert.Single(items, item => item.Locked is not null).Label);
         Assert.Equal("Practice", items[HomeLayout.From(items).Primary!.Value].Label);
         Assert.Contains(items, item => item.Label == "Sim practice");
     }
@@ -434,7 +436,8 @@ public sealed class FirstSessionTests : IDisposable
         Assert.Contains("Try practice comes first.", text);
         Assert.Contains("× Try the race", text);
         Assert.Contains("× Practice", text);
-        Assert.Contains("Back to factory", text);
+        Assert.Contains("× Tutorial race", text);
+        Assert.Contains("Exit", text);
         Assert.Contains("TUTORIAL 6 OF 8 · NEXT: PRACTICE", text);
     }
 
@@ -552,7 +555,7 @@ public sealed class FirstSessionTests : IDisposable
 
         public void Answer(System.Threading.Channels.ChannelWriter<ConsoleKeyInfo> writer)
         {
-            TutorialStep? step = tutorial.Current;
+            TutorialStep? step = tutorial.Card;
             if (step is null)
             {
                 if (track.IsFinished)
@@ -594,6 +597,161 @@ public sealed class FirstSessionTests : IDisposable
                 writer.TryWrite(key);
             }
         }
+    }
+
+    [Theory]
+    [InlineData(SetupStage.NeedsRun, "run soft")]
+    [InlineData(SetupStage.NeedsBox, "box")]
+    [InlineData(SetupStage.Ready, "setup")]
+    [InlineData(SetupStage.OnFirstLap, null)]
+    [InlineData(SetupStage.ComingIn, null)]
+    public void TheSetupCardAsksOnlyForTheOrderThatWorksNow(SetupStage stage, string? order)
+    {
+        var tutorial = new RaceTutorial(new[] { FirstSessionTutorial.PracticeSteps().Single(step => step.Title == "SETUP") });
+        tutorial.Update(new TutorialSignals(9, false, 1, PaddockMaster.Cli.RaceDisplay.Layouts.PitWallScreenFocus.PitWall, false, 1, 0, 1, 0, Setup: stage));
+
+        string task = tutorial.Card!.Task;
+        Assert.True(TutorialCard.Plain(task).Length <= 74, task);
+        foreach (string word in new[] { "run soft", "box", "setup" })
+        {
+            Assert.Equal(word == order, task.Contains($"`{word}`", StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void TheLapCardOffersBoxOnlyForALapThatMissesTheCut(bool? worthFinishing, bool offersBox)
+    {
+        var tutorial = new RaceTutorial(new[] { FirstSessionTutorial.QualifyingSteps().Single(step => step.Title == "READ THE LAP") });
+        tutorial.Update(new TutorialSignals(9, false, 1, PaddockMaster.Cli.RaceDisplay.Layouts.PitWallScreenFocus.PitWall, false, 1, 0, 1, 0, LapWorthFinishing: worthFinishing));
+
+        Assert.True(TutorialCard.Plain(tutorial.Card!.Task).Length <= 74, tutorial.Card.Task);
+        Assert.Equal(offersBox, tutorial.Card.Task.Contains("box", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(SessionKind.Practice, "SEND A CAR OUT")]
+    [InlineData(SessionKind.Qualifying, "SET A LAP")]
+    public void TheSendACarOutCardFollowsTheClockStartingAtOnce(SessionKind kind, string title)
+    {
+        TrackSession track = CreateSession(startSeason: true).CreateRehearsal().CreateTrackSession(kind, simulate: false);
+        var host = new SessionScreenHost(new TestConsole(), track, "Northstar", "Spa", new Theme(),
+            tutorial: new RaceTutorial(kind == SessionKind.Practice
+                ? FirstSessionTutorial.PracticeSteps()
+                : FirstSessionTutorial.QualifyingSteps()));
+        host.StepTutorial();
+
+        host.Submit("p");
+        host.StepTutorial();
+
+        Assert.Equal(title, host.Tutorial!.Current!.Title);
+        Assert.True(host.IsPaused);
+    }
+
+    [Fact]
+    public void BoxAsksFirstWhenAQualifyingLapIsOnForTheCut()
+    {
+        TrackSession track = CreateSession(startSeason: true).CreateRehearsal().CreateTrackSession(SessionKind.Qualifying, simulate: false);
+        var host = new SessionScreenHost(new TestConsole(), track, "Northstar", "Spa", new Theme());
+        host.Submit("run soft");
+        for (int tick = 0; tick < 20 && track.GetSnapshot().LapWorthFinishing(1) is null; tick++)
+        {
+            track.Step();
+        }
+
+        // Few cars have a time this early, so the first lap is inside the cut.
+        Assert.True(track.GetSnapshot().LapWorthFinishing(1));
+        host.Submit("box");
+        string Screen() => string.Join('\n', host.BuildLines().Select(Spectre.Console.Markup.Remove));
+        Assert.Contains("Give the lap up?", Screen());
+        Assert.DoesNotContain(track.CommandHistory, item => item.Command is SessionAbortCommand);
+
+        // Other orders leave it open: it is still waiting for its answer.
+        host.Submit("2");
+        host.Submit("+");
+        host.Submit("1");
+        Assert.Contains("Give the lap up?", Screen());
+
+        host.Submit("box");
+        Assert.Contains("box, box", host.Feedback);
+        Assert.Contains(track.CommandHistory, item => item.Command is SessionAbortCommand);
+        Assert.DoesNotContain("Give the lap up?", Screen());
+    }
+
+    [Fact]
+    public void TheQuestionAboutALapGoesWhenTheLapIsOver()
+    {
+        TrackSession track = CreateSession(startSeason: true).CreateRehearsal().CreateTrackSession(SessionKind.Qualifying, simulate: false);
+        var host = new SessionScreenHost(new TestConsole(), track, "Northstar", "Spa", new Theme());
+        host.Submit("run soft");
+        for (int tick = 0; tick < 20 && track.GetSnapshot().LapWorthFinishing(1) != true; tick++)
+        {
+            track.Step();
+        }
+
+        host.Submit("box");
+        string Screen() => string.Join('\n', host.BuildLines().Select(Spectre.Console.Markup.Remove));
+        while (track.GetSnapshot().Cars.Single(car => car.CarNumber == 1).State == SessionCarState.Flying)
+        {
+            Assert.Contains("Give the lap up?", Screen());
+            track.Step();
+        }
+
+        Assert.DoesNotContain("Give the lap up?", Screen());
+    }
+
+    [Theory]
+    [InlineData(80, 24)]
+    [InlineData(120, 40)]
+    public void TheSessionKeepsItsSizeBetweenTwoCards(int width, int height)
+    {
+        TrackSession track = CreateSession(startSeason: true).CreateRehearsal().CreateTrackSession(SessionKind.Practice, simulate: false);
+        var never = new TutorialStep("LATER", new[] { "One." }, "Wait.", (_, _) => false);
+        var first = new TutorialStep("PACE", new[] { "One." }, "Press `+`.", (_, now) => now.PaceChanges > 0);
+        var console = new TestConsole().Width(width).Height(height);
+        var host = new SessionScreenHost(console, track, "Northstar", "Spa", new Theme(), tutorial: new RaceTutorial(new[] { first, never }));
+        string[] Frame()
+        {
+            var shown = new TestConsole().Width(width).Height(height);
+            shown.Write(host.BuildFrame());
+            return shown.Output.TrimEnd('\n').Replace("\r", string.Empty).Split('\n');
+        }
+
+        // From before the first card to between two of them, every panel stays where it is.
+        static int[] Edges(string[] lines) => lines.Select((line, row) => (line, row))
+            .Where(item => item.line.StartsWith('╭') || item.line.StartsWith('╰') || item.line.StartsWith('╔'))
+            .Select(item => item.row).ToArray();
+        string[] before = Frame();
+        host.StepTutorial();
+        string[] card = Frame();
+        host.Submit("+");
+        host.StepTutorial();
+        string[] between = Frame();
+
+        Assert.Contains("PACE", string.Join('\n', card));
+        Assert.Contains("TUTORIAL · 1/2 · DONE", string.Join('\n', between));
+        Assert.Equal(Edges(card), Edges(before));
+        Assert.Equal(Edges(card), Edges(between));
+        Assert.Contains("DRIVER FEEDBACK", string.Join('\n', card));
+    }
+
+    [Fact]
+    public void TeamHqShowsTheSameRainAsTheCircuitGuide()
+    {
+        GameSession session = CreateSession(startSeason: true);
+        SessionForecast race = session.GetWeekendForecast().Single(item => item.Session == "Race");
+        SeasonEventSnapshot current = session.GetSnapshot().Season!.Calendar[0];
+        Assert.Equal(race, current.RaceForecast);
+        Assert.All(session.GetSnapshot().Season!.Calendar.Skip(1), item => Assert.Null(item.RaceForecast));
+
+        var console = new TestConsole().Width(80).Height(24);
+        ManagementScreen screen = CreateScreen(console, session, Keys(ConsoleKey.Escape));
+        screen.Home(HomeMenu.Build(session), key => key.Key == ConsoleKey.Escape ? "x" : null);
+        Assert.Contains(
+            race.PeakRain < 0.1 ? "Dry race" : $"Rain {(int)Math.Round(race.PeakRain * 100)}%",
+            console.Output);
     }
 
     private static string Rejected(SessionScreenHost host, string run)

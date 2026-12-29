@@ -1,4 +1,5 @@
 using System.Globalization;
+using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
 using PaddockMaster.Cli.Screens;
 using PaddockMaster.Core;
@@ -181,28 +182,50 @@ public sealed partial class PitWallScreenRenderer
         return chosen.OrderBy(index => index).Select(index => ordered[index]).ToArray();
     }
 
-    /// <summary>Pit window and next tyre, the cost of stopping now, then traffic, as many as <paramref name="lineCount"/> allows.</summary>
-    private Panel BuildCompactStrategyPanel(RaceStrategyView? strategy, int innerWidth, int lineCount)
+    /// <summary>The plan, the next decision, then the cost of stopping now, as many as <paramref name="lineCount"/> allows.</summary>
+    private Panel BuildCompactStrategyPanel(RaceView view, int innerWidth, int lineCount)
     {
-        if (strategy is null)
+        if (view.Strategy is not RaceStrategyView strategy)
         {
             return BuildPanel("STRATEGY", "No projection.");
         }
 
+        RacePlan? pick = strategy.Plans?.FirstOrDefault();
         string[] lines =
         {
-            Fit(
-                $"WINDOW {strategy.PitWindow?.Value ?? "--"}  " +
-                $"NEXT {TyreLetter(strategy.NextTyre)}",
-                innerWidth),
-            Fit(
-                $"PIT NOW {strategy.TimeLostIfPittingNow?.Value ?? "--"}  " +
-                $"REJOIN {strategy.RejoinPosition?.Value ?? "--"}",
-                innerWidth),
-            Fit($"TRAFFIC {strategy.TrafficLevel ?? "--"}", innerWidth)
+            OneLine(
+                innerWidth,
+                _theme.Muted("PLAN ") + Markup.Escape(pick is null ? "--" : PlanName(pick)),
+                pick is null ? string.Empty : _theme.Header(FinishOf(pick))),
+            NextDecision(view, strategy, innerWidth),
+            OneLine(
+                innerWidth,
+                _theme.Muted("PIT NOW ") + Markup.Escape(strategy.TimeLostIfPittingNow?.Value ?? "--"),
+                _theme.Muted("REJOIN ") + Markup.Escape(strategy.RejoinPosition?.Value ?? "--"))
         };
-        return BuildPanel("STRATEGY", string.Join(Environment.NewLine, lines.Take(Math.Max(1, lineCount))));
+        return BuildMarkupPanel("STRATEGY", string.Join('\n', lines.Take(Math.Max(1, lineCount))));
     }
+
+    /// <summary>What the player will have to decide next, and when: rain on the way or the pit window, whichever is first.</summary>
+    private string NextDecision(RaceView view, RaceStrategyView strategy, int inner)
+    {
+        int lap = view.CurrentLap + 1;
+        string When(int at) => at - lap <= 0 ? "next lap" : $"in {at - lap} lap{(at - lap == 1 ? string.Empty : "s")}";
+        bool noStop = strategy.Plans?.FirstOrDefault() is { Stints.Count: 1 };
+        int? opens = noStop ? null : strategy.WindowStartLap;
+        int closes = strategy.WindowEndLap ?? opens ?? 0;
+        (string next, string laps) = view.Weather?.RainLikelyLap is int rain && (opens is null || rain <= opens)
+            ? (_theme.Cool($"rain likely {When(rain)}"), $"L{rain}")
+            : opens is not int start || closes < lap
+                ? (Markup.Escape(noStop || strategy.PitWindow is null ? "no stop planned" : $"pit window {strategy.PitWindow.Value}"), string.Empty)
+            : start <= lap
+                ? (_theme.Good("pit window open"), $"to L{closes}")
+                : ($"pit window {When(start)}", start == closes ? $"L{start}" : $"L{start}-{closes}");
+        return OneLine(inner, _theme.Muted("NEXT ") + next, laps);
+    }
+
+    private static string FinishOf(RacePlan plan) => plan.BestFinish is not int best ? "--"
+        : plan.WorstFinish == best ? $"P{best}" : $"P{best}-{plan.WorstFinish}";
 
     private Panel BuildCompactRadioPanel(RaceView view, int innerWidth, int innerHeight)
     {
@@ -212,15 +235,16 @@ public sealed partial class PitWallScreenRenderer
             return BuildPanel("RADIO", "Radio quiet.");
         }
 
-        // A call waiting for a reply is shown first with its numbered options;
-        // the newest other messages fill the rest.
+        // A call waiting for an answer is shown first, in full: the decision bar
+        // has the question and the keys. The newest other messages fill the rest.
         RadioMessageView? pending = PendingCall(view);
         var lines = new List<string>();
         if (pending is not null)
         {
             lines.Add(RadioHeading(pending, innerWidth));
             // When the call is longer than the room, its last line ends in an ellipsis.
-            int room = Math.Max(1, innerHeight - 1 - (pending.QuickOptions?.Count ?? 0));
+            string[] typed = TypedAnswers(pending);
+            int room = Math.Max(1, innerHeight - 1 - typed.Length);
             List<string> wrapped = Wrap(pending.Text, innerWidth).ToList();
             if (wrapped.Count > room)
             {
@@ -235,12 +259,8 @@ public sealed partial class PitWallScreenRenderer
                 wrapped[^1] = last.TrimEnd() + end;
             }
 
-            lines.AddRange(wrapped.Select(Markup.Escape));
-            if (pending.QuickOptions is { Count: > 0 } options)
-            {
-                lines.AddRange(options.Select((option, index) =>
-                    _theme.Header(Fit($"{index + 1} {option}", innerWidth))));
-            }
+            lines.AddRange(wrapped.Select(_theme.Header));
+            lines.AddRange(typed.Select(option => Markup.Escape(Fit(option, innerWidth))));
         }
 
         foreach (RadioMessageView message in radio.Messages
@@ -257,12 +277,11 @@ public sealed partial class PitWallScreenRenderer
         }
 
         string title = radio.UnreadCount > 0 ? $"RADIO {radio.UnreadCount} NEW" : "RADIO";
-        title += ReplyHint(view, pending);
         return BuildMarkupPanel(title, string.Join(Environment.NewLine, lines.Take(innerHeight)));
     }
 
     /// <summary>The call waiting for a reply, preferring the selected car's.</summary>
-    private static RadioMessageView? PendingCall(RaceView view)
+    public static RadioMessageView? PendingCall(RaceView view)
     {
         string? selectedDriver = view.OwnCars?
             .FirstOrDefault(car => car.CarNumber == view.SelectedCar)?.DriverName;
@@ -271,40 +290,64 @@ public sealed partial class PitWallScreenRenderer
             view.Radio?.Messages.LastOrDefault(message => message.NeedsReply);
     }
 
-    /// <summary>How to answer: replies go to the selected car, so another car's call says which to pick.</summary>
-    private string ReplyHint(RaceView view, RadioMessageView? pending)
+    /// <summary>What the player has to answer: a question of the game's own first, then the engineer's.</summary>
+    public static DecisionView? OpenDecision(RaceView view)
     {
-        if (pending is null)
+        if (view.Decision is not null || PendingCall(view) is not RadioMessageView call)
         {
-            return string.Empty;
+            return view.Decision;
         }
 
-        int? car = view.OwnCars?.FirstOrDefault(own => own.DriverName == pending.Recipient)?.CarNumber;
-        return $" {(_theme.Ascii ? "-" : "·")} " + (car is int number && number != view.SelectedCar
-            ? $"pick car {number.ToString(CultureInfo.InvariantCulture)}"
-            : "radio <n>");
+        // The answer goes to the car that asked, whichever is selected.
+        int? car = view.OwnCars?.FirstOrDefault(item => item.DriverName == call.Recipient)?.CarNumber;
+        return new DecisionView(
+            car is int number ? $"CAR {number}" : call.Recipient,
+            call.Text,
+            call.QuickOptions ?? Array.Empty<string>());
     }
+
+    /// <summary>The answers without a key of their own, which a narrow decision bar leaves out.</summary>
+    private static string[] TypedAnswers(RadioMessageView call) =>
+        DecisionBar.Typed(call.QuickOptions ?? Array.Empty<string>()).ToArray();
 
     private string RadioHeading(RadioMessageView message, int innerWidth)
     {
         string lap = message.Lap is int value ? $"L{value}" : "--";
-        string reply = message.NeedsReply ? " [reply]" : string.Empty;
         // Engineer calls are labelled with the driver they are for.
         string who = message.Type == RadioMessageType.Engineer
             ? $"> {message.Recipient}"
             : message.Sender;
-        // Shorten the name, never the [reply] tag.
-        int room = Math.Max(1, innerWidth - lap.Length - 6 - reply.Length);
-        string rest = Fit($" {who}", room) + reply;
-        return $"{_theme.Muted(lap)} {_theme.RadioTag(message.Type)}{Markup.Escape(rest)}";
+        int room = Math.Max(1, innerWidth - lap.Length - 6);
+        string rest = Fit($" {who}", room);
+        // A question stays bright until it is answered.
+        return message.NeedsReply
+            ? $"{_theme.Header(lap)} {_theme.RadioTag(message.Type)}{_theme.Warning(rest)}"
+            : $"{_theme.Muted(lap)} {_theme.RadioTag(message.Type)}{Markup.Escape(rest)}";
+    }
+
+    /// <summary>The order panel, with the decision bar in its top edge while something waits for an answer.</summary>
+    private IRenderable BuildOrderPanel(RaceView view, int width)
+    {
+        Panel panel = Fill(BuildCompactCommandLine(view, width - PanelChrome), CommandLineHeight);
+        return OpenDecision(view) is DecisionView decision
+            ? new Inset(panel, new Markup(DecisionBar.Draw(_theme, decision, width - 2)), column: 1, row: 0, columns: width - 2, rows: 1)
+            : panel;
     }
 
     private Panel BuildCompactCommandLine(RaceView view, int innerWidth)
     {
         string prompt = view.SelectedCar > 0 ? $"CAR {view.SelectedCar} >" : ">";
+        if (view.Menu is OrderMenuView menu)
+        {
+            return new Panel(new Markup(
+                    $"{_theme.Header(prompt)} {OrderMenu.Draw(_theme, menu, innerWidth - prompt.Length - 1)}"))
+                .Border(_theme.Border)
+                .BorderColor(_theme.BorderColor);
+        }
+
         string input = view.CommandInput ?? string.Empty;
         string status = string.IsNullOrWhiteSpace(view.CommandStatus)
-            ? "? help  1/2 car  +/- pace  Space pause  pit now hard"
+            ? "Enter orders  ? help  1/2 car  +/- pace  Space pause"
             : view.CommandStatus;
         if (!string.IsNullOrWhiteSpace(view.PendingPitCall))
         {

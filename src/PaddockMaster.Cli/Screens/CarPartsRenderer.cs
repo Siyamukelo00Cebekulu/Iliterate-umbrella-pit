@@ -71,7 +71,7 @@ public sealed partial class CarPartsRenderer
 
         var left = new List<string>
         {
-            _theme.Muted(Pad("PART       SPC CONDITION     LEFT  RISK", LeftWidth))
+            _theme.Muted(Pad("PART      SPEC CONDITION     LEFT  RISK", LeftWidth))
         };
         for (int index = 0; index < development.Parts.Count; index++)
         {
@@ -102,7 +102,7 @@ public sealed partial class CarPartsRenderer
         }
 
         lines.Add(_theme.Muted(new string(dash, width)));
-        lines.Add(ActionStrip(chosen, width));
+        lines.Add(ActionStrip(chosen, development, width));
         return lines;
     }
 
@@ -132,7 +132,7 @@ public sealed partial class CarPartsRenderer
 
     private string PartRow(PartSnapshot part, bool selected)
     {
-        // "Name       SPC CONDITION     LEFT  RISK"
+        // "Name      SPEC CONDITION     LEFT  RISK"
         string name = $"{Pad(part.Name, 10)} {Pad(part.Spec, 3)} ";
         string bar = _theme.PercentBar(part.Condition, 10);
         string tail = $" {part.Condition,3}% {part.RacesLeft,3}  ";
@@ -177,9 +177,17 @@ public sealed partial class CarPartsRenderer
             new string(' ', Math.Max(1, width - (parts.Count == 0 ? text.Length : plain.Length) + 1));
     }
 
-    private string ActionStrip(PartSnapshot part, int width)
+    private string ActionStrip(PartSnapshot part, CarDevelopmentSnapshot development, int width)
     {
         PartAction primary = PrimaryAction(part);
+        if (primary == PartAction.StartProject && development.Projects.Count >= development.Slots && development.Projects.Count > 0)
+        {
+            // No green bar for something that can't be done now: say when it can.
+            int races = development.Projects.Min(project => project.RacesRemaining);
+            string full = $" SLOTS FULL, NEXT FREE IN {races} RACE{(races == 1 ? string.Empty : "S")} ";
+            return _theme.Warning(full) + "   " + Markup.Escape(Fit("Part detail (D)   Replace (R)   Back", Math.Max(0, width - full.Length - 3)));
+        }
+
         string Label(PartAction action) => action switch
         {
             PartAction.Replace => $"REPLACE {part.Name.ToUpperInvariant()} · {Money(part.ReplaceCost)}",

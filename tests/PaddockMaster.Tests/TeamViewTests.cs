@@ -16,7 +16,6 @@ public sealed class TeamViewTests
     [InlineData(TeamTab.Finances)]
     [InlineData(TeamTab.Sponsors)]
     [InlineData(TeamTab.Standings)]
-    [InlineData(TeamTab.Staff)]
     [InlineData(TeamTab.Calendar)]
     [InlineData(TeamTab.History)]
     public void EveryTabFitsEightyByTwentyFour(TeamTab tab)

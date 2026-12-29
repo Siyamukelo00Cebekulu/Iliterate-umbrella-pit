@@ -79,7 +79,7 @@ public sealed class DashboardRenderer
             : _theme.Good($"{team.Budget:C0}");
         var lines = new List<string>
         {
-            $"{_theme.Header(team.Name.ToUpperInvariant())}   {_theme.Muted("phase")} " +
+            $"{_theme.Header(team.Name)}   {_theme.Muted("phase")} " +
             $"{Escape(PhaseName(snapshot.Phase))}",
             $"{_theme.Muted("budget")} {budget}   {_theme.Muted("drivers")} {team.Drivers.Count}   " +
             $"{_theme.Muted("staff")} {team.Staff.Count}   {_theme.Muted("facilities")} {team.Facilities.Count}",

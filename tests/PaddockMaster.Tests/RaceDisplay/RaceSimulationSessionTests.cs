@@ -180,7 +180,7 @@ public sealed class RaceSimulationSessionTests
         Assert.NotEmpty(history);
         RadioMessageView nextAdvice = Assert.Single(
             history.Where(message => message.NeedsReply));
-        Assert.Contains("Best modeled pace: Neutral", nextAdvice.Text);
+        Assert.StartsWith("Back to standard pace?", nextAdvice.Text);
         Assert.Contains("Set Neutral pace", nextAdvice.QuickOptions!);
     }
 
@@ -400,17 +400,20 @@ public sealed class RaceSimulationSessionTests
     }
 
     [Fact]
-    public void RadioMessagesStopBeingNewAfterALap()
+    public void RadioMessagesStopBeingNewAfterALapButAQuestionStaysOpen()
     {
         (RaceSimulationSession session, Guid teamId) = CreateFuelShortSession();
-        RadioMessageView advice = Assert.Single(session.GetView(teamId).Radio!.Messages);
-        Assert.True(advice.IsUnread);
+        RadioMessageView question = Assert.Single(session.GetView(teamId).Radio!.Messages);
+        Assert.True(question.NeedsReply);
+        session.Submit(new SetBatteryCommand(1, BatteryDeploymentMode.Harvest));
+        RadioMessageView note = session.GetView(teamId).Radio!.Messages[^1];
+        Assert.True(note.IsUnread);
 
         StepLap(session);
 
-        RadioMessageView sameAdvice = session.GetView(teamId).Radio!.Messages
-            .First(message => message.Text == advice.Text);
-        Assert.False(sameAdvice.IsUnread);
+        RadioMessageView[] later = session.GetView(teamId).Radio!.Messages.ToArray();
+        Assert.False(later.First(message => message.Text == note.Text).IsUnread);
+        Assert.True(later.First(message => message.Text == question.Text).IsUnread);
     }
 
     [Fact]

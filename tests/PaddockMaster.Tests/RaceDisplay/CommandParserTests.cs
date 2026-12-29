@@ -32,7 +32,9 @@ public sealed class CommandParserTests
 
         Assert.Same(parsed.Command, session.SubmittedCommand);
         Assert.Equal(RaceCommandSubmissionStatus.Queued, submission.Status);
-        Assert.Equal("QUEUED · applies on lap 4", CommandFeedback.Format(submission));
+        string answer = CommandFeedback.Format(parsed.Command, submission);
+        Assert.EndsWith(".", answer);
+        Assert.NotEqual("Done.", answer);
     }
 
     [Fact]
@@ -92,6 +94,8 @@ public sealed class CommandParserTests
     [InlineData('p', RaceHotkeyAction.Unknown)]
     [InlineData('s', RaceHotkeyAction.Unknown)]
     [InlineData('q', RaceHotkeyAction.Unknown)]
+    [InlineData('y', RaceHotkeyAction.AnswerYes)]
+    [InlineData('N', RaceHotkeyAction.AnswerNo)]
     public void HotkeyMapRecognizesRaceActions(char key, RaceHotkeyAction expected)
     {
         Assert.Equal(
@@ -119,12 +123,13 @@ public sealed class CommandParserTests
     public void FeedbackAndPendingPitCallAreFormattedForTheStatusLine()
     {
         Assert.Equal(
-            "ACCEPTED",
-            CommandFeedback.Format(new RaceCommandSubmission(
-                RaceCommandSubmissionStatus.Accepted)));
+            "Leila Novak: push pace.",
+            CommandFeedback.Format(new SetPaceCommand(1, PitWallPaceMode.Push), new RaceCommandSubmission(
+                RaceCommandSubmissionStatus.Accepted,
+                DriverName: "Leila Novak")));
         Assert.Equal(
             "REJECTED: pit entry already passed",
-            CommandFeedback.Format(new RaceCommandSubmission(
+            CommandFeedback.Format(new PitCallCommand(1, 0, null), new RaceCommandSubmission(
                 RaceCommandSubmissionStatus.Rejected,
                 Reason: "pit entry already passed")));
         Assert.Equal(
@@ -145,7 +150,7 @@ public sealed class CommandParserTests
         CommandProcessingResult pit = controller.Process("pit in 3 hard");
 
         Assert.True(pit.Succeeded);
-        Assert.Equal("QUEUED · applies on lap 4", controller.Feedback);
+        Assert.Equal("Car 1: box in 3 laps, hard tyres.", controller.Feedback);
         Assert.Equal("CAR 1 BOX IN 3 · HARD", controller.PendingPitIndicator);
         Assert.Equal(new PitCallCommand(1, 3, PitWallTyre.Hard), session.SubmittedCommand);
 
@@ -255,6 +260,60 @@ public sealed class CommandParserTests
 
         Assert.Null(session.SubmittedCommand);
         Assert.Equal("REJECTED: Car 1 is already on push pace.", controller.Feedback);
+    }
+
+    [Theory]
+    [InlineData("pit now hard", "J. Laurent: box this lap, hard tyres.")]
+    [InlineData("pit now", "J. Laurent: box this lap.")]
+    [InlineData("pit in 2 inter", "J. Laurent: box on lap 8, inters.")]
+    [InlineData("pit cancel", "J. Laurent: pit call cancelled, staying out.")]
+    [InlineData("pace push", "J. Laurent: push pace.")]
+    [InlineData("batt attack", "J. Laurent: battery on attack.")]
+    [InlineData("radio 2", "J. Laurent: staying out.")]
+    [InlineData("speed 4", "Race speed 4x.")]
+    public void AnOrderIsAnsweredWithTheOrderInPlainWords(string typed, string answer)
+    {
+        var controller = new PitWallCommandController(new FakeRaceSession
+        {
+            NextSubmission = new RaceCommandSubmission(
+                RaceCommandSubmissionStatus.Queued,
+                AppliesAtTick: 16,
+                AppliesOnLap: 8,
+                DriverName: "Jade Laurent")
+        });
+
+        Assert.Equal(answer, controller.Process(typed).Feedback);
+    }
+
+    [Fact]
+    public void AnAnswerClearsAfterALapButTheQuitQuestionWaits()
+    {
+        var controller = new PitWallCommandController(new FakeRaceSession());
+        controller.Process("pace push");
+        controller.ExpireFeedback(10);
+        controller.ExpireFeedback(10 + PitWallCommandController.FeedbackTicks - 1);
+        Assert.NotNull(controller.Feedback);
+        controller.ExpireFeedback(10 + PitWallCommandController.FeedbackTicks);
+        Assert.Null(controller.Feedback);
+
+        controller.Process("quit");
+        controller.ExpireFeedback(20);
+        controller.ExpireFeedback(60);
+        Assert.Contains("Press Y to leave", controller.Feedback);
+    }
+
+    [Fact]
+    public void OnlyAPitCallTheRaceHasNotTakenCanStillBeCancelled()
+    {
+        // The call is taken as sector 4 starts.
+        var controller = new PitWallCommandController(new FakeRaceSession());
+        controller.SelectCar(2, availableCars: 2);
+        controller.Process("pit in 3 hard");
+
+        Assert.Equal(2, controller.CarWithOpenPitCall(3));
+        Assert.Null(controller.CarWithOpenPitCall(4));
+        controller.Process("pit cancel");
+        Assert.Null(controller.CarWithOpenPitCall(3));
     }
 
     [Fact]

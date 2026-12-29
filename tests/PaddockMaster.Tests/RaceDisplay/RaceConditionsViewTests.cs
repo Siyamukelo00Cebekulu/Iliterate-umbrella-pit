@@ -27,7 +27,7 @@ public sealed class RaceConditionsViewTests
         var controller = new PitWallCommandController(CreateSession());
 
         CommandProcessingResult first = controller.Process("quit");
-        Assert.Contains("again", first.Feedback);
+        Assert.Contains("Press Y to leave, N to stay", first.Feedback);
         Assert.False(controller.QuitRequested);
 
         controller.Process("pace push");
@@ -94,7 +94,7 @@ public sealed class RaceConditionsViewTests
     }
 
     [Fact]
-    public void ARadioReplyGoesToTheSelectedCarAndPointsAtTheCarThatAsked()
+    public void ARadioReplyGoesToTheCarThatAskedWhicheverIsSelected()
     {
         double[] rain = new double[] { 0 }.Concat(Enumerable.Repeat(0.9, 9)).ToArray();
         RaceSimulationSession session = CreateSession(
@@ -120,11 +120,12 @@ public sealed class RaceConditionsViewTests
         var console = new TestConsole().Width(80).Height(24);
         console.Write(new PitWallScreenRenderer(new Theme()).Build(
             session.GetView(TeamId, quiet), 80, 24, 1, PitWallScreenFocus.PitWall));
-        CommandProcessingResult wrong = controller.Process("radio 1");
+        CommandProcessingResult reply = controller.Process("radio 1");
 
-        Assert.Contains($"pick car {asking}", console.Output);
-        Assert.False(wrong.Succeeded);
-        Assert.Contains($"Car {quiet} has no question waiting. Car {asking} does: press {asking}, then `radio 1`.", wrong.Feedback);
+        Assert.Contains("Y Box this lap", console.Output);
+        Assert.True(reply.Succeeded, reply.Feedback);
+        Assert.StartsWith(asking == 1 ? "Driver A:" : "Driver B:", reply.Feedback);
+        Assert.True(controller.HasPitCall(asking));
     }
 
     [Fact]

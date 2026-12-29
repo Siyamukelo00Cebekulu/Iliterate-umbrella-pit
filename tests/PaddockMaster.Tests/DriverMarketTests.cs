@@ -198,21 +198,52 @@ public sealed class DriverMarketTests
     }
 
     [Fact]
-    public void FactoryWorkDuringAWeekendSaysToGoBackToTheFactory()
+    public void TeamWorkIsOpenDuringARaceWeekend()
     {
         GameSession session = CreateManagementSession();
         Assert.True(session.Execute(new StartSeasonCommand(12, 20)).Succeeded);
+        Assert.True(session.Execute(new RunTrackSessionCommand(SessionKind.Practice, Simulate: true)).Succeeded);
         Assert.Equal(GamePhase.RaceWeekend, session.State.Phase);
         DriverMarketSnapshot candidate = session.GetSnapshot().DriverMarket!.First();
-        Guid seated = session.State.PlayerTeam!.Drivers[0].Id;
 
-        CommandResult sign = session.Execute(new SignDriverCommand(candidate.Id, candidate.SuggestedSalaryPerRace, 1));
-        CommandResult release = session.Execute(new ReleaseDriverCommand(seated));
+        Assert.True(session.Execute(new ReleaseDriverCommand(session.State.PlayerTeam!.Drivers[0].Id)).Succeeded);
+        // One driver short, the weekend waits.
+        Assert.False(session.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true)).Succeeded);
+        Assert.True(session.Execute(new SignDriverCommand(candidate.Id, candidate.SuggestedSalaryPerRace, 1)).Succeeded);
+        Assert.True(session.Execute(new UpgradeFacilityCommand("Factory")).Succeeded);
 
-        Assert.False(sign.Succeeded);
-        Assert.Equal("Drivers are signed at the factory: choose Back to factory first.", sign.Error);
+        // The new driver takes the car over in the middle of the weekend.
+        Assert.True(session.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true)).Succeeded);
+        Assert.True(session.Execute(new CompleteCurrentSeasonRaceCommand()).Succeeded);
+        Assert.Contains(session.State.Season!.Calendar[0].Results!, result => result.DriverName == candidate.Name);
+    }
+
+    [Fact]
+    public void ADriverSignedAfterQualifyingStillRaces()
+    {
+        GameSession session = CreateManagementSession();
+        Assert.True(session.Execute(new StartSeasonCommand(12, 20)).Succeeded);
+        Assert.True(session.Execute(new RunTrackSessionCommand(SessionKind.Practice, Simulate: true)).Succeeded);
+        Assert.True(session.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true)).Succeeded);
+        DriverMarketSnapshot candidate = session.GetSnapshot().DriverMarket!.First();
+        Assert.True(session.Execute(new ReleaseDriverCommand(session.State.PlayerTeam!.Drivers[0].Id)).Succeeded);
+        Assert.True(session.Execute(new SignDriverCommand(candidate.Id, candidate.SuggestedSalaryPerRace, 1)).Succeeded);
+
+        Assert.True(session.Execute(new CompleteCurrentSeasonRaceCommand()).Succeeded);
+
+        Assert.Contains(session.State.Season!.Calendar[0].Results!, result => result.DriverName == candidate.Name);
+    }
+
+    [Fact]
+    public void BeforeTheTeamIsSetUpTheRefusalNamesTheMenuItem()
+    {
+        GameSession session = GameSession.Create(7, CreateNamePools());
+        Assert.True(session.Execute(new CreateTeamCommand("Northstar")).Succeeded);
+
+        CommandResult release = session.Execute(new ReleaseDriverCommand(session.State.PlayerTeam!.Drivers[0].Id));
+
         Assert.False(release.Succeeded);
-        Assert.Equal("Drivers are released at the factory: choose Back to factory first.", release.Error);
+        Assert.Equal("Drivers are released once the team is set up: choose Set up your team first.", release.Error);
     }
 
     [Fact]

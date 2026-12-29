@@ -27,6 +27,12 @@ public sealed record SetTeamOrdersCommand(TeamOrder Order) : PitWallCommand;
 
 public sealed record ReplyToRadioCommand(int? CarNumber, int OptionNumber) : PitWallCommand;
 
+/// <summary>
+/// Yes or no to the question waiting on the radio: yes takes the first option,
+/// no the last. The named car's question comes first, then the other car's.
+/// </summary>
+public sealed record AnswerRadioCommand(int? CarNumber, bool Yes) : PitWallCommand;
+
 public sealed record SetRaceSpeedCommand(int Multiplier) : PitWallCommand;
 
 public sealed record SkipToEndCommand : PitWallCommand;

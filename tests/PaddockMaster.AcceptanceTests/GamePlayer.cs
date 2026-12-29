@@ -154,11 +154,14 @@ internal sealed class GamePlayer : IDisposable
         {
             string[] lines = _screen.Lines;
             // Menus are at the bottom: the same words higher up are a title. An
-            // item has a gap or a marker before it; words in a sentence do not.
+            // item has a gap or a marker before it; words in a sentence do not,
+            // and the line that explains the chosen item has a colon after it.
             for (int row = lines.Length - 1; row >= 0; row--)
             {
                 int column = lines[row].IndexOf(label, StringComparison.Ordinal);
-                if (column >= 2 && lines[row][column - 1] == ' ' && !char.IsLetterOrDigit(lines[row][column - 2]))
+                int after = column + label.Length;
+                bool explained = column >= 0 && after < lines[row].Length && lines[row][after] == ':';
+                if (column >= 2 && !explained && lines[row][column - 1] == ' ' && !char.IsLetterOrDigit(lines[row][column - 2]))
                 {
                     return (row, column);
                 }
