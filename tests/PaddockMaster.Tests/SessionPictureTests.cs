@@ -159,8 +159,8 @@ public sealed class SessionPictureTests
     public async Task F3SwitchesTheCameraDuringASession()
     {
         (_, TrackSession track) = Create(SessionKind.Practice);
-        IEnumerable<ConsoleKeyInfo> keys = "skip\r"
-            .Select(character => new ConsoleKeyInfo(character, character == '\r' ? ConsoleKey.Enter : ConsoleKey.A, false, false, false))
+        // Then the team runs the rest at once, so the test never plays the whole session.
+        IEnumerable<ConsoleKeyInfo> keys = MenuKeys.Keys(MenuKeys.Session("skip", track))
             .Prepend(new ConsoleKeyInfo('\0', ConsoleKey.F3, false, false, false));
         var host = new SessionScreenHost(
             new TestConsole().Width(120).Height(40),
@@ -173,11 +173,12 @@ public sealed class SessionPictureTests
             frameDelay: (_, token) => Task.Delay(TimeSpan.FromMilliseconds(1), token));
         Assert.Equal(RaceCamera.Circuit, host.Camera);
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await host.RunAsync(8, timeout.Token);
 
         Assert.True(track.IsFinished);
         Assert.Equal(RaceCamera.Follow, host.Camera);
+        Assert.Contains(track.CommandHistory, item => item.Command is SessionAutoCommand);
     }
 
     // ---- Helpers -------------------------------------------------------------

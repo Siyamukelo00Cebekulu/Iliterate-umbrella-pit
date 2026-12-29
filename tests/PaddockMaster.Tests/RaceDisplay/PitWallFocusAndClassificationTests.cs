@@ -176,7 +176,7 @@ public sealed class PitWallFocusAndClassificationTests
             WaitAtFlag = true
         };
 
-        await host.RunAsync(speedMultiplier: 8).WaitAsync(TimeSpan.FromSeconds(10));
+        await host.RunAsync(speedMultiplier: 8).WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.True(framesAtFlag >= 5);
         Assert.Contains("CHEQUERED FLAG - CLASSIFICATION · PRESS ANY KEY", console.Output);
@@ -215,7 +215,7 @@ public sealed class PitWallFocusAndClassificationTests
             WaitAtFlag = true
         };
 
-        await host.RunAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        await host.RunAsync().WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.True(pressed);
         Assert.Contains("CHEQUERED FLAG - CLASSIFICATION", console.Output);

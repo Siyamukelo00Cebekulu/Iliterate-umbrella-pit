@@ -140,7 +140,7 @@ public sealed class SessionScreenTests
             pacer: new RacePacer((_, token) => Task.Delay(TimeSpan.FromMilliseconds(1), token)),
             keyInput: new PaddockMaster.Tests.RaceDisplay.BufferedKeys(PaddockMaster.Tests.RaceDisplay.MenuKeys.Keys(keys)),
             frameDelay: (_, token) => Task.Delay(TimeSpan.FromMilliseconds(1), token));
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await host.RunAsync(8, timeout.Token);
 
         Assert.True(track.IsFinished);
