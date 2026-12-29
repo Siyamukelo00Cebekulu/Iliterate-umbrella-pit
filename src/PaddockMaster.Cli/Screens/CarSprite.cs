@@ -27,13 +27,21 @@ public static partial class CarSprite
     /// <summary>Whether a sprite pixel is the car's outline.</summary>
     public static bool IsOutline(int x, int y) => BaseRows[y][x] == 'o';
 
+    /// <summary>Whether a sprite pixel is the rubber of a tyre: a ring round each wheel.</summary>
+    public static bool IsTyre(int x, int y) => BaseRows[y][x] != '.' && new[] { 33, 140 }.Any(centre =>
+        Math.Sqrt((x - centre) * (x - centre) + (y - 28) * (y - 28)) is > 7.4 and < 11);
+
     /// <summary>
     /// The car <paramref name="columns"/> wide and at most <paramref name="rows"/>
     /// tall (Spectre markup, one string per row, each exactly
     /// <paramref name="columns"/> visible characters), with
     /// <paramref name="lit"/> lit up.
     /// </summary>
-    public static IReadOnlyList<string> XRay(CarPart? lit, int columns, int rows, Theme theme)
+    public static IReadOnlyList<string> XRay(CarPart? lit, int columns, int rows, Theme theme) =>
+        XRay(lit is CarPart part ? (x, y) => IsPart(part, x, y) : null, columns, rows, theme);
+
+    /// <summary>The car with every pixel <paramref name="lit"/> picks lit up.</summary>
+    public static IReadOnlyList<string> XRay(Func<int, int, bool>? lit, int columns, int rows, Theme theme)
     {
         int dotsWide = columns * 2;
         int dotsHigh = rows * 4;
@@ -42,7 +50,6 @@ public static partial class CarSprite
         int spriteHigh = Math.Max(1, (int)Math.Round(Height * scale));
         int left = (dotsWide - spriteWide) / 2;
         int top = (dotsHigh - spriteHigh) / 2;
-        bool[,]? litMask = lit is CarPart part ? Masks.Value[part] : null;
 
         var ink = new bool[dotsWide, dotsHigh];
         var hot = new bool[dotsWide, dotsHigh];
@@ -58,7 +65,7 @@ public static partial class CarSprite
                 {
                     for (int x = x0; x < x1; x++)
                     {
-                        if (litMask?[x, y] == true)
+                        if (lit?.Invoke(x, y) == true)
                         {
                             hot[left + dx, top + dy] = true;
                             ink[left + dx, top + dy] = true;
