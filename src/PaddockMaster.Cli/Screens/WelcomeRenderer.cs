@@ -45,7 +45,7 @@ public sealed class WelcomeRenderer
             ("TAB", "next pit-wall screen"),
             ("LEFT/RIGHT", "switch tabs"),
             ("?", "help for this screen"),
-            ("> type", "give orders in a session")
+            ("1 / 2", "pick your car in a race")
         };
         (Func<string, string> Style, string Name, string What)[] colours =
         {

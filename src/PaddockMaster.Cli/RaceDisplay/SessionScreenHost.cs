@@ -184,7 +184,7 @@ public sealed class SessionScreenHost
         {
             return rest.Length == 0
                 ? new SessionInput(new SessionSetupCommand(drivers[selectedCar - 1]))
-                : new SessionInput(Error: "Type setup on its own: the feedback says what changes.");
+                : new SessionInput(Error: "Setup goes on its own: the feedback says what changes.");
         }
 
         bool longRun = verb == "long";
@@ -634,7 +634,8 @@ public sealed class SessionScreenHost
             _secondCarRuns,
             _setupOrders,
             Setup: SetupStageOf(snapshot),
-            LapWorthFinishing: snapshot.LapWorthFinishing(SelectedCar)));
+            LapWorthFinishing: snapshot.LapWorthFinishing(SelectedCar),
+            Menu: _menu.View(OrderMenu.ForSession(snapshot, SelectedCar))));
         if (request == TutorialRequest.Pause)
         {
             _paused = true;

@@ -1,8 +1,11 @@
 using PaddockMaster.Cli;
 using PaddockMaster.Cli.RaceDisplay;
+using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
 using PaddockMaster.Cli.RaceDisplay.Session;
 using PaddockMaster.Cli.RaceDisplay.Tutorial;
+using PaddockMaster.Cli.Screens;
+using PaddockMaster.Core;
 using Spectre.Console.Testing;
 
 namespace PaddockMaster.Tests.RaceDisplay;
@@ -83,7 +86,7 @@ public sealed class RaceTutorialTests
         var tutorial = new RaceTutorial(new[]
         {
             new TutorialStep("PACE", new[] { "Pace." }, "Press +.", (_, now) => now.PaceChanges > 0),
-            new TutorialStep("SPEED", new[] { "Speed." }, "Type speed 4.", (_, now) => now.SpeedOrders > 0),
+            new TutorialStep("SPEED", new[] { "Speed." }, "Pick 4x.", (_, now) => now.SpeedOrders > 0),
             new TutorialStep("TIMING", new[] { "Timing." }, "Press F2.", (_, now) => now.Focus == PitWallScreenFocus.PitWall)
         });
 
@@ -180,14 +183,14 @@ public sealed class RaceTutorialTests
         tutorial.Update(Signals(ticks: 21, car: car));
         TutorialSignals late = Signals(ticks: 51, paused: true, car: car) with { RaceDone = RaceTutorial.LatestStopLesson };
         tutorial.Update(late);
-        Assert.Equal("Type `pit in 5 hard` and press `ENTER`.", tutorial.Card!.Task);
+        Assert.Equal("Press `ENTER` for the order menu: {Pit}.", tutorial.Card!.Task);
 
         // The practice call is made: the card asks for it back before it costs anything.
         TutorialSignals called = late with { PitCalls = 1, OpenPitCar = car };
         Assert.NotEqual(TutorialRequest.Resume, tutorial.Update(called));
-        Assert.Equal("Type `pit cancel` and press `ENTER`.", tutorial.Card!.Task);
+        Assert.Equal("Press `ENTER` for the order menu: {Pit}, then {Cancel stop}.", tutorial.Card!.Task);
         tutorial.Update(called with { SelectedCar = 3 - car });
-        Assert.StartsWith($"Press `{car}`, type `pit cancel`", tutorial.Card!.Task);
+        Assert.Equal($"Press `{car}` to pick car {car}.", tutorial.Card!.Task);
 
         Assert.Equal(TutorialRequest.Resume, tutorial.Update(called with { OpenPitCar = null }));
     }
@@ -198,7 +201,7 @@ public sealed class RaceTutorialTests
         RaceTutorial tutorial = PitLesson();
         TutorialSignals late = Signals(ticks: 51, paused: true) with { RaceDone = 0.7, RetiredCars = new[] { 1 } };
         tutorial.Update(late);
-        Assert.StartsWith("Press `2`, type `pit in 5 hard`", tutorial.Card!.Task);
+        Assert.Equal("Press `2` to pick car 2.", tutorial.Card!.Task);
 
         // With both cars out there is nothing to practise on.
         Assert.Equal(TutorialRequest.Resume, tutorial.Update(late with { RetiredCars = new[] { 1, 2 } }));
@@ -208,7 +211,7 @@ public sealed class RaceTutorialTests
         new(RaceTutorial.DefaultSteps().SkipWhile(step => step.Title != "WAIT FOR THE CALL").Take(2).ToArray());
 
     [Fact]
-    public void TypingTheSpeedTheRaceAlreadyRunsAtStillCounts()
+    public void PickingTheSpeedTheRaceAlreadyRunsAtStillCounts()
     {
         TutorialStep step = RaceTutorial.DefaultSteps().Single(item => item.Title == "RACE SPEED");
         TutorialSignals start = Signals(ticks: 30, paused: true, speed: 4);
@@ -298,30 +301,15 @@ public sealed class RaceTutorialTests
     {
         var console = new TestConsole().Width(120).Height(30);
         PitWallScreenHost? host = null;
-        bool At(string title) => host?.Tutorial?.Current?.Title == title;
-        var script = new List<(Func<bool> Ready, ConsoleKeyInfo Key)>();
-        void Press(string title, params ConsoleKeyInfo[] keys)
-        {
-            foreach (ConsoleKeyInfo key in keys)
-            {
-                script.Add((() => At(title), key));
-            }
-        }
-
-        Press("THE RACE", Char(' '));
-        Press("YOUR CARS", Char('2'));
-        Press("PACE", Char('+'));
-        Press("ORDERS", Key(ConsoleKey.Enter));
-        Press("THE PIT WALL SCREEN", Key(ConsoleKey.Escape), Key(ConsoleKey.F2));
-        Press("BACK TO THE RACE", Key(ConsoleKey.F1));
-        Press("RACE SPEED", Order("speed 4"));
-        Press("HELP", Char('?'));
-        script.Add((() => host?.IsHelpOpen == true, Key(ConsoleKey.Escape)));
-        Press("PIT STOPS", Char('y'));
+        var seen = new List<string>();
 
         // Once the last card is up the screen draws nothing until the flag: the
         // rest of the race runs between two frames, as it can on a busy machine.
-        host = CreateHost(console, seed, script, raceAlone: () => At("YOU'RE READY"));
+        host = CreateHost(
+            console,
+            seed,
+            () => Follow(host!, seen),
+            raceAlone: () => host?.Tutorial?.Current?.Title == "YOU'RE READY");
 
         await host.RunAsync(1).WaitAsync(TimeSpan.FromSeconds(60));
 
@@ -329,6 +317,137 @@ public sealed class RaceTutorialTests
         Assert.Contains("CHEQUERED FLAG", console.Output);
         Assert.Matches(stop, console.Output);
         Assert.Contains("TUTORIAL · 11/11 · YOU'RE READY", console.Output);
+        // In a wet race the engineer can ask before the card that waits for the question is due.
+        static IEnumerable<string> ButTheWait(IEnumerable<string> titles) => titles.Where(title => title != "WAIT FOR THE CALL");
+        Assert.Equal(ButTheWait(host.Tutorial.Steps.Select(step => step.Title)), ButTheWait(seen));
+    }
+
+    [Fact]
+    public async Task ThePractisedStopIsCalledAndTakenBackOneKeyAtATime()
+    {
+        var console = new TestConsole().Width(80).Height(24);
+        PitWallScreenHost? host = null;
+        var seen = new List<string>();
+        var steps = RaceTutorial.DefaultSteps().Where(step => step.Title == "PIT STOPS").ToArray();
+        int keys = 0;
+
+        // Up at once, before the engineer could ask, so the card practises the call.
+        host = CreateHost(
+            console,
+            7,
+            () => host!.Tutorial!.IsFinished ? null : Follow(host, seen, () => keys++),
+            raceAlone: () => host?.Tutorial?.IsFinished == true,
+            steps);
+
+        await host.RunAsync(1).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(host.Tutorial!.IsFinished);
+        // Enter, Enter on Pit, Enter on the tyre; then Enter, Enter, and Left to Cancel stop, Enter.
+        Assert.InRange(keys, 7, 12);
+        Assert.Contains("so practise the call", console.Output);
+        Assert.Contains("until Cancel stop is marked", console.Output);
+    }
+
+    [Fact]
+    public void TheMenuCardNamesTheNextKeyFromWhereverTheMarkerIs()
+    {
+        var menu = new OrderMenu();
+        Func<int, OrderMenuLevel> lists = OrderMenu.ForRace(
+            new RaceView(0, 30, TimeSpan.Zero, RaceSessionPhase.Racing, RaceFlagState.Green, true), 1, pitCalled: false);
+        TutorialStep card = RaceTutorial.DefaultSteps().Single(step => step.Title == "RACE SPEED");
+        string Task() => card.Live!(card, Signals(paused: true) with { Menu = menu.View(lists) }).Task;
+        void Press(ConsoleKey key) => menu.Handle(Key(key), lists);
+
+        Assert.Equal("Press `ENTER` for the order menu: {Race}, then {4x}.", Task());
+        menu.Open();
+        // Race is the last list, one step to the left of the first.
+        Assert.Equal("Press `LEFT` until {Race} is marked.", Task());
+        // The wrong list first: the card leads back out of it.
+        Press(ConsoleKey.Enter);
+        Assert.Equal("Press `ESC` to go back: this order is under {Race}.", Task());
+        Press(ConsoleKey.Escape);
+        Press(ConsoleKey.LeftArrow);
+        Assert.Equal("Press `ENTER` on {Race}.", Task());
+        Press(ConsoleKey.Enter);
+        Assert.Equal("Press `RIGHT` until {4x} is marked.", Task());
+        Press(ConsoleKey.RightArrow);
+        Press(ConsoleKey.RightArrow);
+        Assert.Equal("Press `ENTER` on {4x}.", Task());
+        Assert.False(card.Done(Signals(), Signals(paused: true)));
+    }
+
+    [Fact]
+    public void TheOrdersCardStaysWhileThePlayerLooksRoundTheMenu()
+    {
+        var tutorial = new RaceTutorial(RaceTutorial.DefaultSteps().Where(step => step.Title == "ORDERS").ToArray());
+        tutorial.Update(Signals());
+        Assert.Equal("Press `ENTER` to open the menu.", tutorial.Card!.Task);
+
+        var open = new OrderMenuView(string.Empty, new[] { "Pit", "Pace" }, 0, false);
+        TutorialSignals looking = Signals(paused: true) with { MenuOpens = 1, Menu = open };
+        Assert.Equal(TutorialRequest.None, tutorial.Update(looking));
+        Assert.Contains("press `ESC` to close it", tutorial.Card!.Task);
+        tutorial.Update(looking with { Menu = open with { List = "Pace" } });
+        Assert.Equal("Press `ESC` to go back to the first list.", tutorial.Card!.Task);
+
+        Assert.Equal(TutorialRequest.Resume, tutorial.Update(looking with { Menu = null }));
+    }
+
+    [Fact]
+    public void NoCardSaysToTypeAndEveryOrderACardNamesIsInTheMenu()
+    {
+        string[] places =
+        {
+            "MAP", "YOUR CARS", "TIMING", "STRATEGY", "RADIO", "BATTLE", "WEATHER", "marker",
+            "the order line", "the bright bar"
+        };
+        GameSession rehearsal = StartedCareer().CreateRehearsal();
+        string[] race = Labels(OrderMenu.ForRace(
+            new RaceView(0, 30, TimeSpan.Zero, RaceSessionPhase.Racing, RaceFlagState.Green, true), 1, pitCalled: true)(0));
+        string[] Session(SessionKind kind) =>
+            Labels(OrderMenu.ForSession(rehearsal.CreateTrackSession(kind, simulate: false).GetSnapshot(), 1)(0));
+
+        foreach ((IReadOnlyList<TutorialStep> steps, string[] orders) in new[]
+        {
+            (RaceTutorial.DefaultSteps(), race),
+            (FirstSessionTutorial.PracticeSteps(), Session(SessionKind.Practice)),
+            (FirstSessionTutorial.QualifyingSteps(), Session(SessionKind.Qualifying))
+        })
+        {
+            // As each card can read: with every need car 1 can have, a lap that misses the cut, and either car picked.
+            var cards =
+                from step in steps
+                from setup in Enum.GetValues<SetupStage>()
+                from car in new[] { 1, 2 }
+                let now = Signals(car: car) with { Setup = setup, LapWorthFinishing = false }
+                select step.Live?.Invoke(step, now) ?? step;
+            foreach (TutorialStep card in cards)
+            {
+                foreach (string text in card.Lines.Append(card.Task))
+                {
+                    Assert.DoesNotMatch("(?i)\\b(type|typed|command)\\b", text);
+                    Assert.True(TutorialCard.Plain(text).Length <= (text == card.Task ? 74 : 76), text);
+                    Assert.All(
+                        System.Text.RegularExpressions.Regex.Matches(text, "{([^}]+)}").Select(match => match.Groups[1].Value),
+                        name => Assert.Contains(name, places.Concat(orders)));
+                }
+            }
+        }
+    }
+
+    private static string[] Labels(OrderMenuLevel level) =>
+        level.Items.SelectMany(item => (item.Opens is null ? Array.Empty<string>() : Labels(item.Opens)).Prepend(item.Label)).ToArray();
+
+    private static GameSession StartedCareer()
+    {
+        GameSession session = GameSession.Create(2026, new NamePools(
+            Enumerable.Range(1, 12).Select(index => $"Team {index}").ToArray(),
+            Enumerable.Range(1, 30).Select(index => $"Driver {index}").ToArray(),
+            Enumerable.Range(1, 4).Select(index => $"Staff {index}").ToArray()));
+        Assert.True(session.Execute(new CreateTeamCommand("Northstar")).Succeeded);
+        Assert.True(session.Execute(new AdvancePhaseCommand(GamePhase.Management)).Succeeded);
+        Assert.True(session.Execute(new StartSeasonCommand(8, 6)).Succeeded);
+        return session;
     }
 
     [Fact]
@@ -360,7 +479,12 @@ public sealed class RaceTutorialTests
         Press("HELP", Char('?'));
         script.Add((() => host?.IsHelpOpen == true, Key(ConsoleKey.Escape)));
 
-        host = CreateHost(console, 7, script, raceAlone: () => false);
+        int next = 0;
+        host = CreateHost(
+            console,
+            7,
+            () => next < script.Count && script[next].Ready() ? script[next++].Key : null,
+            raceAlone: () => false);
 
         // Picked 4x on the speed menu, as a season race does.
         await host.RunAsync(4).WaitAsync(TimeSpan.FromSeconds(60));
@@ -381,28 +505,51 @@ public sealed class RaceTutorialTests
 
     private static ConsoleKeyInfo[] Order(string order) => MenuKeys.Keys(MenuKeys.Race(order)).ToArray();
 
+    /// <summary>The first key the card marks; with the help open, the last, which closes it.</summary>
+    private static ConsoleKeyInfo? Follow(PitWallScreenHost host, List<string> seen, Action? pressed = null)
+    {
+        if (host.Tutorial!.Card is not TutorialStep card)
+        {
+            return null;
+        }
+
+        if (seen.LastOrDefault() != card.Title)
+        {
+            seen.Add(card.Title);
+        }
+
+        IReadOnlyList<ConsoleKeyInfo> keys = MenuKeys.Asked(card);
+        if (keys.Count == 0)
+        {
+            return null;
+        }
+
+        pressed?.Invoke();
+        return host.IsHelpOpen ? keys[^1] : keys[0];
+    }
+
     /// <summary>
-    /// The tutorial race with a player who presses each key once its condition
-    /// holds, like someone reading the card first. The race and the screen take
+    /// The tutorial race with a player asked for a key every turn, like someone
+    /// reading the card first. The race and the screen take
     /// strict turns, so the race cannot run past a card on a slow machine. When
     /// <paramref name="raceAlone"/> turns true the race runs to the flag at once.
     /// </summary>
     private static PitWallScreenHost CreateHost(
         TestConsole console,
         int seed,
-        IReadOnlyList<(Func<bool> Ready, ConsoleKeyInfo Key)> script,
-        Func<bool> raceAlone)
+        Func<ConsoleKeyInfo?> nextKey,
+        Func<bool> raceAlone,
+        IReadOnlyList<TutorialStep>? steps = null)
     {
         RaceSimulationSession session = RaceViewer.CreateTutorialSession(RaceViewer.TutorialLaps, seed);
-        int next = 0;
         bool alone = false;
         var clock = new LockstepRaceClock(
             () => session.IsFinished,
             writer =>
             {
-                if (next < script.Count && script[next].Ready())
+                if (nextKey() is ConsoleKeyInfo key)
                 {
-                    writer.TryWrite(script[next++].Key);
+                    writer.TryWrite(key);
                 }
             });
         return new PitWallScreenHost(
@@ -418,7 +565,7 @@ public sealed class RaceTutorialTests
                 alone |= raceAlone();
                 return clock.HostDelay(frame, token);
             },
-            tutorial: new RaceTutorial())
+            tutorial: new RaceTutorial(steps))
         {
             WaitAtFlag = false
         };

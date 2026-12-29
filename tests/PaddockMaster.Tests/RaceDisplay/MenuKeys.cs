@@ -1,5 +1,7 @@
 using PaddockMaster.Cli.RaceDisplay;
+using System.Text.RegularExpressions;
 using PaddockMaster.Cli.RaceDisplay.Commands;
+using PaddockMaster.Cli.RaceDisplay.Tutorial;
 using PaddockMaster.Core;
 
 namespace PaddockMaster.Tests.RaceDisplay;
@@ -12,6 +14,7 @@ internal static class MenuKeys
 {
     private const char Home = '⇤';
     private const char Right = '→';
+    private const char Left = '←';
     private const char Up = '↑';
 
     /// <summary>An order in the race, in the menu's own words, such as <c>pit in 3 hard</c>.</summary>
@@ -50,6 +53,7 @@ internal static class MenuKeys
     {
         Home => new ConsoleKeyInfo('\0', ConsoleKey.Home, false, false, false),
         Right => new ConsoleKeyInfo('\0', ConsoleKey.RightArrow, false, false, false),
+        Left => new ConsoleKeyInfo('\0', ConsoleKey.LeftArrow, false, false, false),
         Up => new ConsoleKeyInfo('\0', ConsoleKey.UpArrow, false, false, false),
         _ => new ConsoleKeyInfo(character, character switch
         {
@@ -62,6 +66,21 @@ internal static class MenuKeys
             _ => (ConsoleKey)char.ToUpperInvariant(character)
         }, false, false, false)
     };
+
+    /// <summary>The keys a tutorial card marks in its task, in order: what a player who only reads the cards presses.</summary>
+    public static IReadOnlyList<ConsoleKeyInfo> Asked(TutorialStep card) => Regex.Matches(card.Task, "`([^`]+)`")
+        .Select(match => match.Groups[1].Value switch
+        {
+            "SPACE" => ToKey(' '),
+            "ENTER" => ToKey('\r'),
+            "ESC" => ToKey('\u001b'),
+            "RIGHT" => ToKey(Right),
+            "LEFT" => ToKey(Left),
+            "F1" => new ConsoleKeyInfo('\0', ConsoleKey.F1, false, false, false),
+            "F2" => new ConsoleKeyInfo('\0', ConsoleKey.F2, false, false, false),
+            string key => ToKey(key.Single())
+        })
+        .ToArray();
 
     public static IEnumerable<ConsoleKeyInfo> Keys(string text) => text.Select(ToKey);
 }

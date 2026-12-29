@@ -548,7 +548,7 @@ public sealed class FirstSessionTests : IDisposable
         Assert.Equal(kind == SessionKind.Practice, track.CommandHistory.Any(item => item.Command is SessionSetupCommand));
     }
 
-    /// <summary>Types exactly the keys the card on screen marks in its task, again if the card is still there next turn.</summary>
+    /// <summary>Presses only the key the card on screen marks in its task, again if the card still asks next turn.</summary>
     private sealed class CardFollower(RaceTutorial tutorial, TrackSession track)
     {
         public List<string> Seen { get; } = new();
@@ -571,30 +571,10 @@ public sealed class FirstSessionTests : IDisposable
                 Seen.Add(step.Title);
             }
 
-            // A card that only mentions an order does not ask for it.
-            if (step.Title == "READ THE LAP")
+            // One key a card: after each, the card names the next.
+            if (RaceDisplay.MenuKeys.Asked(step) is { Count: > 0 } keys)
             {
-                return;
-            }
-
-            string[] marked = System.Text.RegularExpressions.Regex.Matches(step.Task, "`([^`]+)`").Select(match => match.Groups[1].Value).ToArray();
-            foreach (string keys in marked)
-            {
-                // The cards still say to type an order and press ENTER: the menu takes both.
-                bool order = keys.Length > 1 && keys.All(letter => !char.IsUpper(letter));
-                if (keys == "ENTER" && marked.Length > 1)
-                {
-                    continue;
-                }
-
-                Press(writer, keys switch
-                {
-                    "SPACE" => " ",
-                    "ENTER" => "\r",
-                    "ESC" => "\u001b",
-                    "run soft" => RaceDisplay.MenuKeys.Session("run soft 1", track),
-                    _ => order ? RaceDisplay.MenuKeys.Session(keys, track) : keys
-                });
+                writer.TryWrite(Assert.Single(keys));
             }
         }
 
@@ -608,9 +588,9 @@ public sealed class FirstSessionTests : IDisposable
     }
 
     [Theory]
-    [InlineData(SetupStage.NeedsRun, "run soft")]
-    [InlineData(SetupStage.NeedsBox, "box")]
-    [InlineData(SetupStage.Ready, "setup")]
+    [InlineData(SetupStage.NeedsRun, "Run")]
+    [InlineData(SetupStage.NeedsBox, "Box")]
+    [InlineData(SetupStage.Ready, "Setup")]
     [InlineData(SetupStage.OnFirstLap, null)]
     [InlineData(SetupStage.ComingIn, null)]
     public void TheSetupCardAsksOnlyForTheOrderThatWorksNow(SetupStage stage, string? order)
@@ -620,9 +600,9 @@ public sealed class FirstSessionTests : IDisposable
 
         string task = tutorial.Card!.Task;
         Assert.True(TutorialCard.Plain(task).Length <= 74, task);
-        foreach (string word in new[] { "run soft", "box", "setup" })
+        foreach (string word in new[] { "Run", "Box", "Setup" })
         {
-            Assert.Equal(word == order, task.Contains($"`{word}`", StringComparison.Ordinal));
+            Assert.Equal(word == order, task.Contains($"{{{word}}}", StringComparison.Ordinal));
         }
     }
 
@@ -636,7 +616,7 @@ public sealed class FirstSessionTests : IDisposable
         tutorial.Update(new TutorialSignals(9, false, 1, PaddockMaster.Cli.RaceDisplay.Layouts.PitWallScreenFocus.PitWall, false, 1, 0, 1, 0, LapWorthFinishing: worthFinishing));
 
         Assert.True(TutorialCard.Plain(tutorial.Card!.Task).Length <= 74, tutorial.Card.Task);
-        Assert.Equal(offersBox, tutorial.Card.Task.Contains("box", StringComparison.Ordinal));
+        Assert.Equal(offersBox, tutorial.Card.Task.Contains("{Box}", StringComparison.Ordinal));
     }
 
     [Theory]

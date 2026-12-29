@@ -391,7 +391,7 @@ public sealed partial class SessionScreenRenderer
         if (snapshot.Kind == SessionKind.Practice)
         {
             return ("IN GARAGE", plan.Length > 0 ? plan : own.Feedback is not null
-                ? roomy ? $"setup {own.Setup}% · type setup to improve it" : $"setup {own.Setup}%"
+                ? roomy ? $"setup {own.Setup}% · pick Setup to improve it" : $"setup {own.Setup}%"
                 : $"setup {own.Setup}%");
         }
 

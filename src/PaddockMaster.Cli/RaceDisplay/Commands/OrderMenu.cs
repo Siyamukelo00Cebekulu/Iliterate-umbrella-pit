@@ -22,8 +22,11 @@ public sealed record OrderMenuLevel(
     int MinCount = 0,
     int MaxCount = 0);
 
-/// <summary>The menu as it is drawn on the order line; <see cref="Counts"/> is whether Up and Down change the number in the title.</summary>
-public sealed record OrderMenuView(string Title, IReadOnlyList<string> Items, int Selected, bool Counts);
+/// <summary>
+/// The menu as it is drawn on the order line; <see cref="Counts"/> is whether Up and Down change the
+/// number in the title, and <see cref="List"/> the choice that opened this list, null for the first one.
+/// </summary>
+public sealed record OrderMenuView(string Title, IReadOnlyList<string> Items, int Selected, bool Counts, string? List = null);
 
 /// <summary>What a key did: an order to send, a note to show, or only a move.</summary>
 public sealed record OrderMenuResult(string? Order = null, string? Note = null);
@@ -75,7 +78,7 @@ public sealed class OrderMenu
 
         _shown = labels;
         _index = Math.Clamp(_index, 0, Math.Max(0, labels.Length - 1));
-        return new OrderMenuView(level.Title, labels, _index, level.MaxCount > level.MinCount);
+        return new OrderMenuView(level.Title, labels, _index, level.MaxCount > level.MinCount, _open);
     }
 
     /// <summary>Handles a menu key; null when the key is not one of the menu's.</summary>

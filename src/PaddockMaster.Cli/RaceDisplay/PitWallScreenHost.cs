@@ -451,7 +451,8 @@ public sealed class PitWallScreenHost
             StopCallCar: CarAskedToStop(_lastView),
             RaceDone: _lastView is { TotalLaps: > 0 } view ? view.CurrentLap / (double)view.TotalLaps : 0,
             RetiredCars: RetiredCars(_lastView),
-            MenuOpens: Volatile.Read(ref _menuOpens)));
+            MenuOpens: Volatile.Read(ref _menuOpens),
+            Menu: _lastView is null ? null : _menu.View(MenuFor(_lastView))));
         if (request == TutorialRequest.Pause)
         {
             _commandController.SetPaused(true);
