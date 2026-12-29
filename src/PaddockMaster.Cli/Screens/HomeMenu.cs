@@ -186,7 +186,7 @@ public static class HomeMenu
 
         if (current.Weekend?.Grid is not null)
         {
-            Add("Start the race", $"{current.LapCount} laps", null);
+            Add("Start the race", $"race plans, then {current.LapCount} laps", null);
         }
         else if (current.Weekend?.PracticeDone == true)
         {

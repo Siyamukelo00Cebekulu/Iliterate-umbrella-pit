@@ -20,7 +20,7 @@ public sealed class RaceImpactCollection
 [Collection(RaceImpactCollection.Name)]
 public sealed class RaceImpactTests
 {
-    /// <summary>Set to a file path, writes the full report there. It takes over a minute, so it is off by default.</summary>
+    /// <summary>Set to a file path, writes the full report there. It takes several minutes on every core, so it is off by default.</summary>
     private const string ReportVariable = "PADDOCK_IMPACT_REPORT";
 
     private static readonly IReadOnlyList<RaceDay> Days = ImpactLab.Days(seasons: 20);
@@ -42,15 +42,23 @@ public sealed class RaceImpactTests
     [InlineData(3)]
     public void TheLabRacesExactlyLikeTheGame(int career)
     {
-        GameSession session = ImpactLab.StartCareer(career);
+        // A race at each distance, with the engineer's plans locked in as Enter does.
+        RaceLength length = (RaceLength)(career - 1);
+        GameSession session = ImpactLab.StartCareer(career, length);
         GameState state = session.State;
         var day = new RaceDay(state.PlayerTeam!, state.League!, state.AiTeams!, 0, state.Season!.Calendar[0]);
         var scenario = new Scenario(Orders: new PitWallOrders(Stops: false), Practice: true);
 
         Assert.True(session.Execute(new RunTrackSessionCommand(SessionKind.Practice, Simulate: true)).Succeeded);
         Assert.True(session.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true)).Succeeded);
+        foreach (StrategyCar car in session.GetStrategyBoard()!.Cars)
+        {
+            Assert.True(session.Execute(new SetRaceStrategyCommand(car.DriverName, car.Ready[0].Plan)).Succeeded);
+        }
+
         RaceSimulation race = session.CreateCurrentSeasonRaceSimulation();
         race.RunToEnd();
+        Assert.Equal(SeasonCalendar.Find(day.Event.Name).LapsFor(length), race.LapCount);
 
         IReadOnlyList<GridSlot> grid = ImpactLab.Qualify(day, scenario);
         Assert.Equal(session.CurrentWeekend()!.Grid, grid);
@@ -207,8 +215,7 @@ public sealed class RaceImpactTests
         Hurts(Worth(Orders(new PitWallOrders(Pace: PaceMode.Conserve))));
         Helps(Worth(Orders(new PitWallOrders(Mix: FuelMix.Rich))));
         Hurts(Worth(Orders(new PitWallOrders(Mix: FuelMix.Lean))));
-        // Attack empties the battery in a few laps, so it is a call for the end of a race.
-        Helps(Worth(Orders(new PitWallOrders(Battery: BatteryMode.Attack, FromLap: 16))));
+        Helps(Worth(ImpactFactors.LateBattery));
         Hurts(Worth(Orders(new PitWallOrders(Battery: BatteryMode.Harvest))));
     }
 
@@ -217,9 +224,9 @@ public sealed class RaceImpactTests
     public void PushingPaysLateInTheRaceAndNotAllTheWay()
     {
         var flatOut = new PitWallOrders(PaceMode.Push, BatteryMode.Attack, FuelMix.Rich);
-        Effect late = Worth(Orders(new PitWallOrders(Pace: PaceMode.Push, FromLap: 16)));
+        Effect late = Worth(ImpactFactors.LatePush);
         Effect allRace = Worth(Orders(new PitWallOrders(Pace: PaceMode.Push)));
-        Effect lateFlatOut = Worth(Orders(flatOut with { FromLap = 16 }));
+        Effect lateFlatOut = Worth(ImpactFactors.LateFlatOut);
         Effect allFlatOut = Worth(Orders(flatOut));
 
         Helps(late);
@@ -231,24 +238,32 @@ public sealed class RaceImpactTests
     [Fact]
     public void TheEngineerSavesThePushForTheEnd()
     {
-        GameSession session = ImpactLab.StartCareer(1);
-        RaceSimulation race = session.CreateCurrentSeasonRaceSimulation();
-        PaceMode Advice() => race.GetStrategyProjections(session.State.PlayerTeam!.Name)[0].RecommendedPaceMode;
-
-        Assert.NotEqual(PaceMode.Push, Advice());
-        while (race.CurrentTick < race.TotalTicks - 2 * RaceSimulation.SectorsPerLap)
+        // Four careers, as both cars may have stopped before the end of one race.
+        int advised = 0;
+        foreach (int career in Enumerable.Range(1, 4))
         {
-            race.Step();
+            GameSession session = ImpactLab.StartCareer(career);
+            RaceSimulation race = session.CreateCurrentSeasonRaceSimulation();
+            PaceMode[] Advice() => race.GetStrategyProjections(session.State.PlayerTeam!.Name).Select(item => item.RecommendedPaceMode).ToArray();
+
+            Assert.DoesNotContain(PaceMode.Push, Advice());
+            while (race.CurrentTick < race.TotalTicks - 2 * RaceSimulation.SectorsPerLap)
+            {
+                race.Step();
+            }
+
+            Assert.All(Advice(), pace => Assert.Equal(PaceMode.Push, pace));
+            advised += Advice().Length;
         }
 
-        Assert.Equal(PaceMode.Push, Advice());
+        Assert.True(advised >= 4, $"{advised}");
     }
 
     // ---- The full report -------------------------------------------------------------
 
     [ReportFact]
     public void WriteTheImpactReport() =>
-        File.WriteAllText(Environment.GetEnvironmentVariable(ReportVariable)!, ImpactReport.Build(seasons: 40));
+        File.WriteAllText(Environment.GetEnvironmentVariable(ReportVariable)!, ImpactReport.Build(seasons: 40, lengthSeasons: 20));
 
     private sealed class ReportFactAttribute : FactAttribute
     {

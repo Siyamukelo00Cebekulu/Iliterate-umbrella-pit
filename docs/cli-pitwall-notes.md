@@ -31,3 +31,28 @@
 - `run.cmd` and `run.sh` start the Release build: a follow frame takes about 25 ms there and more than twice that in Debug.
 - Pit wall (F2, `PitWallScreenRenderer.Wall.cs` and `.Telemetry.cs`): timing, telemetry and radio (with commentary) on the left; cars, strategy, battle and weather (with race control) on the right. Each reading has one home. `ShareRows` splits a column between panel claims in priority order, and `WallPanel` drops the lowest-priority lines of a short panel. `RaceView.OnGrid` (no sector run yet) switches the panels to what is known before the start.
 - Pit-wall numbers come from Core: `RaceSimulation.GetPitWallProjections` (plans, window, tyres, fuel, battles) and `SpeedTrace` (a speed curve modelled from the circuit outline and the car's sector times, not recorded data). Both only read the race: no random draws, no state changes.
+
+## Race plans
+
+The race strategy screen (`Screens/RaceStrategyScreen.cs`) sets a plan per car
+before the start. Core queues the plan as ordinary race commands when the race is
+created, so the pit wall finds it in `CommandHistory` and lists it with the car's
+other orders. Planned stops carry a `StopPlan`; the race decides on the lap
+whether one still fits and reports it with a `PlannedStopEvent`.
+
+- The player's own pit call takes the place of the planned stop, and a pace order
+  cancels the plan's change back to standard pace.
+- Cancel stop in the menu calls off the planned stop first, then the stop for rain tyres.
+- The engineer names a planned stop a lap ahead and gives no other advice to box
+  for worn tyres while one is waiting. Rain and safety car calls still come.
+- When the race is saved, `ScheduledCommands` is the exact history, cancelled
+  orders left out. Without it the plan is run as set.
+
+Rivals plan too (`RaceSettings.RivalPlans`, on for season races only, so the
+tutorial and the Classic race are untouched). `PlanRivals` runs at the start: each
+car's strategist times the same four ready plans the player is offered and
+misjudges each by up to `(100 - strategy rating) * 0.1` seconds. The dice are
+seeded apart from the race's, so nothing else moves, and the plans follow from the
+seed, so they are not saved. An AI car keeps to its plan until its tyres are 25%
+past their life, a safety car offers a cheap stop, or the weather changes. The
+board shows the engineer's own guess at four rivals, not the plans themselves.

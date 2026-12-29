@@ -1610,6 +1610,23 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             target.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true));
         }
 
+        // The tutorial teaches the race itself, so its cars start without a plan.
+        if (rehearsal is null && target.GetStrategyBoard() is not null)
+        {
+            GameState beforePlans = target.State;
+            bool go = RaceStrategyScreen.Run(AnsiConsole.Console, new ConsoleKeyReader(), theme, target);
+            if (!ReferenceEquals(target.State, beforePlans))
+            {
+                SaveCareer();
+            }
+
+            if (!go)
+            {
+                screen.SetStatus("The grid is waiting: start the race when you are ready.", StatusKind.Info);
+                return;
+            }
+        }
+
         Season season = target.State.Season!;
         string eventName = season.Calendar[season.CurrentEventIndex].Name;
         RaceSimulation race;

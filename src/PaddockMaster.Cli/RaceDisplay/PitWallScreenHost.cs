@@ -552,7 +552,10 @@ public sealed class PitWallScreenHost
     private Func<int, OrderMenuLevel> MenuFor(RaceView view)
     {
         int car = _commandController.SelectedCar;
-        return OrderMenu.ForRace(view, car, _commandController.HasPitCall(car));
+        // A stop from the race plan never went through the command line, but can be cancelled too.
+        bool stopPending = _commandController.HasPitCall(car) ||
+            view.OwnCars?.Any(own => own.CarNumber == car && own.StopPending) == true;
+        return OrderMenu.ForRace(view, car, stopPending);
     }
 
     /// <summary>

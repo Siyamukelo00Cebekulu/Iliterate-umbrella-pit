@@ -27,8 +27,10 @@ public static class SaveMigrations
     ///     race reports, and saved by circuit. Older weekends run the crew's.
     /// 8 - circuits have their own race distance and the career a race length:
     ///     rounds not begun move to half distance, the rest keep their 20 laps.
+    /// 9 - a race plan for each car at a race weekend; without one the car
+    ///     starts on mediums with no orders, as every race did before.
     /// </summary>
-    public const int CurrentVersion = 8;
+    public const int CurrentVersion = 9;
 
     public static JsonObject Upgrade(JsonObject save)
     {
@@ -70,6 +72,9 @@ public static class SaveMigrations
                     break;
                 case 7:
                     SetHalfDistance(save);
+                    break;
+                case 8:
+                    // Nobody had chosen a race plan, and a grid already set stays set.
                     break;
                 default:
                     throw new InvalidDataException(

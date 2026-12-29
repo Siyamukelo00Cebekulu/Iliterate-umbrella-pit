@@ -922,6 +922,23 @@ to the car picked with `1` or `2`; a number after `run` is the lap count.
 - **Tyres**: each car has 4 soft, 2 medium, 2 hard, 3 intermediate and 2 wet
   sets for the weekend. Sets used in practice are gone for qualifying.
 
+### Race strategy
+
+Start the race opens the race strategy before the grid. Each car gets a start
+tyre, a planned stop (or none) and what it fits, a pace for the first five laps,
+and the lap to box for rain tyres if it rains. `A` to `D` load a ready plan, `E`
+puts both cars on the engineer's, the arrow keys change one choice, and `Enter`
+locks the plans in. Every plan is timed in the dry and in the forecast rain.
+
+Only the starting tyre is final. The rest are orders waiting on the pit wall:
+your own pit or pace order takes their place, and **Pit, Cancel stop** calls a
+planned stop off. A plan is also dropped when it no longer fits, such as a stop
+for rain tyres with no rain.
+
+The rivals plan too: every team picks from the same kind of ready plans, timed for
+its own car, and a weaker strategist misjudges them by more. The screen shows your
+engineer's guess at the plans of the cars starting near you.
+
 ### Racing: pit-wall commands
 
 Press Enter to send a command. Commands never take a car number: they act on

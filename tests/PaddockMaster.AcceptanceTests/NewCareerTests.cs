@@ -50,6 +50,8 @@ public sealed class NewCareerTests
             // Leaving a race retires both cars; the game asks twice.
             game.See("START THE RACE");
             game.Choose("START THE RACE");
+            game.See("RACE STRATEGY", "Lock in and go to the grid");
+            game.Press(GamePlayer.Enter);
             game.Choose("8x");
             game.See("TIMING", "YOUR CARS");
             game.Type("quit");

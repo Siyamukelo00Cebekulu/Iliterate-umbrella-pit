@@ -320,14 +320,19 @@ public sealed partial class RaceSimulation
         double life = TyreLife(runtime.Tyre);
         TyreCompound? call = null;
         bool pit = false;
-        if (!suits && runtime.WrongTyreLaps >= reactionLaps)
+        if (PlannedCall(runtime) is TyreCompound planned)
+        {
+            call = planned;
+            pit = true;
+        }
+        else if (!suits && runtime.WrongTyreLaps >= reactionLaps)
         {
             TyreCompound ideal = RaceWeather.IdealTyre(_wetness);
             call = RaceWeather.IsSlick(ideal) ? ChooseSlick(runtime, remaining) : ideal;
             pit = true;
         }
         else if (suits && RaceWeather.IsSlick(runtime.Tyre) &&
-            runtime.TyreWear >= life * 0.95 && remaining >= 3 &&
+            runtime.TyreWear >= life * 0.95 && remaining >= 3 && !KeepsToPlan(runtime) &&
             !CanStretchTyresToFinish(runtime, remaining))
         {
             call = ChooseSlick(runtime, remaining);

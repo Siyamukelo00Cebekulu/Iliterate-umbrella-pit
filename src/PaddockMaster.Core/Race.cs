@@ -148,10 +148,23 @@ public sealed record SetPaceModeCommand(
     string? TeamName = null,
     string? DriverName = null) : RaceCommand;
 
+/// <param name="Plan">A stop from the race plan is dropped when it no longer makes sense; an order is always served.</param>
 public sealed record PitCommand(
     TyreCompound? Tyre,
     string? TeamName = null,
-    string? DriverName = null) : RaceCommand;
+    string? DriverName = null,
+    StopPlan Plan = StopPlan.Order) : RaceCommand;
+
+/// <summary>Where a pit call came from.</summary>
+public enum StopPlan
+{
+    /// <summary>The pit wall called it.</summary>
+    Order,
+    /// <summary>The race plan's stop for slicks.</summary>
+    Planned,
+    /// <summary>The race plan's stop for rain tyres, only if there is rain.</summary>
+    IfRain
+}
 
 public sealed record SetBatteryModeCommand(
     BatteryMode Mode,
@@ -297,6 +310,15 @@ public sealed record PitStopIssueEvent(
     int Lap,
     string Description,
     double SecondsLost) : RaceEvent;
+
+/// <summary>A stop from the race plan came up: the car boxes at the end of this lap, or stays out and why.</summary>
+public sealed record PlannedStopEvent(
+    string TeamName,
+    string? DriverName,
+    int Lap,
+    TyreCompound Tyre,
+    bool ForRain,
+    string? OffBecause) : RaceEvent;
 
 public sealed record PaceChangedEvent(
     string TeamName,

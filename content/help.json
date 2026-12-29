@@ -324,6 +324,46 @@
       ]
     },
     {
+      "id": "plans",
+      "title": "Race strategy before the start",
+      "aliases": [
+        "race strategy",
+        "race plan",
+        "ready plans",
+        "start tyre",
+        "lock in"
+      ],
+      "body": [
+        "Start the race opens the race strategy first. Give each car a plan,",
+        "then press Enter to lock both in and go to the grid.",
+        "",
+        "  A to D            Put a ready plan on the car you are on",
+        "  E                 The engineer's plan for both cars",
+        "  1 / 2             Pick the car",
+        "  Tab, Up / Down    Move to the next choice",
+        "  Left / Right      Change it",
+        "  N                 No planned stop",
+        "  Esc               Back to Team HQ; the plans are kept",
+        "",
+        "START TYRE is the only choice that is final. The rest are orders",
+        "waiting on the pit wall: your own pit or pace order takes their",
+        "place, and Enter, Pit, Cancel stop calls the planned stop off.",
+        "FIRST 5 LAPS is the pace to open with; it is standard after that.",
+        "IF RAIN, BOX is only used if rain is there or due on the next lap.",
+        "The planned stop is dropped if the car has already stopped or the",
+        "track is wet. From then on the engineer calls the stops.",
+        "",
+        "Times are lost to the quickest ready plan, in the dry and in the",
+        "rain. ON BALANCE weighs the two by the chance of rain. They are",
+        "estimates: traffic and safety cars are not in them.",
+        "",
+        "The rivals choose too. Each team picks from the same kind of ready",
+        "plans for its own car, and a weaker strategist misjudges them by",
+        "more. You see their start tyres on the grid; WHAT RIVALS MAY DO is",
+        "your engineer's guess at the rest."
+      ]
+    },
+    {
       "id": "speed",
       "title": "Speed, pause and skip",
       "aliases": [

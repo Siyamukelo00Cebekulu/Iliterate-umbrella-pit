@@ -12,6 +12,7 @@ public sealed partial class GameSession
 
     /// <summary>
     /// Creates and starts the current event's deterministic race without changing game state.
+    /// The player's race plans are queued as its first orders.
     /// </summary>
     public RaceSimulation CreateCurrentSeasonRaceSimulation()
     {
@@ -21,7 +22,7 @@ public sealed partial class GameSession
             throw new InvalidOperationException(validationError);
         }
 
-        return CreateCurrentSeasonRaceSimulationUnchecked();
+        return CreateCurrentSeasonRaceSimulationUnchecked(withPlan: true);
     }
 
     public ResolvedCarRatings ExplainCarRatings()
@@ -370,6 +371,7 @@ public sealed partial class GameSession
             RunTrackSessionCommand trackSession => ExecuteRunTrackSession(trackSession),
             SetCarSetupCommand setup => ExecuteSetCarSetup(setup),
             SaveCarSetupCommand saveSetup => ExecuteSaveCarSetup(saveSetup),
+            SetRaceStrategyCommand strategy => ExecuteSetRaceStrategy(strategy),
             CompleteCurrentSeasonRaceCommand completeRace => ExecuteCompleteCurrentRace(completeRace),
             AdvanceToNextSeasonEventCommand advanceEvent => ExecuteAdvanceSeasonEvent(),
             StartNextSeasonCommand => ExecuteStartNextSeason(),
@@ -1815,7 +1817,9 @@ public sealed partial class GameSession
             : "A race requires two drivers with active contracts.";
     }
 
-    private RaceSimulation CreateCurrentSeasonRaceSimulationUnchecked()
+    /// <param name="withPlan">Queue the race plans; the start tyre always comes from them.</param>
+    /// <param name="rivalPlans">Let the rivals pick theirs; off only where the race is never run.</param>
+    private RaceSimulation CreateCurrentSeasonRaceSimulationUnchecked(bool withPlan, bool rivalPlans = true)
     {
         Season season = State.Season!;
         SeasonEvent seasonEvent = season.Calendar[season.CurrentEventIndex];
@@ -1829,12 +1833,15 @@ public sealed partial class GameSession
             seasonEvent.Weekend,
             SeasonCalendar.Find(seasonEvent.Name).Character,
             LooksWet(seasonEvent));
+        string team = State.PlayerTeam!.Name;
         var race = new RaceSimulation(
-            grid,
+            grid.Select(entry => entry.TeamName == team && StrategyOf(seasonEvent, entry.DriverName) is CarStrategy plan
+                ? entry with { StartingTyre = plan.StartTyre }
+                : entry).ToArray(),
             seasonEvent.LapCount,
             seasonEvent.Seed,
             SeasonCalendar.Find(seasonEvent.Name).Character,
-            RaceSettings.Full(State.PlayerTeam!.Name).At(seasonEvent.Length));
+            RaceSettings.Full(team).At(seasonEvent.Length) with { RivalPlans = rivalPlans });
         if (seasonEvent.Weekend?.Grid is { Count: > 0 } qualified)
         {
             race.SetGrid(qualified);
@@ -1845,6 +1852,14 @@ public sealed partial class GameSession
         }
 
         race.Start();
+        foreach (CarWeekend car in withPlan ? seasonEvent.Weekend?.Cars ?? Array.Empty<CarWeekend>() : Array.Empty<CarWeekend>())
+        {
+            if (car.Strategy is CarStrategy plan)
+            {
+                race.QueueStrategy(team, car.DriverName, plan);
+            }
+        }
+
         return race;
     }
 
@@ -1859,7 +1874,11 @@ public sealed partial class GameSession
 
         Season season = State.Season!;
         SeasonEvent seasonEvent = season.Calendar[season.CurrentEventIndex];
-        RaceSimulation race = CreateCurrentSeasonRaceSimulationUnchecked();
+        // A race played on the pit wall sends every order it ran, the plan's
+        // included and any the player called off; otherwise the plan is run.
+        bool planned = command.ScheduledCommands is null &&
+            seasonEvent.Weekend?.Cars.Any(car => car.Strategy is not null) == true;
+        RaceSimulation race = CreateCurrentSeasonRaceSimulationUnchecked(planned);
 
         IReadOnlyList<RaceCommand> commands = command.Commands ?? Array.Empty<RaceCommand>();
         IReadOnlyList<ScheduledRaceCommand> scheduledCommands =
@@ -2025,8 +2044,8 @@ public sealed partial class GameSession
             RaceCompleted = true,
             Results = results,
             Report = race.GetReport(seasonEvent.Weekend),
-            CommandHistory = scheduledCommands.Count > 0
-                ? SeasonEngine.ToRecords(scheduledCommands)
+            CommandHistory = scheduledCommands.Count > 0 || planned
+                ? SeasonEngine.ToRecords(race.CommandHistory)
                 : SeasonEngine.ToRecords(commands)
         };
         var calendar = season.Calendar.ToList();

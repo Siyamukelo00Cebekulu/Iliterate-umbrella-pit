@@ -20,7 +20,8 @@ public sealed record OwnCarView(
     string? PaceMode,
     string? Orders,
     int? CarNumber = null,
-    int? GridPosition = null);
+    int? GridPosition = null,
+    bool StopPending = false);
 
 /// <summary>Strategy for the selected car.</summary>
 public sealed record RaceStrategyView(

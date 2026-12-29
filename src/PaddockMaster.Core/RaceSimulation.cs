@@ -94,6 +94,9 @@ public sealed partial class RaceSimulation
         public CarLog Log { get; } = new();
         public CarAttributes Car { get; }
 
+        /// <summary>The race plan an AI car picked on the grid. The player's plans are queued as orders instead.</summary>
+        public CarStrategy? Plan { get; set; }
+
         /// <summary>Combined driver and car pace (0-90) through each sector of this circuit.</summary>
         public double[] SectorPace { get; }
         public double StraightScore { get; }
@@ -163,6 +166,7 @@ public sealed partial class RaceSimulation
     private readonly IReadOnlyList<RaceEntry> _entries;
     private readonly CircuitProfile _circuit;
     private readonly int _lapCount;
+    private readonly int _seed;
     private readonly SeededRandom _random;
     private readonly RuntimeEntry[] _runtime;
     private readonly List<ScheduledRaceCommand> _commands = new();
@@ -219,6 +223,7 @@ public sealed partial class RaceSimulation
 
         _entries = entries;
         _lapCount = lapCount;
+        _seed = seed;
         _random = new SeededRandom(seed);
         _runtime = entries.Select((entry, index) => new RuntimeEntry(entry, index, _circuit, (settings ?? RaceSettings.Classic).RaceControl, settings?.Rates ?? RaceRates.Standard)
         {
@@ -344,6 +349,7 @@ public sealed partial class RaceSimulation
         Status = RaceStatus.Racing;
         _events.Add(new RaceStartedEvent(_lapCount, _runtime.Length));
         ApplyWetStart();
+        PlanRivals();
         foreach (RuntimeEntry runtime in _runtime)
         {
             if (_settings.GridStart)
@@ -870,6 +876,12 @@ public sealed partial class RaceSimulation
                         (pit.TeamName is null || runtime.Entry.TeamName == pit.TeamName) &&
                         (pit.DriverName is null || runtime.Entry.DriverName == pit.DriverName)))
                     {
+                        if (pit.Plan != StopPlan.Order)
+                        {
+                            ApplyPlannedStop(runtime, pit);
+                            continue;
+                        }
+
                         runtime.PitRequested = true;
                         runtime.PitRequestedTyre = pit.Tyre;
                     }
@@ -1395,7 +1407,8 @@ public sealed partial class RaceSimulation
         double tyreWear,
         double fuel,
         PaceMode paceMode,
-        FuelMix fuelMix)
+        FuelMix fuelMix,
+        double? wetness = null)
     {
         double total = 0;
         for (int sectorIndex = 0; sectorIndex < SectorsPerLap; sectorIndex++)
@@ -1407,7 +1420,8 @@ public sealed partial class RaceSimulation
                 tyreWear,
                 fuel,
                 paceMode,
-                fuelMix);
+                fuelMix,
+                wetness);
         }
 
         return Math.Max(MinimumLapTimeSeconds, total);
@@ -1416,6 +1430,7 @@ public sealed partial class RaceSimulation
     /// <summary>
     /// A sector's expected time: the circuit's demands set how much each car
     /// attribute matters, then tyre wear, fuel and pace mode add their share.
+    /// The track is as wet as it is now unless <paramref name="wetness"/> says otherwise.
     /// </summary>
     private double CalculateExpectedSectorTime(
         RuntimeEntry runtime,
@@ -1424,8 +1439,10 @@ public sealed partial class RaceSimulation
         double tyreWear,
         double fuel,
         PaceMode paceMode,
-        FuelMix fuelMix)
+        FuelMix fuelMix,
+        double? wetness = null)
     {
+        double wet = wetness ?? _wetness;
         RaceEntry entry = runtime.Entry;
         double fraction = SectorFraction(sectorIndex);
         double degradation = TyreDegradation(tyre, tyreWear);
@@ -1449,8 +1466,8 @@ public sealed partial class RaceSimulation
             _ => 0
         };
         // A wet track costs grip (most on the wrong tyre) and rewards driver skill.
-        double weather = RaceWeather.GripPenalty(tyre, _wetness) -
-            (entry.DriverPace - 70) * 0.04 * _wetness + runtime.WetSetupSeconds * _wetness;
+        double weather = RaceWeather.GripPenalty(tyre, wet) -
+            (entry.DriverPace - 70) * 0.04 * wet + runtime.WetSetupSeconds * wet;
         double lapEquivalent = BaseLapSeconds - runtime.SectorPace[sectorIndex] * SecondsPerPacePoint +
             CompoundPace(tyre) + degradation + fuelPenalty + paceAdjustment + weather;
         return Math.Max(MinimumLapTimeSeconds, lapEquivalent) * fraction;
