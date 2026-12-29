@@ -209,8 +209,16 @@ for.
 
 </details>
 
+The **Facilities** tab shows what each level of the factory and the wind tunnel
+gives and costs. In a window of 160x51 or more it also draws the building: what
+is built is solid, the level you can buy next is outlined in green, and the rest
+is dotted. Smaller windows shrink the picture, and 80x24 shows the levels as
+text.
+
 The **Calendar** tab lists every round with your results, beside a map of the
-selected circuit.
+selected circuit. A window of 108 columns or more adds how well each circuit
+suits your car, what it asks for, the part that could still be ready in time,
+and your record there.
 
 <details>
 <summary>Show the Calendar tab</summary>
@@ -274,6 +282,11 @@ selected circuit.
 
 </details>
 
+The **Finances** tab shows what a race earns and costs on average this season,
+and the latest payments. A window of 108 columns or more adds a chart of the
+balance after each round with where it is heading, what the balance could buy
+and the money still to come.
+
 <details>
 <summary>Show the Finances tab</summary>
 
@@ -288,17 +301,17 @@ selected circuit.
 ║  │ INCOME                      │ │ Race operations - R3          - 330 000 │ ║
 ║  │ Prize money       + 333 000 │ │ Staff costs - R3              - 258 000 │ ║
 ║  │ Sponsor           + 250 000 │ │ Release fee: Amelie Silva …    + 30 000 │ ║
-║  │ Staff              + 10 000 │ │ Prize money - Spa             + 438 000 │ ║
-║  │ COSTS                       │ │ Apex Industries objective …   + 750 000 │ ║
-║  │ Race operations   - 295 333 │ │ Kai Nakamura salary - Spa      - 90 000 │ ║
-║  │ Staff             - 274 666 │ │ Idris Hassan salary - Spa      - 84 500 │ ║
-║  │ Driver salary     - 174 500 │ │ Race operations - R2          - 278 000 │ ║
-║  │ NET               - 151 500 │ │ Staff costs - R2              - 283 000 │ ║
-║  └─────────────────────────────┘ │ Prize money - Monza           + 396 000 │ ║
+║  │ COSTS                       │ │ Prize money - Spa             + 438 000 │ ║
+║  │ Race operations   - 295 333 │ │ Apex Industries objective …   + 750 000 │ ║
+║  │ Staff             - 264 666 │ │ Kai Nakamura salary - Spa      - 90 000 │ ║
+║  │ Driver salary     - 174 500 │ │ Idris Hassan salary - Spa      - 84 500 │ ║
+║  │ NET               - 151 500 │ │ Race operations - R2          - 278 000 │ ║
+║  └─────────────────────────────┘ │ Staff costs - R2              - 283 000 │ ║
+║                                  │ Prize money - Monza           + 396 000 │ ║
 ║                                  └─────────────────────────────────────────┘ ║
 ║                                                                              ║
 ║                                                                              ║
-║ Costs beat income by R 151k a race: money for about 63 more races.           ║
+║ You lose about R 151k a race; the biggest cost is race operations.           ║
 ║ LEFT/RIGHT or 1-8 tab  ESC back                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
@@ -451,8 +464,9 @@ Q1 [######----]   7:12 LEFT  SPEED 1x  ● GREEN   TRACK 35°C · DRY · RAIN NO
 
 ### The pit wall
 
-The race runs live, a sector at a time. You type commands to call pit stops,
-change pace, battery and fuel mix, and answer your drivers on the radio.
+The race runs live, a sector at a time. `Enter` opens a menu of every
+order: pit stops, pace, battery, fuel mix, battles and team orders. Questions
+from the radio are answered with `Y` or `N`.
 
 The race opens on the map: the circuit with every car on it and your two cars
 below it, and on the right the timing, with strategy and the radio below. The
@@ -683,7 +697,7 @@ LAP 0/20 GRID [----------]  00:00:00  SPEED 1x  ● GREEN   F1 RACE ▸F2 WALL  
 
 ### In-game help
 
-Help is one key away: `?` at Team HQ, and `?` or `help <topic>` in a race.
+Help is one key away: `?` at Team HQ and in a race.
 
 <details>
 <summary>Show the help index</summary>
@@ -797,7 +811,9 @@ Driver deals run one to three seasons, counting the current one. Extend a deal
 from the Drivers tab (Enter); the driver asks for at least the market rate for
 their pace. Releasing a driver costs half the wages left on the deal. The
 **History** tab lists every season of the career, and the calendar goes back
-through past seasons.
+through past seasons. In a window of 107 columns or more it also shows your
+firsts, the circuits where the next win is most likely and a trophy cabinet
+with a cup for each title and circuit; a low window lists the trophies instead.
 
 ### Contract talks
 
@@ -883,16 +899,17 @@ Both sessions run a sector every 10 seconds at 1x. Each can also be
 simulated from the menu, and the team runs the cars. The weekend goes in
 order: until practice is done, the menu offers only Practice and Sim practice;
 then only Qualifying and Sim qualifying; then Start the race. As in the race, orders go
-to the car picked with `1` or `2`; a number after `run` is the lap count.
+to the car picked with `1` or `2`, from the menu `Enter` opens.
 
-| Command | Purpose |
+| Order | Purpose |
 |---|---|
-| `run [tyre] [laps]` | Out lap, timed laps, then back in |
-| `abort` | Abandon the lap and come in |
-| `auto` | The team runs this car from now on |
-| `speed 1\|2\|4\|8` | Session speed |
-| `skip` | The team runs both cars to the end |
-| `1` / `2`, `Space`, `?` | Select car, pause, help |
+| Run | Out lap, timed laps, then back in: pick the tyre, `Up`/`Down` for the laps |
+| Long run | Six laps on mediums (practice) |
+| Box | Give up the lap and come in |
+| Setup | Act on the driver's feedback (practice) |
+| Pace | Save, standard or push |
+| Team runs it | The team runs this car from now on |
+| Session | Speed, or the team runs both cars to the end |
 
 - **Practice** (60 minutes): every lap adds setup for that car, worth up to
   +5 race pace at 100%. A better race engineer learns faster.
@@ -907,46 +924,51 @@ to the car picked with `1` or `2`; a number after `run` is the lap count.
 - **Tyres**: each car has 4 soft, 2 medium, 2 hard, 3 intermediate and 2 wet
   sets for the weekend. Sets used in practice are gone for qualifying.
 
-### Racing: pit-wall commands
+### Race strategy
 
-Press Enter to send a command. Commands never take a car number: they act on
-the selected car, shown in the prompt as `CAR 1 >`. Press `1` or `2` on an
-empty command line to pick the car first.
+Start the race opens the race strategy before the grid. Each car gets a start
+tyre, a planned stop (or none) and what it fits, a pace for the first five laps,
+and the lap to box for rain tyres if it rains. `A` to `D` load a ready plan, `E`
+puts both cars on the engineer's, the arrow keys change one choice, and `Enter`
+locks the plans in. Every plan is timed in the dry and in the forecast rain.
 
-| Command | Purpose |
+Half distance and official races need at least one stop, because a tank does not
+last them; a 20 lap race usually needs none. The screen marks a plan that runs out
+of fuel with `no fuel`.
+
+Only the starting tyre is final. The rest are orders waiting on the pit wall:
+your own pit or pace order takes their place, and **Pit, Cancel stop** calls a
+planned stop off. A plan is also dropped when it no longer fits, such as a stop
+for rain tyres with no rain.
+
+The rivals plan too: every team picks from the same kind of ready plans, timed for
+its own car, and a weaker strategist misjudges them by more. The screen shows your
+engineer's guess at the plans of the cars starting near you.
+
+### Racing: orders
+
+Press `Enter` to open the order menu, choose with `Left` and `Right`, and press
+`Enter` to pick. Orders act on the selected car, shown in the prompt as
+`CAR 1 >`; press `1` or `2` to pick the car first. Nothing is typed.
+
+| Menu | Orders |
 |---|---|
-| `pit now [tyre]` | Call the car in at the end of this lap |
-| `pit in <laps> [tyre]` | Schedule a pit stop |
-| `pit cancel` | Cancel the car's pending pit call |
-| `pace <mode>` | Set push, standard, conserve, tyre-save, or fuel-save pace. Push late: all race it costs what it gains |
-| `batt <mode>` | Set harvest, balanced, attack, or defend battery deployment |
-| `fuel <mode>` | Set lean, standard, or rich fuel mixture |
-| `attack` | Set battle mode to attack |
-| `defend` | Set battle mode to defend |
-| `orders <swap\|hold\|letthrough>` | Configure team orders (both cars) |
-| `radio <option>` | Reply to the selected driver's radio question |
-| `speed <1\|2\|4\|8>` | Change race simulation speed |
-| `pause` / `resume` | Freeze or restart the race clock (type in full) |
-| `skip` | Skip to the race finish |
-| `help [topic]` or `? [topic]` | Open the help overlay (pauses the race) |
+| Pit | Box this lap or a later one (`Up`/`Down`) for the tyre you pick, or cancel the stop |
+| Pace | Save, standard, push, save tyres, save fuel. Push late: all race it costs what it gains |
+| Battery | Harvest, balanced, attack, defend |
+| Fuel | Lean, standard or rich mixture. Rich empties the tank sooner, so it pays late in a stint with fuel to spare |
+| Battle | Attack the car ahead or defend the place, for three laps |
+| Team orders | Both cars: hold position, swap places, let faster cars by |
+| Reply | Every answer to the engineer's question; `Y` and `N` give the first and last |
+| Race | Speed 1x to 8x, skip to the flag, leave the race |
 
-Examples, where `1` and `2` are keys pressed on an empty command line:
-
-```text
-1 then  pit now hard
-        pace push
-2 then  fuel lean
-        orders hold
-        speed 4
-```
-
-When the question on the radio is from the other car, the radio panel says
-`pick car 2` (or 1).
+A question comes up in the blue bar above the order line, with its answers on a
+green `Y` and a red `N` button. It names the car that asked, and the answer goes
+to that car whichever is selected.
 
 ### Racing: keys
 
-Letters are never shortcuts, so typing a command can't trigger anything by
-accident. These keys work at any time:
+These keys work at any time. Any other letter does nothing.
 
 | Key | Action |
 |---|---|
@@ -955,27 +977,21 @@ accident. These keys work at any time:
 | `F3` | Camera: the whole circuit, or beside the selected car (at 1x and 2x) |
 | `F6` | Pause or resume the race |
 | `Tab` | Switch between the two screens |
-| `Up` / `Down` | Recall previous commands |
-| `Esc` | Clear typed command |
-
-These keys only act on an empty command line; while you are typing they are
-ordinary characters:
-
-| Key | Action |
-|---|---|
+| `Enter` | Open the order menu, then pick the marked choice |
+| `Esc` | Back in the order menu |
 | `1` / `2` | Select car |
-| `+` (or `=`) / `-` | Step the selected car's pace up or down (conserve, standard, push) |
+| `Y` / `N` | Answer the question in the bar |
+| `+` (or `=`) / `-` | Step the selected car's pace up or down (save, standard, push) |
 | `Space` | Pause or resume the race |
 | `?` | Open the help overlay |
 
 ### Race pacing
 
-The race advances one sector at a time, three sectors per lap. At `speed 1`
-each sector takes 10 seconds (30 seconds per lap); `speed 2`, `4`, and `8`
-divide that. Commands take effect from the next sector. A pit call made with
-`pit now` is served when the car completes the lap it is on, so a call made
-before the car finishes sector 3 still boxes this lap. `pit in <n>` boxes at
-the end of the lap `n` laps after that one. Once the next sector begins, a
+The race advances one sector at a time, three sectors per lap. At 1x
+each sector takes 10 seconds (30 seconds per lap); 2x, 4x and 8x divide that.
+Orders take effect from the next sector. A stop called for this lap is served
+when the car completes the lap it is on, so a call made before the car finishes
+sector 3 still boxes this lap. Once the next sector begins, a
 call cannot be cancelled.
 
 ### Terminal sizes
@@ -992,14 +1008,13 @@ your cars, then the cars nearest yours.
 
 ### Help
 
-Help is available from Team HQ (**Help** or `?`) and during a race (`?` on an
-empty command line, or `help <topic>`). It covers the race keys and commands,
+Help is available from Team HQ (**Help** or `?`) and during a race (`?`).
+It covers the race keys and orders,
 every pit-wall panel and timing column, strategy terms such as the pit window
 and undercut, practice and qualifying, the management screens, car parts,
 scoring, and a glossary. In a race, help pauses the clock, and closing it puts
 the pause back the way it was. Inside help: Up/Down to choose or scroll, Enter
-to open, Backspace for the topic list, Esc to close. `help gap` or `help tyre
-age` jumps straight to a glossary term.
+to open, Backspace for the topic list, Esc to close.
 
 The text lives in `content/help.json`; each line is at most 74 characters so
 it fits an 80-column screen.
@@ -1014,6 +1029,7 @@ it fits an 80-column screen.
 - A ten-round season at real circuits, each with its own track map, character
   and official number of laps, raced over 20 laps, half or the full distance
 - Car setups with real trade-offs between speed, tyre life and rain
+- A race plan for each car before the start, timed for a dry and a wet race
 - Practice that builds car setup, and three-part qualifying with a drop zone
 - Live races with tyre wear, fuel, battery, weather, race control, failures
   and overtaking

@@ -4,8 +4,8 @@ using PaddockMaster.Core;
 namespace PaddockMaster.Cli.RaceDisplay.Commands;
 
 /// <summary>
-/// One choice in the order menu. It sends <see cref="Order"/>, written as the
-/// player would type it, opens a further list, or shows a <see cref="Note"/>
+/// One choice in the order menu. It sends <see cref="Order"/>, in the words
+/// <see cref="CommandParser"/> reads, opens a further list, or shows a <see cref="Note"/>
 /// saying why there is nothing to choose.
 /// </summary>
 public sealed record OrderMenuItem(string Label, string? Order = null, OrderMenuLevel? Opens = null, string? Note = null);
@@ -22,16 +22,19 @@ public sealed record OrderMenuLevel(
     int MinCount = 0,
     int MaxCount = 0);
 
-/// <summary>The menu as it is drawn on the order line; <see cref="Counts"/> is whether Up and Down change the number in the title.</summary>
-public sealed record OrderMenuView(string Title, IReadOnlyList<string> Items, int Selected, bool Counts);
+/// <summary>
+/// The menu as it is drawn on the order line; <see cref="Counts"/> is whether Up and Down change the
+/// number in the title, and <see cref="List"/> the choice that opened this list, null for the first one.
+/// </summary>
+public sealed record OrderMenuView(string Title, IReadOnlyList<string> Items, int Selected, bool Counts, string? List = null);
 
 /// <summary>What a key did: an order to send, a note to show, or only a move.</summary>
 public sealed record OrderMenuResult(string? Order = null, string? Note = null);
 
 /// <summary>
-/// The short menu Enter opens on an empty order line. The arrows choose, Enter
-/// picks and Esc steps back. Every choice ends in a typed order, so the menu
-/// can do nothing that typing cannot. The lists are built again for every
+/// The menu Enter opens on the order line: the one way to give an order, apart
+/// from the few keys that act at once. The arrows choose, Enter picks and Esc
+/// steps back. The lists are built again for every
 /// frame from what the screen shows, by a function of the lap count.
 /// </summary>
 public sealed class OrderMenu
@@ -75,7 +78,7 @@ public sealed class OrderMenu
 
         _shown = labels;
         _index = Math.Clamp(_index, 0, Math.Max(0, labels.Length - 1));
-        return new OrderMenuView(level.Title, labels, _index, level.MaxCount > level.MinCount);
+        return new OrderMenuView(level.Title, labels, _index, level.MaxCount > level.MinCount, _open);
     }
 
     /// <summary>Handles a menu key; null when the key is not one of the menu's.</summary>
@@ -94,6 +97,9 @@ public sealed class OrderMenu
                 return new OrderMenuResult();
             case ConsoleKey.LeftArrow:
                 Move(-1, level);
+                return new OrderMenuResult();
+            case ConsoleKey.Home or ConsoleKey.End:
+                _index = key.Key == ConsoleKey.Home ? 0 : Math.Max(0, level.Items.Count - 1);
                 return new OrderMenuResult();
             case ConsoleKey.UpArrow or ConsoleKey.DownArrow:
                 bool up = key.Key == ConsoleKey.UpArrow;
@@ -172,9 +178,15 @@ public sealed class OrderMenu
         _index = index;
     }
 
+    /// <summary>The answer to a letter that is no key: orders were typed here once.</summary>
+    public const string NoTyping = "Orders are picked, not typed: press ENTER for the menu.";
+
     // ---- The race --------------------------------------------------------------
 
-    /// <summary>Pit, Pace, Battery and Reply for the selected car.</summary>
+    /// <summary>What the race menu holds, for the line that says how to open it.</summary>
+    public const string RaceOrders = "pit, pace, battery, fuel, battle, team orders and race speed";
+
+    /// <summary>Every order there is in a race, for the selected car.</summary>
     public static Func<int, OrderMenuLevel> ForRace(RaceView view, int selectedCar, bool pitCalled) => count =>
     {
         OwnCarView? car = view.OwnCars?.FirstOrDefault(own => own.CarNumber == selectedCar);
@@ -184,9 +196,13 @@ public sealed class OrderMenu
             new OrderMenuItem("Pit", Opens: PitLevel(view, count, pitCalled)),
             new OrderMenuItem("Pace", Opens: PaceLevel(car?.PaceMode)),
             new OrderMenuItem("Battery", Opens: BatteryLevel(car?.BatteryDeploymentMode)),
+            new OrderMenuItem("Fuel", Opens: FuelLevel(car?.FuelMix)),
+            new OrderMenuItem("Battle", Opens: BattleLevel),
+            new OrderMenuItem("Team orders", Opens: TeamLevel),
             question is { QuickOptions.Count: > 0 }
                 ? new OrderMenuItem("Reply", Opens: ReplyLevel(question))
-                : new OrderMenuItem("Reply", Note: "The engineer has no question waiting.")
+                : new OrderMenuItem("Reply", Note: "The engineer has no question waiting."),
+            new OrderMenuItem("Race", Opens: RaceLevel)
         });
     };
 
@@ -227,6 +243,36 @@ public sealed class OrderMenu
         ("Attack", "batt attack", "Attack"),
         ("Defend", "batt defend", "Defend"));
 
+    private static OrderMenuLevel FuelLevel(string? current) => Modes(
+        "FUEL MIX",
+        current,
+        ("Lean", "fuel lean", "Lean"),
+        ("Standard", "fuel std", "Standard"),
+        ("Rich", "fuel rich", "Rich"));
+
+    private static readonly OrderMenuLevel BattleLevel = new($"FOR {RaceSimulation.BattleStanceLaps} LAPS", new[]
+    {
+        new OrderMenuItem("Attack the car ahead", "attack"),
+        new OrderMenuItem("Defend the place", "defend")
+    });
+
+    private static readonly OrderMenuLevel TeamLevel = new("BOTH CARS", new[]
+    {
+        new OrderMenuItem("Hold position", "orders hold"),
+        new OrderMenuItem("Swap places", "orders swap"),
+        new OrderMenuItem("Let faster cars by", "orders letthrough")
+    });
+
+    private static readonly OrderMenuLevel RaceLevel = new("SPEED", new[]
+    {
+        new OrderMenuItem("1x", "speed 1"),
+        new OrderMenuItem("2x", "speed 2"),
+        new OrderMenuItem("4x", "speed 4"),
+        new OrderMenuItem("8x", "speed 8"),
+        new OrderMenuItem("Skip to the flag", "skip"),
+        new OrderMenuItem("Leave the race", "quit")
+    });
+
     /// <summary>A list of settings with the marker on the one in use.</summary>
     private static OrderMenuLevel Modes(string title, string? current, params (string Label, string Order, string Mode)[] modes) => new(
         title,
@@ -239,7 +285,16 @@ public sealed class OrderMenu
 
     // ---- Practice and qualifying -----------------------------------------------
 
-    /// <summary>Run, Box, Pace and the rest for the selected car in practice or qualifying.</summary>
+    /// <summary>What the menu holds in practice or qualifying, for the line that says how to open it.</summary>
+    public static string SessionOrders(SessionKind kind) =>
+        kind == SessionKind.Practice ? "run, long run, box, setup, pace and speed" : "run, box, pace and speed";
+
+    private static readonly OrderMenuLevel SessionLevel = new("SPEED", RaceLevel.Items
+        .Where(item => item.Order!.StartsWith("speed", StringComparison.Ordinal))
+        .Append(new OrderMenuItem("Team runs both cars to the end", "skip"))
+        .ToArray());
+
+    /// <summary>Every order there is in practice or qualifying, for the selected car.</summary>
     public static Func<int, OrderMenuLevel> ForSession(TrackSessionSnapshot snapshot, int selectedCar) => count =>
     {
         PlayerSessionCarSnapshot? car = snapshot.PlayerCars.FirstOrDefault(own => own.CarNumber == selectedCar);
@@ -273,6 +328,7 @@ public sealed class OrderMenu
             ("Standard", "pace std", "Neutral"),
             ("Push", "pace push", "Push"))));
         items.Add(new OrderMenuItem("Team runs it", "auto"));
+        items.Add(new OrderMenuItem("Session", Opens: SessionLevel));
         return new OrderMenuLevel(string.Empty, items);
     };
 
@@ -286,6 +342,40 @@ public sealed class OrderMenu
     };
 
     // ---- Drawing ---------------------------------------------------------------
+
+    /// <summary>
+    /// The order line while the menu is closed: how to open it and what it holds,
+    /// with the keys that act at once while they fit. An answer to an order comes
+    /// first and keeps the way in beside it when there is room.
+    /// </summary>
+    public static string DrawClosed(Theme theme, string? answer, string orders, int width)
+    {
+        if (!string.IsNullOrWhiteSpace(answer))
+        {
+            const string Again = " for orders";
+            string text = theme.Ascii ? answer.Replace('·', '-') : answer;
+            return text.Length + "   ENTER".Length + Again.Length <= width
+                ? $"{Spectre.Console.Markup.Escape(text)}   {theme.Key("ENTER")}{theme.Muted(Again)}"
+                : Spectre.Console.Markup.Escape(PitWallScreenRenderer.Fit(text, width));
+        }
+
+        (string Key, string Does)[] keys = { ("1/2", "car"), ("?", "help"), ("+/-", "pace"), ("SPACE", "pause") };
+        int all = keys.Sum(key => key.Key.Length + key.Does.Length + 3);
+        string menu = new[] { $" for the order menu: {orders}", " for all orders" }
+            .First(text => text.Length <= 15 || "Press ENTER".Length + text.Length + all <= width);
+        string line = theme.Header("Press ") + theme.Key("ENTER") + theme.Header(menu);
+        int used = "Press ENTER".Length + menu.Length;
+        foreach ((string key, string does) in keys)
+        {
+            used += key.Length + does.Length + 3;
+            if (used <= width)
+            {
+                line += $"  {theme.Lit(key)} {theme.Muted(does)}";
+            }
+        }
+
+        return line;
+    }
 
     /// <summary>
     /// The menu on one line of <paramref name="width"/>: the title, the choices

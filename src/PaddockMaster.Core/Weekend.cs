@@ -11,13 +11,15 @@ public sealed record TyreSet(TyreCompound Compound, double Laps)
 /// <paramref name="Areas"/> is the setup found for each part, in
 /// <see cref="SetupRules.Areas"/> order; null before a session is run.
 /// <paramref name="Dialled"/> is the setup the player chose; null leaves it to the crew.
+/// <paramref name="Strategy"/> is the race plan chosen once the grid is set.
 /// </summary>
 public sealed record CarWeekend(
     string DriverName,
     int Setup,
     IReadOnlyList<TyreSet> Tyres,
     IReadOnlyList<double>? Areas = null,
-    CarSetup? Dialled = null);
+    CarSetup? Dialled = null,
+    CarStrategy? Strategy = null);
 
 /// <summary>What practice taught the team about a compound at this circuit.</summary>
 public sealed record TyreReading(TyreCompound Compound, double PaceDelta, int? LapsOfLife);

@@ -9,6 +9,7 @@ namespace PaddockMaster.Tests.RaceImpact;
 /// <param name="Team">Changes the measured team before the event.</param>
 /// <param name="Weekend">Changes the weekend (setup, knowledge) after any practice.</param>
 /// <param name="Orders">Standing orders from the pit wall; null is a car that is only pitted sensibly.</param>
+/// <param name="Plan">Each car's race plan, from what the strategy screen shows; null is the engineer's, which Enter locks in.</param>
 /// <param name="Grid">Moves the player's cars on a grid that is otherwise the same.</param>
 /// <param name="Rain">Rain for every lap in place of the event's own weather.</param>
 internal sealed record Scenario(
@@ -17,18 +18,24 @@ internal sealed record Scenario(
     PitWallOrders? Orders = null,
     Func<IReadOnlyList<GridSlot>, string, IReadOnlyList<GridSlot>>? Grid = null,
     bool Practice = false,
-    double? Rain = null);
+    double? Rain = null,
+    Func<StrategyCar, int, CarStrategy?>? Plan = null);
 
-/// <summary>What the pit wall does with both cars. Orders are given on the first lap and, for stances, renewed.</summary>
+/// <summary>What the pit wall does with both cars. Orders are given once and, for stances, renewed.</summary>
+/// <param name="LastLaps">The orders are for this many laps to the flag; null is the whole race.</param>
+/// <param name="ExtraStop">A stop for these tyres with a quarter of the race left, on top of the plan.</param>
 internal sealed record PitWallOrders(
     PaceMode? Pace = null,
     BatteryMode? Battery = null,
     FuelMix? Mix = null,
     BattleStance? Stance = null,
     TeamOrderKind? TeamOrder = null,
-    int FromLap = 1,
+    int? LastLaps = null,
     bool Stops = true,
-    (int Lap, TyreCompound Tyre)? ForcedStop = null);
+    TyreCompound? ExtraStop = null)
+{
+    public int FromLap(int laps) => LastLaps is int last ? Math.Max(1, laps - last + 1) : 1;
+}
 
 /// <summary>A race day to measure on: a real circuit, seed and field from a generated career.</summary>
 internal sealed record RaceDay(Team Player, League League, IReadOnlyList<Team> Rivals, int Index, SeasonEvent Event);
@@ -37,8 +44,9 @@ internal sealed record RaceDay(Team Player, League League, IReadOnlyList<Team> R
 /// <param name="Position">Average finishing position of the two cars.</param>
 /// <param name="Points">Championship points of the two cars together.</param>
 /// <param name="Pace">Seconds behind (or, negative, ahead of) the middle of the finishers; null when a car stopped.</param>
+/// <param name="LeastFuel">The least fuel either car had left at the end of a lap, in kilograms; a stop fills the tank.</param>
 /// <param name="Fingerprint">Every result of the race. Equal fingerprints mean the change touched nothing.</param>
-internal sealed record Outcome(double Position, int Points, int Retired, double? Pace, int Stops, string Fingerprint);
+internal sealed record Outcome(double Position, int Points, int Retired, double? Pace, int Stops, string Fingerprint, double LeastFuel = 0);
 
 /// <summary>The paired difference between two scenarios. Positive is good for the team.</summary>
 internal sealed record Effect(
@@ -81,15 +89,15 @@ internal static class ImpactLab
     /// Whole seasons of race days, so each circuit counts equally. Each season
     /// is another career with other rivals.
     /// </summary>
-    public static IReadOnlyList<RaceDay> Days(int seasons) => Enumerable.Range(1, seasons).SelectMany(season =>
+    public static IReadOnlyList<RaceDay> Days(int seasons, RaceLength length = RaceLength.Half) => Enumerable.Range(1, seasons).SelectMany(season =>
     {
-        GameState state = StartCareer(season).State;
+        GameState state = StartCareer(season, length).State;
         Team player = Standard(state.PlayerTeam!);
         return state.Season!.Calendar.Select((raceDay, index) =>
             new RaceDay(player, state.League!, state.AiTeams!, index, raceDay)).ToArray();
     }).ToArray();
 
-    public static GameSession StartCareer(int number)
+    public static GameSession StartCareer(int number, RaceLength length = RaceLength.Half)
     {
         var pools = new NamePools(
             Teams: Enumerable.Range(1, 40).Select(index => $"Rival Team {index}").ToArray(),
@@ -100,6 +108,7 @@ internal static class ImpactLab
                  {
                      new CreateTeamCommand(PlayerName),
                      new AdvancePhaseCommand(GamePhase.Management),
+                     new SetRaceLengthCommand(length),
                      new StartSeasonCommand()
                  })
         {
@@ -229,26 +238,53 @@ internal static class ImpactLab
     public static Outcome Race(RaceDay day, Scenario scenario, IReadOnlyList<GridSlot> grid)
     {
         Team team = TeamFor(day, scenario);
-        RaceSettings settings = RaceSettings.Full(team.Name).At(day.Event.Length) with
+        RaceSettings settings = RaceSettings.Full(team.Name).At(day.Event.Length, day.Event.LapCount) with
         {
             RainByLap = scenario.Rain is double rain ? Enumerable.Repeat(rain, day.Event.LapCount).ToArray() : null
         };
-        var race = new RaceSimulation(
-            Entries(day, team, WeekendFor(day, team, scenario), scenario),
-            day.Event.LapCount,
-            day.Event.Seed,
-            Circuit(day),
-            settings);
-        race.SetGrid(scenario.Grid?.Invoke(grid, team.Name) ?? grid);
-        race.Start();
-        PitWallOrders orders = scenario.Orders ?? new PitWallOrders();
-        while (race.Status != RaceStatus.Finished)
+        IReadOnlyList<RaceEntry> entries = Entries(day, team, WeekendFor(day, team, scenario), scenario);
+        RaceSimulation OnTheGrid(IReadOnlyList<RaceEntry> field, bool rivalPlans)
         {
-            GiveOrders(race, team.Name, orders);
-            race.Step();
+            var started = new RaceSimulation(field, day.Event.LapCount, day.Event.Seed, Circuit(day), settings with { RivalPlans = rivalPlans });
+            started.SetGrid(scenario.Grid?.Invoke(grid, team.Name) ?? grid);
+            started.Start();
+            return started;
         }
 
-        return Read(race, team.Name);
+        // The strategy screen's own figures, then the race with the plans it led to.
+        PitWallOrders orders = scenario.Orders ?? new PitWallOrders();
+        Dictionary<string, CarStrategy> plans = day.Event.LapCount < StrategyRules.ShortestRace ? new() : OnTheGrid(entries, rivalPlans: false)
+            .BuildStrategyBoard(day.Event.Name, team.Name, team.Drivers.Take(2).Select(driver => (driver.Name, (CarStrategy?)null)).ToArray())
+            .Cars
+            .Select(car => (car.DriverName, Plan: scenario.Plan is null ? car.Ready[0].Plan : scenario.Plan(car, day.Event.LapCount)))
+            .Where(item => item.Plan is not null)
+            .ToDictionary(item => item.DriverName, item => item.Plan!);
+        RaceSimulation race = OnTheGrid(
+            entries.Select(entry => entry.TeamName == team.Name && plans.TryGetValue(entry.DriverName!, out CarStrategy? plan)
+                ? entry with { StartingTyre = plan.StartTyre }
+                : entry).ToArray(),
+            rivalPlans: true);
+        foreach ((string driver, CarStrategy plan) in plans)
+        {
+            // An order for pace replaces the plan's opening pace, as it does on the pit wall.
+            bool ordered = orders.Pace is not null && orders.FromLap(race.LapCount) <= StrategyRules.OpeningLaps;
+            race.QueueStrategy(team.Name, driver, ordered ? plan with { OpeningPace = PaceMode.Neutral } : plan);
+        }
+
+        double leastFuel = 100;
+        while (race.Status != RaceStatus.Finished)
+        {
+            GiveOrders(race, team.Name, orders, plans, day.Event.Length);
+            race.Step();
+            if (race.CurrentTick % RaceSimulation.SectorsPerLap == RaceSimulation.SectorsPerLap - 1)
+            {
+                leastFuel = race.GetSnapshot(team.Name).Cars!
+                    .Where(car => car.TeamName == team.Name && !car.Retired)
+                    .Aggregate(leastFuel, (least, car) => Math.Min(least, car.FuelMassKg ?? least));
+            }
+        }
+
+        return Read(race, team.Name) with { LeastFuel = leastFuel };
     }
 
     public static Outcome Read(RaceSimulation race, string team)
@@ -272,11 +308,15 @@ internal static class ImpactLab
 
     // ---- The pit wall ------------------------------------------------------
 
-    private static void GiveOrders(RaceSimulation race, string team, PitWallOrders orders)
+    /// <summary>How far past its life a set may go before the crew gives up the plan, as the rivals' crews do.</summary>
+    private const int PlanWearPercent = 125;
+
+    private static void GiveOrders(
+        RaceSimulation race, string team, PitWallOrders orders, IReadOnlyDictionary<string, CarStrategy> plans, RaceLength length)
     {
         int tick = race.CurrentTick;
         int lap = tick / RaceSimulation.SectorsPerLap + 1;
-        if (tick == (orders.FromLap - 1) * RaceSimulation.SectorsPerLap)
+        if (tick == (orders.FromLap(race.LapCount) - 1) * RaceSimulation.SectorsPerLap)
         {
             if (orders.Pace is PaceMode pace)
             {
@@ -299,7 +339,7 @@ internal static class ImpactLab
             }
         }
 
-        if (orders.Stance is BattleStance stance && tick % (RaceSimulation.BattleStanceLaps * RaceSimulation.SectorsPerLap) == 0)
+        if (orders.Stance is BattleStance stance && lap >= orders.FromLap(race.LapCount) && tick % (RaceSimulation.BattleStanceLaps * RaceSimulation.SectorsPerLap) == 0)
         {
             race.QueueCommand(new SetBattleStanceCommand(stance, team));
         }
@@ -310,7 +350,7 @@ internal static class ImpactLab
         }
 
         // The last sector of the lap: a stop called now is served at the line.
-        if (orders.ForcedStop is (int stopLap, TyreCompound fresh) && stopLap == lap)
+        if (orders.ExtraStop is TyreCompound fresh && lap == race.LapCount * 3 / 4)
         {
             race.QueueCommand(new PitCommand(fresh, team));
         }
@@ -324,17 +364,32 @@ internal static class ImpactLab
         foreach (RaceCarSnapshot car in race.GetSnapshot(team).Cars!.Where(car => car.TeamName == team && !car.Retired))
         {
             TyreCompound ideal = RaceWeather.IdealTyre(race.Wetness);
+            CarStrategy? plan = plans.GetValueOrDefault(car.DriverName!);
+            bool onPlan = car.PitStops == 0 && plan is not null && lap <= (plan.StopLap ?? race.LapCount);
             if (!RaceWeather.SuitsTrack(car.Tyre, race.Wetness))
             {
-                race.QueueCommand(new PitCommand(RaceWeather.IsSlick(ideal) ? Slick(left) : ideal, team, car.DriverName));
+                race.QueueCommand(new PitCommand(RaceWeather.IsSlick(ideal) ? Slick(left, length, race.LapCount) : ideal, team, car.DriverName));
             }
-            else if (RaceWeather.IsSlick(car.Tyre) && car.TyreWearPercent >= 95 && left >= 3)
+            else if ((RaceWeather.IsSlick(car.Tyre) && car.TyreWearPercent >= (onPlan ? PlanWearPercent : 95) && left >= 3) ||
+                (OutOfFuelNextLap(car, left) && !(onPlan && plan!.StopLap == lap)))
             {
-                race.QueueCommand(new PitCommand(Slick(left), team, car.DriverName));
+                TyreCompound next = RaceWeather.IsSlick(car.Tyre) ? Slick(left, length, race.LapCount) : car.Tyre;
+                race.QueueCommand(new PitCommand(next, team, car.DriverName));
             }
         }
     }
 
-    private static TyreCompound Slick(int laps) =>
-        laps <= 10 ? TyreCompound.Soft : laps <= 18 ? TyreCompound.Medium : TyreCompound.Hard;
+    /// <summary>In the last sector of a lap: whether the tank is too low for the next one, and the flag further than it goes.</summary>
+    private static bool OutOfFuelNextLap(RaceCarSnapshot car, int left)
+    {
+        const double ThisSector = 1d / RaceSimulation.SectorsPerLap;
+        return car.FuelLapsRemaining is double range && range < 1.1 + ThisSector && range < left + ThisSector + 0.1;
+    }
+
+    /// <summary>The softest tyre whose life covers most of the laps left; longer races wear them more slowly.</summary>
+    private static TyreCompound Slick(int laps, RaceLength length, int raceLaps)
+    {
+        double worn = laps * RaceRates.For(length, raceLaps).TyreWear;
+        return worn <= 10 ? TyreCompound.Soft : worn <= 18 ? TyreCompound.Medium : TyreCompound.Hard;
+    }
 }

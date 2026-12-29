@@ -55,35 +55,23 @@ public sealed class CircuitPreviewRenderer
 
     private IReadOnlyList<string> Character(CircuitProfile profile, int width)
     {
-        double total = profile.Sectors.Sum(sector => sector.Share);
-        double Mix(Func<CircuitSector, double> weight) =>
-            profile.Sectors.Sum(sector => weight(sector) * sector.Share) / Math.Max(0.0001, total);
-
-        // The four corner types share the lap; scale them so the biggest fills the bar.
-        double[] mix =
-        {
-            Mix(sector => sector.StraightWeight),
-            Mix(sector => sector.FastWeight),
-            Mix(sector => sector.SlowWeight),
-            Mix(sector => sector.BrakingWeight)
-        };
-        double top = Math.Max(0.0001, mix.Max());
-        int Share(double value) => (int)Math.Round(value / top * 90);
-        int Multiplier(double value) => (int)Math.Round(Math.Clamp((value - 0.5) / 1.0, 0, 1) * 100);
-        (string Name, int Percent)[] rows =
-        {
-            ("Straights", Share(mix[0])),
-            ("Fast corners", Share(mix[1])),
-            ("Slow corners", Share(mix[2])),
-            ("Braking", Share(mix[3])),
-            ("Tyre stress", Multiplier(profile.TyreStress)),
-            ("Fuel demand", Multiplier(profile.FuelDemand)),
-            ("Heat", Multiplier(profile.Heat)),
-            ("Overtaking", Multiplier(profile.OvertakingEase))
-        };
+        IReadOnlyList<(string Name, int Percent)> rows = DemandRows(profile.Demands());
         int bar = Math.Max(4, width - 14);
         return rows.Select(row => Markup.Escape(TextBlocks.Pad(row.Name, 13)) + " " + _theme.PercentBar(row.Percent, bar)).ToArray();
     }
+
+    /// <summary>What a circuit asks for, named, in the order every screen lists them.</summary>
+    internal static IReadOnlyList<(string Name, int Percent)> DemandRows(CircuitDemands demands) => new[]
+    {
+        ("Straights", demands.Straights),
+        ("Fast corners", demands.FastCorners),
+        ("Slow corners", demands.SlowCorners),
+        ("Braking", demands.Braking),
+        ("Tyre stress", demands.TyreStress),
+        ("Fuel demand", demands.FuelDemand),
+        ("Heat", demands.Heat),
+        ("Overtaking", demands.Overtaking)
+    };
 
     private IReadOnlyList<string> Forecast(IReadOnlyList<SessionForecast> forecast, int width)
     {

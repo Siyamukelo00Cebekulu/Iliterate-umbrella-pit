@@ -96,7 +96,45 @@ internal static class ImpactFactors
 
     public static Scenario BestSetup { get; } = Setup(_ => 0);
 
+    /// <summary>The engineer's plan with something changed, held to the laps a stop can be planned for.</summary>
+    public static Scenario Plan(Func<CarStrategy, CarStrategy> change) => new(Plan: (car, laps) =>
+    {
+        CarStrategy plan = change(car.Ready[0].Plan);
+        return plan.StopLap is int stop
+            ? plan with { StopLap = Math.Clamp(stop, StrategyRules.FirstStopLap, StrategyRules.LastStopLap(laps)) }
+            : plan;
+    });
+
+    /// <summary>One of the four ready plans, from the engineer's pick (0) down.</summary>
+    public static Scenario ReadyPlan(int index) => new(Plan: (car, _) => car.Ready[index].Plan);
+
+    /// <summary>The quickest one-stop plan from this tyre, stopping on the lap the screen marks as best.</summary>
+    public static Scenario StartOn(TyreCompound tyre, TyreCompound next) => new(Plan: (car, laps) => car.Ready[0].Plan with
+    {
+        StartTyre = tyre,
+        NextTyre = next,
+        StopLap = Math.Clamp((int)Math.Round(laps * Life(tyre) / (Life(tyre) + Life(next))), StrategyRules.FirstStopLap, StrategyRules.LastStopLap(laps))
+    });
+
+    private static double Life(TyreCompound tyre) => RaceSimulation.TyreLife(tyre);
+
+    /// <summary>No plan: the car starts on mediums and boxes when its tyres are worn or wrong for the track.</summary>
+    public static Scenario NoPlan { get; } = new(Plan: (_, _) => null);
+
+    /// <summary>No plan and no crew: the tyres it starts on go to the flag.</summary>
+    public static Scenario NeverPit { get; } = NoPlan with { Orders = new PitWallOrders(Stops: false) };
+
     public static Scenario Orders(PitWallOrders orders) => new(Orders: orders);
+
+    public static Scenario LatePush { get; } = Orders(new PitWallOrders(Pace: PaceMode.Push, LastLaps: 5));
+
+    /// <summary>Attack empties the battery in a few laps, so it is a call for the end of a race.</summary>
+    public static Scenario LateBattery { get; } = Orders(new PitWallOrders(Battery: BatteryMode.Attack, LastLaps: 5));
+
+    public static Scenario LateFlatOut { get; } = Orders(new PitWallOrders(PaceMode.Push, BatteryMode.Attack, FuelMix.Rich, LastLaps: 5));
+
+    /// <summary>The most fuel a car can use: how many extra stops it asks for.</summary>
+    public static Scenario ThirstiestRace { get; } = Orders(new PitWallOrders(Pace: PaceMode.Push, Mix: FuelMix.Rich));
 
     /// <summary>Puts the player's cars at a place on the grid, the rest in the order they qualified.</summary>
     public static Scenario StartAt(int position) => new(Grid: (grid, team) =>
@@ -107,6 +145,16 @@ internal static class ImpactFactors
     });
 
     public static IReadOnlyList<Factor> All { get; } = Build().ToArray();
+
+    /// <summary>What matters most, one or two from every group, to race at every distance.</summary>
+    public static IReadOnlyList<Factor> ByLength { get; } = new[]
+    {
+        "Driver pace +10", "All twelve stats +10", "Reliability +20", "Tyre management +20", "Fuel efficiency +20",
+        "Factory level 5", "Wind Tunnel level 5", "Head of Race Strategy", "Race Engineer", "Tyre Performance Engineer", "Pit Crew Chief",
+        "All twelve roles together", "Practice complete (100% setup)", "Start P1-P2 instead of P19-P20", "Every setting 2 clicks out",
+        "Push all race", "Push the last 5 laps", "Conserve all race", "Tyre save all race", "Rich fuel mix all race", "Lean fuel mix all race",
+        "Battery attack, last 5 laps", "No plan: mediums, box when worn", "Never pit, whatever happens"
+    }.Select(name => All.Single(factor => factor.Name == name)).ToArray();
 
     private static IEnumerable<Factor> Build()
     {
@@ -141,8 +189,20 @@ internal static class ImpactFactors
         yield return Base(parts, "Every part worn to 30%", Condition(30));
         yield return Base(parts, "Every part worn to 20%", Condition(20));
         yield return Base(parts, "Every part worn to 10%", Condition(10));
-        yield return Base(parts, "Factory level 4", Facility("Factory", 4));
-        yield return Base(parts, "Wind tunnel level 4", Facility("Wind Tunnel", 4));
+
+        const string facilities = "Facilities (from level 1)";
+        foreach (string name in new[] { FacilityRules.Factory, FacilityRules.WindTunnel })
+        {
+            foreach (int level in Enumerable.Range(2, FacilityRules.TopLevel - 1))
+            {
+                yield return Base(facilities, $"{name} level {level}", Facility(name, level));
+            }
+        }
+
+        yield return Base(facilities, $"Both at level {FacilityRules.TopLevel}", new Scenario(Team: team => team with
+        {
+            Facilities = team.Facilities.Select(item => item with { Level = FacilityRules.TopLevel }).ToArray()
+        }));
 
         const string staff = "Staff (60 to 90)";
         foreach (StaffRoleInfo role in StaffRules.Roles)
@@ -180,25 +240,42 @@ internal static class ImpactFactors
         yield return Against(BestSetup, setup, "Speed trim: wings -1, gearing +1", Setup(SpeedTrim));
         yield return Against(Setup(_ => 0, rain: 0.5), setup, "Wings +1, wet race", Setup(item => IsWing(item) ? 1 : 0, rain: 0.5));
 
+        const string strategy = "Race strategy";
+        yield return Base(strategy, "Second ready plan", ReadyPlan(1));
+        yield return Base(strategy, "Third ready plan", ReadyPlan(2));
+        yield return Base(strategy, "Fourth ready plan", ReadyPlan(3));
+        yield return Base(strategy, "Start on softs, then hards", StartOn(TyreCompound.Soft, TyreCompound.Hard));
+        yield return Base(strategy, "Start on mediums, then hards", StartOn(TyreCompound.Medium, TyreCompound.Hard));
+        yield return Base(strategy, "Start on hards, then mediums", StartOn(TyreCompound.Hard, TyreCompound.Medium));
+        yield return Base(strategy, "Push the first 5 laps", Plan(plan => plan with { OpeningPace = PaceMode.Push }));
+        yield return Base(strategy, "Conserve the first 5 laps", Plan(plan => plan with { OpeningPace = PaceMode.Conserve }));
+        yield return Base(strategy, "Planned stop 4 laps early", Plan(plan => plan with { StopLap = plan.StopLap - 4 }));
+        yield return Base(strategy, "Planned stop 4 laps late", Plan(plan => plan with { StopLap = plan.StopLap + 4 }));
+        yield return Base(strategy, "No plan: mediums, box when worn", NoPlan);
+        yield return Base(strategy, "An extra stop for softs with a quarter left", Orders(new PitWallOrders(ExtraStop: TyreCompound.Soft)));
+        yield return Base(strategy, "Never pit, whatever happens", NeverPit);
+
         const string orders = "Race commands";
         yield return Base(orders, "Push all race", Orders(new PitWallOrders(Pace: PaceMode.Push)));
-        yield return Base(orders, "Push the last 5 laps", Orders(new PitWallOrders(Pace: PaceMode.Push, FromLap: 16)));
+        yield return Base(orders, "Push the last 5 laps", LatePush);
+        yield return Base(orders, "Push the last 10 laps", Orders(new PitWallOrders(Pace: PaceMode.Push, LastLaps: 10)));
         yield return Base(orders, "Conserve all race", Orders(new PitWallOrders(Pace: PaceMode.Conserve)));
         yield return Base(orders, "Tyre save all race", Orders(new PitWallOrders(Pace: PaceMode.TyreSave)));
         yield return Base(orders, "Fuel save all race", Orders(new PitWallOrders(Pace: PaceMode.FuelSave)));
         yield return Base(orders, "Rich fuel mix all race", Orders(new PitWallOrders(Mix: FuelMix.Rich)));
+        yield return Base(orders, "Rich fuel mix, last 5 laps", Orders(new PitWallOrders(Mix: FuelMix.Rich, LastLaps: 5)));
         yield return Base(orders, "Lean fuel mix all race", Orders(new PitWallOrders(Mix: FuelMix.Lean)));
         yield return Base(orders, "Battery attack all race", Orders(new PitWallOrders(Battery: BatteryMode.Attack)));
+        yield return Base(orders, "Battery attack, last 5 laps", LateBattery);
         yield return Base(orders, "Battery defend all race", Orders(new PitWallOrders(Battery: BatteryMode.Defend)));
         yield return Base(orders, "Battery harvest all race", Orders(new PitWallOrders(Battery: BatteryMode.Harvest)));
         yield return Base(orders, "Attack stance all race", Orders(new PitWallOrders(Stance: BattleStance.Attack)));
+        yield return Base(orders, "Attack stance, last 5 laps", Orders(new PitWallOrders(Stance: BattleStance.Attack, LastLaps: 5)));
         yield return Base(orders, "Defend stance all race", Orders(new PitWallOrders(Stance: BattleStance.Defend)));
         yield return Base(orders, "Push, rich mix, battery attack", Orders(new PitWallOrders(PaceMode.Push, BatteryMode.Attack, FuelMix.Rich)));
-        yield return Base(orders, "Push, rich mix, battery attack, last 5 laps", Orders(new PitWallOrders(PaceMode.Push, BatteryMode.Attack, FuelMix.Rich, FromLap: 16)));
+        yield return Base(orders, "Push, rich mix, battery attack, last 5 laps", LateFlatOut);
         yield return Base(orders, "Team order: hold position", Orders(new PitWallOrders(TeamOrder: TeamOrderKind.Hold)));
         yield return Base(orders, "Team order: let faster cars through on lap 1", Orders(new PitWallOrders(TeamOrder: TeamOrderKind.LetThrough)));
-        yield return Base(orders, "An extra stop for softs on lap 10", Orders(new PitWallOrders(ForcedStop: (10, TyreCompound.Soft))));
-        yield return Base(orders, "Never pit, whatever happens", Orders(new PitWallOrders(Stops: false)));
     }
 
     private static bool IsWing(SetupSetting setting) => setting is SetupSetting.FrontWing or SetupSetting.RearWing;

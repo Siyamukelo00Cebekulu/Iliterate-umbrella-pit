@@ -195,7 +195,7 @@ public sealed class TeamScreensTests : IDisposable
             Team = snapshot.Team with
             {
                 Budget = Loss * races + 1_000,
-                Finances = finances with { Categories = new[] { new FinanceCategorySnapshot("Staff", 0, Loss) } }
+                Finances = finances with { Season = finances.Season! with { Net = -Loss, RacesCovered = races } }
             }
         };
 

@@ -158,7 +158,7 @@ public sealed class HelpTests
 
         PitWallScreenHost closing = CreateHost(
             new StubSession(),
-            Keys("?").Append(Key(ConsoleKey.Escape)).Concat(Keys("pit now\r")),
+            Keys("?").Append(Key(ConsoleKey.Escape)).Concat(Keys(MenuKeys.Race("pit now soft"))),
             out _);
         await RunBrieflyAsync(closing);
 
@@ -181,15 +181,14 @@ public sealed class HelpTests
     }
 
     [Fact]
-    public async Task TypedHelpOpensTheTopicAndKeysDoNotLeakIntoTheCommandLine()
+    public async Task KeysPressedInTheHelpGiveNoOrders()
     {
         var session = new StubSession();
-        PitWallScreenHost host = CreateHost(session, Keys("help pit\rpit now\r"), out _);
+        PitWallScreenHost host = CreateHost(session, Keys("?" + MenuKeys.Race("pit now soft") + "+y"), out _);
 
         await RunBrieflyAsync(host);
 
         Assert.True(host.IsHelpOpen);
-        Assert.Equal("pit", host.HelpTopic?.Id);
         Assert.Empty(session.Submitted);
     }
 
@@ -221,21 +220,7 @@ public sealed class HelpTests
         return new ConsoleKeyInfo('\0', key, false, false, false);
     }
 
-    private static IEnumerable<ConsoleKeyInfo> Keys(string text)
-    {
-        return text.Select(character => new ConsoleKeyInfo(
-            character,
-            character switch
-            {
-                '\r' => ConsoleKey.Enter,
-                ' ' => ConsoleKey.Spacebar,
-                '?' => ConsoleKey.Oem2,
-                _ => (ConsoleKey)char.ToUpperInvariant(character)
-            },
-            false,
-            false,
-            false));
-    }
+    private static IEnumerable<ConsoleKeyInfo> Keys(string text) => MenuKeys.Keys(text);
 
     private sealed class StubSession : IRaceSession
     {

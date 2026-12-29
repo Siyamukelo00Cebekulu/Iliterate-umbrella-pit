@@ -1,3 +1,4 @@
+using PaddockMaster.Cli.RaceDisplay.Commands;
 using PaddockMaster.Cli.RaceDisplay.Layouts;
 
 namespace PaddockMaster.Cli.RaceDisplay.Tutorial;
@@ -14,7 +15,8 @@ namespace PaddockMaster.Cli.RaceDisplay.Tutorial;
 /// setup change, and <see cref="LapWorthFinishing"/> whether the lap a car is
 /// on would make the cut (null with no lap to judge).
 /// <see cref="StopCallCar"/> is the car the engineer is asking to bring in,
-/// and <see cref="RaceDone"/> how much of the race has been run, 0 to 1.
+/// <see cref="RaceDone"/> how much of the race has been run, 0 to 1, and
+/// <see cref="Menu"/> the order menu as it is drawn, null while it is closed.
 /// </summary>
 public sealed record TutorialSignals(
     int Ticks,
@@ -35,7 +37,8 @@ public sealed record TutorialSignals(
     int? StopCallCar = null,
     double RaceDone = 0,
     IReadOnlyList<int>? RetiredCars = null,
-    int MenuOpens = 0);
+    int MenuOpens = 0,
+    OrderMenuView? Menu = null);
 
 /// <summary>What car 1 needs before the crew can change its setup.</summary>
 public enum SetupStage
@@ -50,7 +53,7 @@ public enum SetupStage
 /// <summary>
 /// One lesson: what to read, what to do, and how to tell it was done.
 /// In <see cref="Lines"/> and <see cref="Task"/>, <c>{TIMING}</c> marks a place
-/// on screen to look at and <c>`F2`</c> marks a key or command to use; the card
+/// on screen to look at and <c>`F2`</c> marks a key to press; the card
 /// colours them so the player's eye goes to the right spot.
 /// <see cref="Done"/> gets the signals from when the step appeared and now.
 /// A task is done whenever the player did it, before the step too, so it is
@@ -249,8 +252,8 @@ public sealed class RaceTutorial
             "YOUR CARS",
             new[]
             {
-                "The {marker} in {TIMING} shows your cars. Keys and commands act on",
-                "the car you pick with `1` or `2`, named on the {command line}."
+                "The {marker} in {TIMING} shows your cars. Keys and orders act on the car",
+                "you pick with `1` or `2`, named on {the order line} at the bottom."
             },
             "Press `2` to select your second car.",
             (_, now) => now.SelectedCar == 2),
@@ -267,11 +270,18 @@ public sealed class RaceTutorial
             "ORDERS",
             new[]
             {
-                "`ENTER` on an empty line lists the orders for the selected car: the arrows",
-                "choose, `ESC` goes back. You can also type one, such as `box soft`."
+                "Every order is in one menu on {the order line}: pit stops, pace, battery,",
+                "fuel, team orders and more. The arrows choose and `ENTER` picks."
             },
-            "Press `ENTER` to open the orders.",
-            (_, now) => now.MenuOpens > 0),
+            "Press `ENTER` to open the menu.",
+            // The race waits while they look round: done once it is closed again.
+            (_, now) => now.MenuOpens > 0 && now.Menu is null,
+            Live: (step, now) => now.Menu switch
+            {
+                null => step,
+                { List: null } => step with { Task = "Have a look along it, then press `ESC` to close it." },
+                _ => step with { Task = "Press `ESC` to go back to the first list." }
+            }),
         new TutorialStep(
             "THE PIT WALL SCREEN",
             new[]
@@ -295,15 +305,16 @@ public sealed class RaceTutorial
             new[]
             {
                 "The race runs at 1x, 2x, 4x or 8x. `SPACE` pauses it at any time,",
-                "and your commands still work while it is paused."
+                "and you can still give orders while it is paused."
             },
-            "Type `speed 4` and press `ENTER`.",
-            (_, now) => now.SpeedOrders > 0),
+            MenuGuide.Start("Race", "4x"),
+            (_, now) => now.SpeedOrders > 0,
+            Live: MenuGuide.To("Race", "4x")),
         new TutorialStep(
             "HELP",
             new[]
             {
-                "Every key, command and panel is explained in the help, and the",
+                "Every key, order and panel is explained in the help, and the",
                 "race pauses while it is open."
             },
             "Press `?` to open the help, then `ESC` to close it.",
@@ -312,10 +323,10 @@ public sealed class RaceTutorial
             "WAIT FOR THE CALL",
             new[]
             {
-                "The race runs on until a pit stop pays off. {STRATEGY} shows the window,",
+                "This race needs a stop, for fuel and fresh tyres. {STRATEGY} shows when,",
                 "and the engineer asks in the bar over the order line. Give it a few laps."
             },
-            "Watch the race. `speed 8` gets there sooner.",
+            "Watch the race. {8x}, under {Race} in the menu, gets there sooner.",
             (_, now) => now.StopCallCar is not null || now.PitCalls > 0 || now.RaceDone >= LatestStopLesson,
             PausesRace: false),
         PitStops,
@@ -324,7 +335,7 @@ public sealed class RaceTutorial
             new[]
             {
                 "That's the tutorial. Nothing in this race counts for your career.",
-                "Watch it to the flag, or type `skip` to go straight to the result."
+                "Watch it to the flag, or pick {Skip to the flag} under {Race} in the menu."
             },
             "Enjoy the race.",
             (start, now) => now.Ticks >= start.Ticks + 2 * TicksBetweenSteps,
@@ -341,7 +352,7 @@ public sealed class RaceTutorial
         new[]
         {
             "The engineer wants a car in: {the bright bar} asks, and the radio says why.",
-            "A stop costs about 20s, but worn or wrong tyres lose more than that."
+            "A stop costs about 20s, and gives the car fresh tyres and a full tank."
         },
         "Press `Y` to box, or `N` to stay out.",
         (start, now) => start.PitCalls > 0 || RunningCar(now) is null ||
@@ -364,17 +375,12 @@ public sealed class RaceTutorial
         {
             Lines = new[]
             {
-                "No stop pays off in this race, so the engineer has not asked for one.",
-                "Practise the call: order a stop, then take it back while there is time."
+                "The engineer has not asked for a stop yet, so practise the call: order",
+                "one for the marked tyre, then take it back while there is time."
             },
-            Task = OrderTo(car, now, now.PitCalls > 0 ? "pit cancel" : "pit in 5 hard")
+            Task = MenuGuide.NextKey(now, "Pit", now.PitCalls > 0 ? "Cancel stop" : null, car)
         };
     }
-
-    private static string OrderTo(int car, TutorialSignals now, string order) =>
-        car == now.SelectedCar
-            ? $"Type `{order}` and press `ENTER`."
-            : $"Press `{car}`, type `{order}` and press `ENTER`.";
 
     /// <summary>The selected car, or the other one when that has retired.</summary>
     private static int? RunningCar(TutorialSignals now) =>

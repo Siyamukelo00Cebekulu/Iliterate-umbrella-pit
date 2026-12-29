@@ -29,7 +29,7 @@ public sealed class SeasonEndTests
             game.Press(GamePlayer.Escape);
             game.See("START THE RACE");
             game.Choose("START THE RACE");
-            game.Choose("8x");
+            game.Choose("8x"); // Three laps are too few for the race strategy screen.
             game.See("TIMING", "YOUR CARS");
             game.SeeWithin(TimeSpan.FromMinutes(3), "CHEQUERED FLAG");
             game.Press(GamePlayer.Enter);

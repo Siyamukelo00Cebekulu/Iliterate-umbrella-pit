@@ -68,6 +68,27 @@ public sealed record CircuitProfile(
             Sectors.Sum(sector => sector.Share * sector.BrakingWeight) / totalShare);
     }
 
+    /// <summary>
+    /// What the track asks for on a 0-100 scale. The four kinds of road share
+    /// the lap, so the biggest of them is 90; the rest are 50 at an average track.
+    /// </summary>
+    public CircuitDemands Demands()
+    {
+        (double straight, double slow, double fast, double braking) = LapMix();
+        double top = Math.Max(0.0001, Math.Max(Math.Max(straight, slow), Math.Max(fast, braking)));
+        int Share(double value) => (int)Math.Round(value / top * 90);
+        static int Multiplier(double value) => (int)Math.Round(Math.Clamp(value - 0.5, 0, 1) * 100);
+        return new CircuitDemands(
+            Share(straight),
+            Share(fast),
+            Share(slow),
+            Share(braking),
+            Multiplier(TyreStress),
+            Multiplier(FuelDemand),
+            Multiplier(Heat),
+            Multiplier(OvertakingEase));
+    }
+
     /// <summary>The car attributes that gain the most lap time here, best first.</summary>
     public IReadOnlyList<CarAttribute> KeyAttributes(int count = 3)
     {

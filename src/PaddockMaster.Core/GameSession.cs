@@ -12,6 +12,7 @@ public sealed partial class GameSession
 
     /// <summary>
     /// Creates and starts the current event's deterministic race without changing game state.
+    /// The player's race plans are queued as its first orders.
     /// </summary>
     public RaceSimulation CreateCurrentSeasonRaceSimulation()
     {
@@ -21,7 +22,7 @@ public sealed partial class GameSession
             throw new InvalidOperationException(validationError);
         }
 
-        return CreateCurrentSeasonRaceSimulationUnchecked();
+        return CreateCurrentSeasonRaceSimulationUnchecked(withPlan: true);
     }
 
     public ResolvedCarRatings ExplainCarRatings()
@@ -60,6 +61,56 @@ public sealed partial class GameSession
             State.Season,
             State.PlayerTeam.Drivers,
             State.SeasonNumber);
+    }
+
+    /// <summary>How each round of the season suits the car, what the track asks for and the team's record there.</summary>
+    public IReadOnlyList<CircuitOutlookSnapshot> GetSeasonOutlook()
+    {
+        if (State.PlayerTeam is null)
+        {
+            throw new InvalidOperationException("Create a team before viewing the season.");
+        }
+
+        return SeasonOutlook.Build(
+            State.PlayerTeam,
+            GetCarProfile(),
+            SeasonCalendar.Build(State.Season, State.PlayerTeam.Name, State.RaceLength),
+            State.Season,
+            CareerHistorySnapshot()?.Select(season => season.Calendar).ToArray() ?? Array.Empty<CalendarSnapshot>());
+    }
+
+    /// <summary>The season's money: what came and went, where the balance is heading and what it buys.</summary>
+    public FinanceOutlookSnapshot GetFinanceOutlook()
+    {
+        if (State.PlayerTeam is null)
+        {
+            throw new InvalidOperationException("Create a team before viewing the finances.");
+        }
+
+        return FinanceOutlook.Build(
+            State.PlayerTeam,
+            State.Season,
+            SeasonCalendar.Build(State.Season, State.PlayerTeam.Name, State.RaceLength),
+            GetCarProfile().Suggestions,
+            State.Season?.ConstructorsTargetPosition ?? BoardTarget());
+    }
+
+    /// <summary>The career's trophies and firsts, and where the next trophy may come from.</summary>
+    public CareerOutlookSnapshot GetCareerOutlook()
+    {
+        if (State.PlayerTeam is null)
+        {
+            throw new InvalidOperationException("Create a team before viewing the career.");
+        }
+
+        return CareerOutlook.Build(
+            State.PlayerTeam.Name,
+            CareerHistorySnapshot() ?? Array.Empty<PastSeasonSnapshot>(),
+            State.Season is null
+                ? null
+                : new PastSeasonSnapshot(State.Season.Number, State.Season.Review, SeasonCalendar.Build(State.Season, State.PlayerTeam.Name)),
+            GetSeasonOutlook(),
+            State.Season?.ConstructorsTargetPosition ?? BoardTarget());
     }
 
     private void AddNews(NewsKind kind, string text)
@@ -117,10 +168,7 @@ public sealed partial class GameSession
                     ratings.Attributes,
                     ratings.Chassis.Value),
                 State.PlayerTeam.Facilities
-                    .Select(facility => new FacilitySnapshot(
-                        facility.Name,
-                        facility.Level,
-                        FacilityUpgradeCost(facility.Level)))
+                    .Select(facility => FacilityRules.View(State.PlayerTeam, facility))
                     .ToArray(),
                 State.PlayerTeam.Finances is null
                     ? null
@@ -142,7 +190,8 @@ public sealed partial class GameSession
                                 group.Key,
                                 group.Where(item => item.Kind == TransactionKind.Income).Sum(item => item.Amount),
                                 group.Where(item => item.Kind == TransactionKind.Expense).Sum(item => item.Amount)))
-                            .ToArray()),
+                            .ToArray(),
+                        FinanceOutlook.Season(State.PlayerTeam, State.Season)),
                 State.PlayerTeam.Sponsors?
                     .Select(sponsor => new SponsorSnapshot(
                         sponsor.Name,
@@ -181,7 +230,8 @@ public sealed partial class GameSession
                             ExtensionSalary(contract, driver));
                     })
                     .ToArray(),
-                CarDevelopmentView.Build(State.PlayerTeam, NextCircuit()));
+                CarDevelopmentView.Build(State.PlayerTeam, NextCircuit()),
+                StaffRules.RacingCost(State.PlayerTeam));
         }
 
         SeasonSnapshot? seasonSnapshot = State.Season is null
@@ -321,6 +371,7 @@ public sealed partial class GameSession
             RunTrackSessionCommand trackSession => ExecuteRunTrackSession(trackSession),
             SetCarSetupCommand setup => ExecuteSetCarSetup(setup),
             SaveCarSetupCommand saveSetup => ExecuteSaveCarSetup(saveSetup),
+            SetRaceStrategyCommand strategy => ExecuteSetRaceStrategy(strategy),
             CompleteCurrentSeasonRaceCommand completeRace => ExecuteCompleteCurrentRace(completeRace),
             AdvanceToNextSeasonEventCommand advanceEvent => ExecuteAdvanceSeasonEvent(),
             StartNextSeasonCommand => ExecuteStartNextSeason(),
@@ -785,8 +836,7 @@ public sealed partial class GameSession
 
         // Staff are paid their wages; a good operations manager trims running costs.
         int staffCost = StaffRules.Wages(State.PlayerTeam);
-        int raceCost = (int)Math.Round(
-            FinanceRules.RaceCost * StaffRules.EffectsOf(State.PlayerTeam).OperationsCostScale / 1_000d) * 1_000;
+        int raceCost = StaffRules.RaceOperationsCost(State.PlayerTeam);
         finances = FinanceRules.ApplyTransaction(
             finances,
             TransactionKind.Expense,
@@ -1187,12 +1237,12 @@ public sealed partial class GameSession
             return new CommandResult(false, $"Unknown facility: {command.FacilityName}", Array.Empty<GameEvent>());
         }
 
-        if (facility.Level >= 5)
+        if (facility.Level >= FacilityRules.TopLevel)
         {
             return new CommandResult(false, "Facility is already at the maximum level.", Array.Empty<GameEvent>());
         }
 
-        int cost = FacilityUpgradeCost(facility.Level);
+        int cost = FacilityRules.UpgradeCost(facility.Level);
         FinancialState finances = State.PlayerTeam.Finances ??
             new FinancialState(State.PlayerTeam.Budget, Array.Empty<FinancialTransaction>());
         if (finances.Balance < cost)
@@ -1505,14 +1555,6 @@ public sealed partial class GameSession
         return (updated, events);
     }
 
-    /// <summary>What it costs to take a facility from <paramref name="currentLevel"/> to the next level; 0 at the top.</summary>
-    public static int FacilityUpgradeCost(int currentLevel)
-    {
-        return currentLevel >= 5
-            ? 0
-            : (currentLevel + 1) * 500_000;
-    }
-
     private static IReadOnlyList<DriverContract> GetDriverContracts(Team team)
     {
         return DriverContractRules.GetContracts(team);
@@ -1775,7 +1817,9 @@ public sealed partial class GameSession
             : "A race requires two drivers with active contracts.";
     }
 
-    private RaceSimulation CreateCurrentSeasonRaceSimulationUnchecked()
+    /// <param name="withPlan">Queue the race plans; the start tyre always comes from them.</param>
+    /// <param name="rivalPlans">Let the rivals pick theirs; off only where the race is never run.</param>
+    private RaceSimulation CreateCurrentSeasonRaceSimulationUnchecked(bool withPlan, bool rivalPlans = true)
     {
         Season season = State.Season!;
         SeasonEvent seasonEvent = season.Calendar[season.CurrentEventIndex];
@@ -1789,12 +1833,15 @@ public sealed partial class GameSession
             seasonEvent.Weekend,
             SeasonCalendar.Find(seasonEvent.Name).Character,
             LooksWet(seasonEvent));
+        string team = State.PlayerTeam!.Name;
         var race = new RaceSimulation(
-            grid,
+            grid.Select(entry => entry.TeamName == team && StrategyOf(seasonEvent, entry.DriverName) is CarStrategy plan
+                ? entry with { StartingTyre = plan.StartTyre }
+                : entry).ToArray(),
             seasonEvent.LapCount,
             seasonEvent.Seed,
             SeasonCalendar.Find(seasonEvent.Name).Character,
-            RaceSettings.Full(State.PlayerTeam!.Name).At(seasonEvent.Length));
+            RaceSettings.Full(team).At(seasonEvent.Length, seasonEvent.LapCount) with { RivalPlans = rivalPlans });
         if (seasonEvent.Weekend?.Grid is { Count: > 0 } qualified)
         {
             race.SetGrid(qualified);
@@ -1805,6 +1852,14 @@ public sealed partial class GameSession
         }
 
         race.Start();
+        foreach (CarWeekend car in withPlan ? seasonEvent.Weekend?.Cars ?? Array.Empty<CarWeekend>() : Array.Empty<CarWeekend>())
+        {
+            if (car.Strategy is CarStrategy plan)
+            {
+                race.QueueStrategy(team, car.DriverName, plan);
+            }
+        }
+
         return race;
     }
 
@@ -1819,7 +1874,11 @@ public sealed partial class GameSession
 
         Season season = State.Season!;
         SeasonEvent seasonEvent = season.Calendar[season.CurrentEventIndex];
-        RaceSimulation race = CreateCurrentSeasonRaceSimulationUnchecked();
+        // A race played on the pit wall sends every order it ran, the plan's
+        // included and any the player called off; otherwise the plan is run.
+        bool planned = command.ScheduledCommands is null &&
+            seasonEvent.Weekend?.Cars.Any(car => car.Strategy is not null) == true;
+        RaceSimulation race = CreateCurrentSeasonRaceSimulationUnchecked(planned);
 
         IReadOnlyList<RaceCommand> commands = command.Commands ?? Array.Empty<RaceCommand>();
         IReadOnlyList<ScheduledRaceCommand> scheduledCommands =
@@ -1985,8 +2044,8 @@ public sealed partial class GameSession
             RaceCompleted = true,
             Results = results,
             Report = race.GetReport(seasonEvent.Weekend),
-            CommandHistory = scheduledCommands.Count > 0
-                ? SeasonEngine.ToRecords(scheduledCommands)
+            CommandHistory = scheduledCommands.Count > 0 || planned
+                ? SeasonEngine.ToRecords(race.CommandHistory)
                 : SeasonEngine.ToRecords(commands)
         };
         var calendar = season.Calendar.ToList();

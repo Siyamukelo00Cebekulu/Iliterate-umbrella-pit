@@ -35,7 +35,8 @@ public sealed class NewCareerTests
             game.Choose("PRACTICE");
             game.Choose("8x");
             game.See("YOUR CARS", "CAR 1 >");
-            game.Type("skip");
+            // The order menu opens on Enter; its last list ends the session.
+            game.PickLast("Team runs both cars to the end");
             game.See("CHEQUERED FLAG");
             // Thick frames and arrows, not the question marks of an old code page.
             Assert.DoesNotContain("??", game.Screen);
@@ -50,11 +51,13 @@ public sealed class NewCareerTests
             // Leaving a race retires both cars; the game asks twice.
             game.See("START THE RACE");
             game.Choose("START THE RACE");
+            game.See("RACE STRATEGY", "Lock in and go to the grid");
+            game.Press(GamePlayer.Enter);
             game.Choose("8x");
             game.See("TIMING", "YOUR CARS");
-            game.Type("quit");
+            game.PickLast("Leave the race");
             game.See("QUIT? Both cars retire");
-            game.Type("quit");
+            game.Press("y");
             game.See("RACE SUMMARY");
             game.Press(GamePlayer.Escape);
             game.See("NEXT ROUND");

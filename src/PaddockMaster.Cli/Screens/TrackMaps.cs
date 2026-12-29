@@ -161,6 +161,102 @@ public static partial class TrackMaps
         return lines;
     }
 
+    /// <summary>
+    /// A large map with the lap's three sectors in three shades and START at
+    /// the line (design board 42). <paramref name="sectorEnds"/> holds where
+    /// each sector ends, as a fraction of the lap.
+    /// </summary>
+    public static IReadOnlyList<string> RenderSectors(
+        Theme theme,
+        TrackShape shape,
+        int width,
+        int height,
+        IReadOnlyList<double> sectorEnds)
+    {
+        width = Math.Max(4, width);
+        height = Math.Max(2, height);
+        int dotsWide = width * 2;
+        int dotsHigh = height * 4;
+        // The track is three dots wide where there is room for it.
+        int thick = height >= 14 ? 1 : 0;
+        // Room at the edges for the thicker line, and for a name above and below it.
+        int marginY = height >= 14 ? 6 : 1;
+        // Names go beside the track, so a wide map leaves some room for them on both sides.
+        int marginX = width >= 40 ? 14 : 2;
+        double scale = Math.Min((dotsWide - marginX * 2) / shape.Aspect, dotsHigh - marginY * 2);
+        double left = (dotsWide - shape.Aspect * scale) / 2;
+        double top = (dotsHigh - scale) / 2;
+        (double X, double Y) Dot(double at)
+        {
+            (double x, double y) = shape.PointAt(at);
+            return (left + x * shape.Aspect * scale, top + y * scale);
+        }
+
+        var bits = new int[width, height];
+        var sectors = new int[width, height];
+        var track = new List<(int Column, int Row, double Lap)>();
+        int steps = shape.Count * 24;
+        for (int step = 0; step < steps; step++)
+        {
+            double at = step / (double)steps;
+            int sector = 1 + sectorEnds.TakeWhile(end => at >= end).Count();
+            (double x, double y) = Dot(at);
+            for (int dx = -thick; dx <= thick; dx++)
+            {
+                for (int dy = -thick; dy <= thick; dy++)
+                {
+                    int column = Math.Clamp((int)Math.Round(x) + dx, 0, dotsWide - 1);
+                    int row = Math.Clamp((int)Math.Round(y) + dy, 0, dotsHigh - 1);
+                    bits[column / 2, row / 4] |= BrailleBit(column % 2, row % 4);
+                    // Where two sectors share a character, the earlier one keeps it.
+                    if (sectors[column / 2, row / 4] == 0)
+                    {
+                        sectors[column / 2, row / 4] = sector;
+                        track.Add((column / 2, row / 4, at));
+                    }
+                }
+            }
+        }
+
+        var cells = new string?[width, height];
+        for (int column = 0; column < width; column++)
+        {
+            for (int row = 0; row < height; row++)
+            {
+                if (bits[column, row] != 0)
+                {
+                    cells[column, row] = SectorInk(theme, sectors[column, row], (char)(0x2800 + bits[column, row]));
+                }
+            }
+        }
+
+        (int Column, int Row) Cell(double at)
+        {
+            (double x, double y) = Dot(at);
+            return (Math.Clamp((int)(x / 2), 0, width - 1), Math.Clamp((int)(y / 4), 0, height - 1));
+        }
+
+        PlaceName(new TrackCorner("START", 0), Cell(0), cells, track, theme.Good);
+        foreach (TrackCorner corner in shape.Corners)
+        {
+            PlaceName(corner, Cell(corner.At), cells, track, theme.Lit);
+        }
+
+        (int lineColumn, int lineRow) = Cell(0);
+        cells[lineColumn, lineRow] = theme.Good(theme.Ascii ? "|" : "▮");
+        return Enumerable.Range(0, height)
+            .Select(row => string.Concat(Enumerable.Range(0, width).Select(column => cells[column, row] ?? " ")))
+            .ToArray();
+    }
+
+    /// <summary>A sector's shade on the map; without Unicode each sector has its own character.</summary>
+    public static string SectorInk(Theme theme, int sector, char glyph) => sector switch
+    {
+        1 => theme.Header(theme.Ascii ? "#" : glyph.ToString()),
+        2 => theme.Lit(theme.Ascii ? "+" : glyph.ToString()),
+        _ => theme.Muted(theme.Ascii ? "." : glyph.ToString())
+    };
+
     /// <summary>Corner names outside the track, beside their corner, where they fit without touching anything.</summary>
     private static void PlaceLabels(
         Theme theme,
@@ -217,6 +313,75 @@ public static partial class TrackMaps
                 {
                     break;
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A name as close to its corner as it fits, on any side. It must be
+    /// nearer to that corner than to any other part of the track, or it would
+    /// name the wrong place; if there is no such spot it is left out.
+    /// </summary>
+    private static void PlaceName(TrackCorner corner, (int Column, int Row) at, string?[,] cells, IReadOnlyList<(int Column, int Row, double Lap)> track, Func<string, string> ink)
+    {
+        const int reachColumns = 9;
+        const int reachRows = 4;
+        const double sameCorner = 0.07;
+        int width = cells.GetLength(0);
+        int height = cells.GetLength(1);
+        int length = corner.Name.Length;
+
+        // A character is about twice as tall as it is wide.
+        static double Distance(int start, int length, int row, int column, int otherRow)
+        {
+            double across = Math.Max(0, Math.Max(start - column, column - (start + length - 1)));
+            double down = (row - otherRow) * 2;
+            return Math.Sqrt(across * across + down * down);
+        }
+
+        (int Start, int Row)? best = null;
+        double bestDistance = double.MaxValue;
+        for (int row = Math.Max(0, at.Row - reachRows); row <= Math.Min(height - 1, at.Row + reachRows); row++)
+        {
+            for (int start = Math.Max(0, at.Column - reachColumns - length); start <= Math.Min(width - length, at.Column + reachColumns); start++)
+            {
+                double distance = Distance(start, length, row, at.Column, at.Row);
+                // One free character on both sides keeps the name off the track and off other names.
+                if (distance >= bestDistance ||
+                    Enumerable.Range(start - 1, length + 2).Any(column => column >= 0 && column < width && cells[column, row] is not null))
+                {
+                    continue;
+                }
+
+                double toCorner = double.MaxValue;
+                double toOtherPart = double.MaxValue;
+                foreach ((int column, int other, double lap) in track)
+                {
+                    double gap = Distance(start, length, row, column, other);
+                    double apart = Math.Abs(lap - corner.At);
+                    if (Math.Min(apart, 1 - apart) <= sameCorner)
+                    {
+                        toCorner = Math.Min(toCorner, gap);
+                    }
+                    else
+                    {
+                        toOtherPart = Math.Min(toOtherPart, gap);
+                    }
+                }
+
+                // A name halfway between two parts of the track could mean either.
+                if (toCorner < toOtherPart)
+                {
+                    (best, bestDistance) = ((start, row), distance);
+                }
+            }
+        }
+
+        if (best is var (labelStart, labelRow))
+        {
+            for (int index = 0; index < length; index++)
+            {
+                cells[labelStart + index, labelRow] = ink(corner.Name[index].ToString());
             }
         }
     }

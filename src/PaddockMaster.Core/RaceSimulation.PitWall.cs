@@ -225,7 +225,7 @@ public sealed partial class RaceSimulation
     }
 
     /// <summary>Running total of expected lap times over a stint: element n is n laps.</summary>
-    private double[] StintTimes(RuntimeEntry runtime, TyreCompound tyre, double wear, double fuel, int laps, PaceMode? paceOverride = null)
+    private double[] StintTimes(RuntimeEntry runtime, TyreCompound tyre, double wear, double fuel, int laps, PaceMode? paceOverride = null, double dryLapCost = 0)
     {
         PaceMode pace = paceOverride ?? runtime.PaceMode;
         var totals = new double[laps + 1];
@@ -234,7 +234,8 @@ public sealed partial class RaceSimulation
         for (int lap = 1; lap <= laps; lap++)
         {
             totals[lap] = totals[lap - 1] +
-                CalculateExpectedLapTime(runtime, tyre, wear, fuel, pace, runtime.FuelMix);
+                CalculateExpectedLapTime(runtime, tyre, wear, fuel, pace, runtime.FuelMix) +
+                (fuel < burn ? dryLapCost : 0);
             fuel = Math.Max(0, fuel - burn);
             wear += wearPerLap;
         }

@@ -5,6 +5,16 @@ public static class FinanceRules
     public const int RaceCost = 300_000;
     public const int StaffCost = 250_000;
     public const string PrizeCategory = "Prize money";
+    public const string SponsorCategory = "Sponsor";
+    public const string ResearchCategory = "R&D";
+    public const string StaffCategory = "Staff";
+    public const string OperationsCategory = "Race operations";
+    public const string SalaryCategory = "Driver salary";
+    public const string FacilityCategory = "Facility upgrade";
+
+    /// <summary>The money a career opens with; <see cref="FundingCategory"/> opens every season after it.</summary>
+    public const string StartingCategory = "Starting budget";
+    public const string FundingCategory = "Funding";
 
     /// <summary>Prize money for a car finishing in <paramref name="position"/>: 450k for a win, 50k for 20th.</summary>
     public static int PrizeMoney(int position)

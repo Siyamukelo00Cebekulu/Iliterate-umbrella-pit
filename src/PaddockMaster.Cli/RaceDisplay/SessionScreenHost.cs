@@ -1,4 +1,3 @@
-using System.Text;
 using System.Threading.Channels;
 using PaddockMaster.Cli.Help;
 using PaddockMaster.Cli.RaceDisplay.Commands;
@@ -13,7 +12,7 @@ using Spectre.Console.Rendering;
 
 namespace PaddockMaster.Cli.RaceDisplay;
 
-/// <summary>What a typed session line asks for.</summary>
+/// <summary>What an order or a key asks of the session.</summary>
 public sealed record SessionInput(
     SessionCommand? Command = null,
     int? SelectCar = null,
@@ -27,9 +26,9 @@ public sealed record SessionInput(
 
 /// <summary>
 /// Runs practice or qualifying live on the session screen. Time passes like a
-/// race (a sector every ten seconds at 1x); typed commands go to the session
-/// and are recorded so the game can replay the session exactly. `skip` hands
-/// both cars to the team and runs the rest at once.
+/// race (a sector every ten seconds at 1x); orders go to the session
+/// and are recorded so the game can replay the session exactly. Skipping
+/// hands both cars to the team and runs the rest at once.
 /// </summary>
 public sealed class SessionScreenHost
 {
@@ -64,7 +63,6 @@ public sealed class SessionScreenHost
     private int _feedbackTick;
     private (int Car, int Laps)? _boxArmed;
     private readonly OrderMenu _menu = new();
-    private readonly StringBuilder _buffer = new();
     private readonly List<string> _messages = new();
     private string? _feedback;
     private bool _paused;
@@ -118,7 +116,7 @@ public sealed class SessionScreenHost
     public string? Feedback => _feedback;
 
     /// <summary>
-    /// Reads one typed line. Commands never name a car: they go to
+    /// Reads one order in words, as the order menu sends it. Orders never name a car: they go to
     /// <paramref name="selectedCar"/>, picked with 1 or 2, and a number in
     /// `run` is the lap count.
     /// </summary>
@@ -186,7 +184,7 @@ public sealed class SessionScreenHost
         {
             return rest.Length == 0
                 ? new SessionInput(new SessionSetupCommand(drivers[selectedCar - 1]))
-                : new SessionInput(Error: "Type setup on its own: the feedback says what changes.");
+                : new SessionInput(Error: "Setup goes on its own: the feedback says what changes.");
         }
 
         bool longRun = verb == "long";
@@ -263,7 +261,7 @@ public sealed class SessionScreenHost
         _ => null
     };
 
-    /// <summary>Handles a typed line now (used by the key loop and by tests).</summary>
+    /// <summary>Gives an order in words now (used by the menu, the keys and tests).</summary>
     public void Submit(string input)
     {
         IReadOnlyList<string> drivers = _session.GetSnapshot().PlayerCars.Select(car => car.DriverName).ToArray();
@@ -331,8 +329,8 @@ public sealed class SessionScreenHost
     }
 
     /// <summary>
-    /// A qualifying lap that is on for the cut is not thrown away by one word:
-    /// the first `box` asks, and Y or a second `box` on the same lap brings the car in.
+    /// A qualifying lap that is on for the cut is not thrown away by one order:
+    /// the first box call asks, and Y or a second call on the same lap brings the car in.
     /// </summary>
     private bool AsksBeforeBoxing()
     {
@@ -564,7 +562,6 @@ public sealed class SessionScreenHost
         return new SessionScreenState(
             _circuitName,
             SelectedCar,
-            _buffer.ToString(),
             _feedback,
             _paused,
             _speed,
@@ -637,7 +634,8 @@ public sealed class SessionScreenHost
             _secondCarRuns,
             _setupOrders,
             Setup: SetupStageOf(snapshot),
-            LapWorthFinishing: snapshot.LapWorthFinishing(SelectedCar)));
+            LapWorthFinishing: snapshot.LapWorthFinishing(SelectedCar),
+            Menu: _menu.View(OrderMenu.ForSession(snapshot, SelectedCar))));
         if (request == TutorialRequest.Pause)
         {
             _paused = true;
@@ -700,58 +698,37 @@ public sealed class SessionScreenHost
             return;
         }
 
-        bool empty = _buffer.Length == 0;
         switch (key.Key)
         {
-            case ConsoleKey.Enter when string.IsNullOrWhiteSpace(_buffer.ToString()):
-                _buffer.Clear();
-                _menu.Open();
-                return;
             case ConsoleKey.Enter:
-                string line = _buffer.ToString();
-                _buffer.Clear();
-                Submit(line);
-                return;
-            case ConsoleKey.Backspace:
-                if (_buffer.Length > 0)
-                {
-                    _buffer.Length--;
-                }
-
-                return;
-            case ConsoleKey.Escape:
-                _buffer.Clear();
+                _menu.Open();
                 return;
             case ConsoleKey.F3:
                 _camera = _camera == RaceCamera.Follow ? RaceCamera.Circuit : RaceCamera.Follow;
                 return;
-            case ConsoleKey.F6:
-                _paused = !_paused;
-                return;
-            case ConsoleKey.Spacebar when empty:
+            case ConsoleKey.F6 or ConsoleKey.Spacebar:
                 _paused = !_paused;
                 return;
         }
 
-        if (empty && key.KeyChar is '1' or '2' or '?' or '+' or '=' or '-')
+        if (key.KeyChar is '1' or '2' or '?' or '+' or '=' or '-')
         {
             Submit(key.KeyChar == '=' ? "+" : key.KeyChar.ToString());
             return;
         }
 
-        if (empty && char.ToLowerInvariant(key.KeyChar) is 'y' or 'n')
+        if (char.ToLowerInvariant(key.KeyChar) is 'y' or 'n')
         {
             Answer(char.ToLowerInvariant(key.KeyChar) == 'y');
-            return;
         }
-
-        if (!char.IsControl(key.KeyChar) && _buffer.Length < 60)
+        else if (char.IsLetter(key.KeyChar))
         {
-            _buffer.Append(key.KeyChar);
+            _feedback = OrderMenu.NoTyping;
+            _feedbackTick = Volatile.Read(ref _ticks);
         }
     }
 
-    /// <summary>As in the race: a car key goes back to the first list, and typing closes the menu.</summary>
+    /// <summary>As in the race: a car key goes back to the first list, an answer closes the menu, other letters do nothing.</summary>
     private bool HandleMenuKey(ConsoleKeyInfo key)
     {
         if (_menu.Handle(key, OrderMenu.ForSession(_session.GetSnapshot(), SelectedCar)) is OrderMenuResult picked)
@@ -768,9 +745,13 @@ public sealed class SessionScreenHost
         {
             _menu.Reset();
         }
-        else if (!char.IsControl(key.KeyChar) && key.KeyChar is not (' ' or '?' or '+' or '=' or '-'))
+        else if (char.ToLowerInvariant(key.KeyChar) is 'y' or 'n')
         {
             _menu.Close();
+        }
+        else if (char.IsLetter(key.KeyChar))
+        {
+            return true;
         }
 
         return false;

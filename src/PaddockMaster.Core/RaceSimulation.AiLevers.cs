@@ -79,8 +79,8 @@ public sealed partial class RaceSimulation
         bool stretchTyres = !tyresLastAtNeutral && CanStretchTyresToFinish(runtime, remaining);
 
         // Fuel only has to last until the next stop, which refuels the car.
-        int lapsToNextStop = tyresLastAtNeutral || stretchTyres
-            ? remaining
+        int lapsToNextStop = KeepsToPlan(runtime) ? (runtime.Plan!.StopLap ?? _lapCount) - runtime.LapsCompleted
+            : tyresLastAtNeutral || stretchTyres ? remaining
             : Math.Max(1, (int)Math.Floor((life * 0.95 - runtime.TyreWear) / wearPerLap) + 1);
         double neutralBurn = FuelPerLap(runtime, PaceMode.Neutral, FuelMix.Standard);
         double fuelShort = neutralBurn * Math.Min(remaining, lapsToNextStop) - runtime.Fuel;

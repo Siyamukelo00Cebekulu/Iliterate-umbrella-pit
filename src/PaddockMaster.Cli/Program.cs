@@ -318,7 +318,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 "4x   a lap every 7.5 seconds",
                 "8x   a lap every 3.75 seconds"
             },
-            detail: "You can change it during the race with `speed 1|2|4|8`.");
+            detail: "You can change it during the race: press ENTER, then pick Race.");
         return picked is int index ? 1 << index : null;
     }
 
@@ -632,19 +632,28 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             CarProfileSnapshot? car = current == TeamTab.Car && snapshot.Team is not null
                 ? session.GetCarProfile()
                 : null;
+            IReadOnlyList<CircuitOutlookSnapshot>? outlook = current == TeamTab.Calendar && snapshot.Team is not null
+                ? session.GetSeasonOutlook()
+                : null;
+            FinanceOutlookSnapshot? money = current == TeamTab.Finances && snapshot.Team is not null
+                ? session.GetFinanceOutlook()
+                : null;
+            CareerOutlookSnapshot? career = current == TeamTab.History && snapshot.Team is not null
+                ? session.GetCareerOutlook()
+                : null;
             var picked = screen.Browse(
                 "Team view",
                 TeamViewRenderer.Count(snapshot, current, car),
                 selectedByTab.TryGetValue(current, out int remembered)
                     ? remembered
                     : TeamViewRenderer.Initial(snapshot, current),
-                (index, width) => view.Body(session.GetSnapshot(), current, index, width, screen.BodyRows, car),
+                (index, width) => view.Body(session.GetSnapshot(), current, index, width, screen.BodyRows, car, outlook, money, career),
                 TeamViewRenderer.Hints(current),
                 key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab ||
                     TeamViewRenderer.ForKey(key.KeyChar) is not null ||
                     (current == TeamTab.Drivers && char.ToUpperInvariant(key.KeyChar) == 'M') ||
                     (current == TeamTab.Car && char.ToUpperInvariant(key.KeyChar) == 'P'),
-                index => TeamViewRenderer.Advice(session.GetSnapshot(), current, index, car));
+                index => TeamViewRenderer.Advice(session.GetSnapshot(), current, index, car, outlook));
             if (picked is not var (key, selected))
             {
                 tutorial.Complete(TutorialStop.TeamView);
@@ -1155,7 +1164,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         }
 
         FacilitySnapshot facility = facilities[index];
-        if (facility.Level >= 5)
+        if (facility.NextUpgradeCost == 0)
         {
             screen.SetStatus($"{facility.Name} is already at the top level.", StatusKind.Warning);
             return;
@@ -1599,6 +1608,23 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         {
             // No qualifying run: the team sets a grid first.
             target.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true));
+        }
+
+        // The tutorial teaches the race itself, so its cars start without a plan.
+        if (rehearsal is null && target.GetStrategyBoard() is not null)
+        {
+            GameState beforePlans = target.State;
+            bool go = RaceStrategyScreen.Run(AnsiConsole.Console, new ConsoleKeyReader(), theme, target);
+            if (!ReferenceEquals(target.State, beforePlans))
+            {
+                SaveCareer();
+            }
+
+            if (!go)
+            {
+                screen.SetStatus("The grid is waiting: start the race when you are ready.", StatusKind.Info);
+                return;
+            }
         }
 
         Season season = target.State.Season!;

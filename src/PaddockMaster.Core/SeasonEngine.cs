@@ -470,7 +470,8 @@ public static class SeasonEngine
             SetPaceModeCommand pace => new RaceCommandRecord(
                 "SetPaceMode", pace.TeamName, pace.PaceMode, null, pace.DriverName),
             PitCommand pit => new RaceCommandRecord(
-                "Pit", pit.TeamName, null, pit.Tyre, pit.DriverName),
+                "Pit", pit.TeamName, null, pit.Tyre, pit.DriverName,
+                Mode: pit.Plan == StopPlan.Order ? null : pit.Plan.ToString()),
             SetBatteryModeCommand battery => new RaceCommandRecord(
                 "SetBatteryMode", battery.TeamName, null, null, battery.DriverName,
                 Mode: battery.Mode.ToString()),
@@ -505,7 +506,9 @@ public static class SeasonEngine
         {
             "SetPaceMode" when record.PaceMode.HasValue => new SetPaceModeCommand(
                 record.PaceMode.Value, record.TeamName, record.DriverName),
-            "Pit" => new PitCommand(record.Tyre, record.TeamName, record.DriverName),
+            "Pit" => new PitCommand(
+                record.Tyre, record.TeamName, record.DriverName,
+                record.Mode is null ? StopPlan.Order : ParseMode<StopPlan>(record)),
             "SetBatteryMode" => new SetBatteryModeCommand(
                 ParseMode<BatteryMode>(record), record.TeamName, record.DriverName),
             "SetFuelMix" => new ChangeFuelMixCommand(

@@ -69,7 +69,7 @@ public sealed class RaceViewer
             lapCount,
             seed,
             Track.Character,
-            RaceSettings.Full(TutorialTeam).At(RaceLength.Half));
+            RaceSettings.Full(TutorialTeam).At(RaceLength.Half, lapCount));
         race.RunQualifying();
         race.Start();
         string commentaryPath = Path.Combine(AppContext.BaseDirectory, "content", "commentary.json");

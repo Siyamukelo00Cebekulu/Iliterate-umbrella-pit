@@ -93,6 +93,90 @@ public sealed class RaceLengthTests : IDisposable
     }
 
     [Fact]
+    public void ARaceOfOneLengthUsesAboutTheSameTyresAndFuelAtEveryCircuit()
+    {
+        foreach (RaceLength length in Enum.GetValues<RaceLength>())
+        {
+            RaceRates[] rates = SeasonCalendar.Circuits.Select(circuit => RaceRates.For(length, circuit.LapsFor(length))).ToArray();
+            double[] fuel = rates.Zip(SeasonCalendar.Circuits, (rate, circuit) => rate.Fuel * circuit.LapsFor(length)).ToArray();
+            double[] wear = rates.Zip(SeasonCalendar.Circuits, (rate, circuit) => rate.TyreWear * circuit.LapsFor(length)).ToArray();
+
+            Assert.Equal(fuel.Min(), fuel.Max(), 6);
+            Assert.Equal(wear.Min(), wear.Max(), 6);
+        }
+
+        // An odd lap count cannot ask for a tank a lap.
+        Assert.InRange(RaceRates.For(RaceLength.Short, 3).Fuel, 1, 2.2);
+    }
+
+    [Fact]
+    public void ACarNobodyCallsInBoxesBeforeItsTankIsEmptyAndRivalsNeverRunDry()
+    {
+        for (int circuit = 0; circuit < SeasonCalendar.Circuits.Count; circuit++)
+        {
+            RaceSimulation race = Race(RaceLength.Half, circuit, hold: true, player: "Team 1");
+            race.RunToEnd();
+
+            Assert.Empty(race.Events.OfType<OutOfFuelEvent>());
+            RaceCarSnapshot car = race.GetSnapshot().Cars!.Single(item => item.TeamName == "Team 1");
+            LowFuelStopEvent[] stops = race.Events.OfType<LowFuelStopEvent>().Where(stop => stop.TeamName == "Team 1").ToArray();
+            Assert.Equal(car.PitStops, stops.Length);
+            Assert.True(car.Retired || stops.Length > 0, SeasonCalendar.Circuits[circuit].Name);
+        }
+    }
+
+    [Fact]
+    public void RivalsShortOfFuelTakeTheirStopBehindTheSafetyCar()
+    {
+        int cheap = 0;
+        for (int seed = 1; seed <= 30; seed++)
+        {
+            RaceSimulation race = Race(RaceLength.Half, seed % SeasonCalendar.Circuits.Count, hold: true, player: "Team 1", seed: seed);
+            var stops = new Dictionary<string, int>();
+            while (race.Step())
+            {
+                RaceSimulationSnapshot now = race.GetSnapshot();
+                foreach (RaceCarSnapshot car in now.Cars!.Where(car => car.TeamName != "Team 1"))
+                {
+                    if (car.PitStops > stops.GetValueOrDefault(car.DriverName!) && now.Conditions!.Flag is TrackFlag.SafetyCar or TrackFlag.VirtualSafetyCar)
+                    {
+                        cheap++;
+                    }
+
+                    stops[car.DriverName!] = car.PitStops;
+                }
+            }
+        }
+
+        Assert.True(cheap >= 20, $"{cheap}");
+    }
+
+    [Fact]
+    public void AThriftyCarCarriesLessFuelForTheSameLaps()
+    {
+        double Range(int efficiency, RaceSettings settings, out double racing)
+        {
+            CarAttributes car = CarAttributes.Uniform(75) with { FuelEfficiency = efficiency };
+            RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(3)
+                .Select((entry, index) => index == 0
+                    ? entry with { TeamName = "Player", DriverName = "Driver 0", Attributes = car, Power = car.FamilyAverage(CarFamily.Power),
+                        Aero = car.FamilyAverage(CarFamily.Aero), Reliability = car.FamilyAverage(CarFamily.Reliability) }
+                    : entry with { DriverName = $"Driver {index}" })
+                .ToArray();
+            var race = new RaceSimulation(entries, 28, 3, SeasonCalendar.Find("Melbourne").Character, settings);
+            race.RunQualifying();
+            race.Start();
+            RaceCarSnapshot own = race.GetSnapshot("Player").Cars!.Single(item => item.TeamName == "Player");
+            racing = race.GetStrategyProjections("Player")[0].ProjectedFinishTimeSeconds - own.TotalTimeSeconds;
+            return own.FuelLapsRemaining!.Value;
+        }
+
+        RaceSettings half = RaceSettings.Full("Player").At(RaceLength.Half, 28) with { Weather = false, RaceControl = false };
+        Assert.True(Range(95, half, out double thrifty) > Range(55, half, out double thirsty) + 2);
+        Assert.True(thrifty < thirsty, $"{thrifty} {thirsty}");
+    }
+
+    [Fact]
     public void CarsHoldTheirPlaceUntilAPassComesOff()
     {
         (_, _, double held) = Season(RaceLength.Half, hold: true);
@@ -106,17 +190,32 @@ public sealed class RaceLengthTests : IDisposable
     public void EveryChangeOfPlaceOnTrackIsARecordedPass()
     {
         RaceSimulation race = Race(RaceLength.Half, 3, hold: true);
+        Dictionary<string, RaceCarSnapshot> before = Running(race);
+        int passes = 0;
+        int seen = 0;
         while (race.Step())
         {
+            Dictionary<string, RaceCarSnapshot> now = Running(race);
+            int recorded = race.Events.OfType<OvertakeEvent>().Count() - passes;
+            passes += recorded;
+            // A stop or a retirement in the same sector moves cars without a pass, or undoes one.
+            if (now.Count == before.Count && now.Keys.All(car => before[car].PitStops == now[car].PitStops))
+            {
+                Assert.Equal(Swapped(before, now), recorded);
+                seen += recorded;
+            }
+
+            before = now;
         }
 
-        Assert.Equal(Swaps(Race(RaceLength.Half, 3, hold: true)), race.Events.OfType<OvertakeEvent>().Count());
+        Assert.True(seen > 5, $"{seen}");
     }
 
     [Fact]
     public void TheAdvicePlansMoreThanOneStopWhenThatIsQuicker()
     {
-        RaceSimulation race = Race(RaceLength.Full, 6, hold: true, player: "Team 1");
+        // Cars this hard on their tyres want more than the one stop the fuel asks for.
+        RaceSimulation race = Race(RaceLength.Full, 3, hold: true, player: "Team 1", wear: 1.5);
         RaceStrategyProjectionSnapshot advice = race.GetStrategyProjections("Team 1")[0];
         PitWallCarProjection wall = race.GetPitWallProjections("Team 1")[0];
 
@@ -185,7 +284,7 @@ public sealed class RaceLengthTests : IDisposable
             .ToArray();
         // No breakdowns or crashes, so the only difference is the stops.
         var race = new RaceSimulation(entries, track.LapsFor(length), seed, track.Character,
-            RaceSettings.Full("Player").At(length) with { Weather = false, RaceControl = false });
+            RaceSettings.Full("Player").At(length, track.LapsFor(length)) with { Weather = false, RaceControl = false });
         race.RunQualifying();
         race.Start();
         return race;
@@ -216,13 +315,13 @@ public sealed class RaceLengthTests : IDisposable
         return (stops.Average(), retired.Average(), swaps.Average());
     }
 
-    private static RaceSimulation Race(RaceLength length, int circuit, bool hold, string? player = null, int seed = 7)
+    private static RaceSimulation Race(RaceLength length, int circuit, bool hold, string? player = null, int seed = 7, double wear = 1)
     {
         Circuit track = SeasonCalendar.Circuits[circuit];
         RaceEntry[] entries = HarnessRaceEntryBuilder.CreateBalancedGrid(seed)
-            .Select((entry, index) => entry with { DriverName = $"Driver {index}" })
+            .Select((entry, index) => entry with { DriverName = $"Driver {index}", TyreWearScale = wear })
             .ToArray();
-        RaceSettings settings = (player is null ? RaceSettings.Full() : RaceSettings.Full(player)).At(length) with
+        RaceSettings settings = (player is null ? RaceSettings.Full() : RaceSettings.Full(player)).At(length, track.LapsFor(length)) with
         {
             HoldTrackPosition = hold,
             Weather = false
@@ -236,23 +335,30 @@ public sealed class RaceLengthTests : IDisposable
     /// <summary>Runs the race, counting places that changed hands between cars that did not stop.</summary>
     private static int Swaps(RaceSimulation race)
     {
-        Dictionary<string, RaceCarSnapshot> Running() => race.GetSnapshot().Cars!
-            .Where(car => !car.Retired)
-            .ToDictionary(car => car.DriverName!);
         int swaps = 0;
-        Dictionary<string, RaceCarSnapshot> before = Running();
+        Dictionary<string, RaceCarSnapshot> before = Running(race);
         bool more = true;
         while (more)
         {
             more = race.Step();
-            Dictionary<string, RaceCarSnapshot> now = Running();
-            string[] cars = now.Keys.Where(car => before[car].PitStops == now[car].PitStops).ToArray();
-            swaps += cars.SelectMany((car, index) => cars.Skip(index + 1).Select(other => (car, other)))
-                .Count(pair => before[pair.car].Position < before[pair.other].Position !=
-                    now[pair.car].Position < now[pair.other].Position);
+            Dictionary<string, RaceCarSnapshot> now = Running(race);
+            swaps += Swapped(before, now);
             before = now;
         }
 
         return swaps;
+    }
+
+    private static Dictionary<string, RaceCarSnapshot> Running(RaceSimulation race) => race.GetSnapshot().Cars!
+        .Where(car => !car.Retired)
+        .ToDictionary(car => car.DriverName!);
+
+    /// <summary>Pairs of cars that changed order between two moments, leaving out cars that stopped.</summary>
+    private static int Swapped(Dictionary<string, RaceCarSnapshot> before, Dictionary<string, RaceCarSnapshot> now)
+    {
+        string[] cars = now.Keys.Where(car => before[car].PitStops == now[car].PitStops).ToArray();
+        return cars.SelectMany((car, index) => cars.Skip(index + 1).Select(other => (car, other)))
+            .Count(pair => before[pair.car].Position < before[pair.other].Position !=
+                now[pair.car].Position < now[pair.other].Position);
     }
 }

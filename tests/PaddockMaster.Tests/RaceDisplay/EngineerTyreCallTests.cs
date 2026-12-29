@@ -271,7 +271,7 @@ public sealed class EngineerTyreCallTests
         grid[4] = new RaceEntry(Player, 70, 70, 100, 72, DriverName: "Driver A");
         grid[5] = new RaceEntry(Player, 70, 70, 100, 71, DriverName: "Driver B");
         var simulation = new RaceSimulation(
-            grid, rain.Length, seed, circuit, new RaceSettings(true, false, false, new[] { Player }, rain).At(length));
+            grid, rain.Length, seed, circuit, new RaceSettings(true, false, false, new[] { Player }, rain).At(length, rain.Length));
         simulation.RunQualifying();
         simulation.Start();
         return new RaceSimulationSession(simulation, TeamId, Player, new[] { "Driver A", "Driver B" });

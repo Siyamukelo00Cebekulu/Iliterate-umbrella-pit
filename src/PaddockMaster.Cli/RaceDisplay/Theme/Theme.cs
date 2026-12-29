@@ -101,10 +101,13 @@ public sealed class Theme
     public string Look(string text) => StyleText("bold rgb(90,200,255)", text);
 
     /// <summary>The tutorial card's heading: black on the same light blue, so it catches the eye.</summary>
-    public string TutorialHeading(string text) => StyleText("bold black on rgb(90,200,255)", text);
+    public string TutorialHeading(string text) => StyleText("bold rgb(0,0,0) on rgb(90,200,255)", text);
 
-    /// <summary>What to press or type: a key or command, shown like a keycap.</summary>
-    public string Key(string text) => StyleText("bold black on rgb(255,176,0)", text);
+    /// <summary>
+    /// What to press or type: a key or command, shown like a keycap. Its black
+    /// is given in full: many terminals draw bold "black" as dark grey.
+    /// </summary>
+    public string Key(string text) => StyleText("bold rgb(0,0,0) on rgb(255,176,0)", text);
 
     /// <summary>
     /// Text that matters less. A colour of its own, not the terminal's "dim":
@@ -113,11 +116,15 @@ public sealed class Theme
     /// </summary>
     public string Muted(string text) => StyleText("rgb(196,135,0)", text);
 
-    /// <summary>A question that waits for an answer: black on the brightest amber.</summary>
-    public string Decision(string text) => StyleText("bold black on rgb(255,214,128)", text);
+    /// <summary>A question that waits for an answer: white on dark blue, a bar like nothing else on screen.</summary>
+    public string Decision(string text) => StyleText("bold rgb(255,255,255) on rgb(20,58,110)", text);
 
-    /// <summary>The key that answers it, standing out of the bar.</summary>
-    public string DecisionKey(string text) => StyleText("bold rgb(255,214,128) on black", text);
+    /// <summary>One answer as a button, its key first: green for yes, red for no.</summary>
+    public string Answer(string key, string text, bool yes) => NoColor
+        ? Spectre.Console.Markup.Escape($"[{key}] {text} ")
+        : yes
+            ? StyleText("bold rgb(0,0,0) on rgb(90,220,120)", $" {key} ") + StyleText("bold rgb(255,255,255) on rgb(18,84,44)", $" {text} ")
+            : StyleText("bold rgb(0,0,0) on rgb(255,130,115)", $" {key} ") + StyleText("bold rgb(255,255,255) on rgb(112,32,32)", $" {text} ");
 
     public string OwnCarMarker => Ascii ? ">" : "►";
 

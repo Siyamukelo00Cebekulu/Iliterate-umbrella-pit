@@ -3,13 +3,13 @@ using System.Globalization;
 namespace PaddockMaster.Cli.RaceDisplay.Commands;
 
 /// <summary>
-/// Reads a typed pit-wall line. Car commands never name a car: they act on
-/// the car picked with 1 or 2, which the controller fills in.
+/// Reads an order in words, as the order menu sends it. Car orders never name
+/// a car: they act on the car picked with 1 or 2, which the controller fills in.
 /// </summary>
 public static class CommandParser
 {
     private const string CarNumberError = "Commands no longer take a car number.";
-    private const string CarNumberHint = "Press 1 or 2 on an empty line to pick the car, then type the command.";
+    private const string CarNumberHint = "Press 1 or 2 to pick the car, then give the order.";
 
     private static readonly string[] CommandNames =
     {
@@ -33,7 +33,7 @@ public static class CommandParser
             return Success(new ShowHelpCommand(topic.Length == 0 ? null : topic));
         }
 
-        // Pause and resume must be typed in full so they never steal the
+        // Pause and resume must be given in full so they never steal the
         // existing `pa`/`p`/`r` abbreviations for pace, pit, and radio.
         if (tokens[0].Equals("pause", StringComparison.OrdinalIgnoreCase) ||
             tokens[0].Equals("resume", StringComparison.OrdinalIgnoreCase))
@@ -43,7 +43,7 @@ public static class CommandParser
                 ? Success(new SetPausedCommand(pause))
                 : Failure(
                     $"{(pause ? "Pause" : "Resume")} does not take arguments.",
-                    "Use `pause` or `resume`, or press Space on an empty command line.");
+                    "Use `pause` or `resume`, or press Space.");
         }
 
         // Quitting retires both cars, so it is never matched from an abbreviation.
@@ -51,7 +51,7 @@ public static class CommandParser
         {
             return tokens.Length == 1
                 ? Success(new QuitRaceCommand())
-                : Failure("Quit does not take arguments.", "Type `quit` to leave the race (both cars retire).");
+                : Failure("Quit does not take arguments.", "`quit` leaves the race (both cars retire).");
         }
 
         // `box` is the word practice and qualifying use: here it is a pit call now.

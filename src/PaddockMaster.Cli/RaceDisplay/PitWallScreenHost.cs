@@ -8,7 +8,6 @@ using PaddockMaster.Cli.RaceDisplay.Tutorial;
 using PaddockMaster.Cli.Screens;
 using Spectre.Console;
 using Spectre.Console.Rendering;
-using System.Text;
 using System.Threading.Channels;
 
 namespace PaddockMaster.Cli.RaceDisplay;
@@ -22,11 +21,7 @@ public sealed class PitWallScreenHost
     private readonly RacePacer _pacer;
     private readonly IRaceKeyInput _keyInput;
     private readonly PitWallCommandController _commandController;
-    private const int CommandHistoryLimit = 20;
     private const int AnimationFrameMs = 200;
-    private readonly StringBuilder _commandBuffer = new();
-    private readonly List<string> _commandHistory = new();
-    private int _historyIndex;
     private RaceView? _lastView;
     private PitWallScreenFocus _focus = PitWallScreenFocus.Map;
     private RaceCamera _camera = RaceCamera.Circuit;
@@ -139,7 +134,7 @@ public sealed class PitWallScreenHost
 
     public int SelectedCar => _commandController.SelectedCar;
 
-    /// <summary>The player typed `quit` twice; the caller retires the cars.</summary>
+    /// <summary>The player chose to leave and confirmed it; the caller retires the cars.</summary>
     public bool QuitRequested => _commandController.QuitRequested;
 
     public bool HandleFocusHotkey(ConsoleKeyInfo key)
@@ -248,8 +243,15 @@ public sealed class PitWallScreenHost
 
                     if (refresh)
                     {
-                        context.UpdateTarget(BuildCurrentFrame(
-                            _commandController.SpeedMultiplier));
+                        IRenderable frame = BuildCurrentFrame(_commandController.SpeedMultiplier);
+                        if (_raceSession.IsFinished)
+                        {
+                            // The race ended while this was built, so it may show the
+                            // classification: that is drawn once, below, ready for its key.
+                            break;
+                        }
+
+                        context.UpdateTarget(frame);
                     }
 
                     if (raceTask.IsCompleted)
@@ -274,16 +276,18 @@ public sealed class PitWallScreenHost
                 // The last laps can run between two frames: let the tutorial
                 // see them, so a step the race finished is closed.
                 StepTutorial();
-                context.UpdateTarget(BuildCurrentFrame(
-                    _commandController.SpeedMultiplier));
+                IRenderable classification = BuildCurrentFrame(_commandController.SpeedMultiplier);
+                // Keys from the race are dropped before the classification is on
+                // screen, never after: one pressed on seeing it has to count.
+                while (WaitAtFlag && input.Reader.TryRead(out _))
+                {
+                }
+
+                context.UpdateTarget(classification);
                 if (WaitAtFlag)
                 {
                     // Leave the classification up until a fresh key, so the
                     // finish is seen here and not first on the results page.
-                    while (input.Reader.TryRead(out _))
-                    {
-                    }
-
                     while (!input.Reader.TryRead(out _) && !input.Reader.Completion.IsCompleted)
                     {
                         await _frameDelay(
@@ -368,7 +372,6 @@ public sealed class PitWallScreenHost
             CommandStatus = _commandController.IsQuitArmed ? null : _commandController.Feedback,
             Decision = _commandController.IsQuitArmed ? QuitQuestion : null,
             PendingPitCall = _commandController.PendingPitIndicator,
-            CommandInput = _commandBuffer.ToString(),
             IsPaused = _commandController.IsPaused,
             SelectedCar = selectedCar,
             SectorFraction = _pacer.SectorProgress,
@@ -448,7 +451,8 @@ public sealed class PitWallScreenHost
             StopCallCar: CarAskedToStop(_lastView),
             RaceDone: _lastView is { TotalLaps: > 0 } view ? view.CurrentLap / (double)view.TotalLaps : 0,
             RetiredCars: RetiredCars(_lastView),
-            MenuOpens: Volatile.Read(ref _menuOpens)));
+            MenuOpens: Volatile.Read(ref _menuOpens),
+            Menu: _lastView is null ? null : _menu.View(MenuFor(_lastView))));
         if (request == TutorialRequest.Pause)
         {
             _commandController.SetPaused(true);
@@ -489,33 +493,11 @@ public sealed class PitWallScreenHost
             return;
         }
 
-        switch (key.Key)
+        if (key.Key == ConsoleKey.Enter)
         {
-            case ConsoleKey.Enter when string.IsNullOrWhiteSpace(_commandBuffer.ToString()):
-                _commandBuffer.Clear();
-                _menu.Open();
-                Interlocked.Increment(ref _menuOpens);
-                return;
-            case ConsoleKey.Enter:
-                SubmitBuffer();
-                return;
-            case ConsoleKey.Backspace:
-                if (_commandBuffer.Length > 0)
-                {
-                    _commandBuffer.Length--;
-                }
-
-                return;
-            case ConsoleKey.Escape:
-                _commandBuffer.Clear();
-                _historyIndex = _commandHistory.Count;
-                return;
-            case ConsoleKey.UpArrow:
-                RecallHistory(-1);
-                return;
-            case ConsoleKey.DownArrow:
-                RecallHistory(1);
-                return;
+            _menu.Open();
+            Interlocked.Increment(ref _menuOpens);
+            return;
         }
 
         if (HandleFocusHotkey(key))
@@ -524,40 +506,33 @@ public sealed class PitWallScreenHost
         }
 
         RaceHotkeyAction action = HotkeyMap.Map(key);
-        bool lineIsEmpty = _commandBuffer.Length == 0;
-        if (action == RaceHotkeyAction.TogglePause &&
-            (lineIsEmpty || !HotkeyMap.IsLineStartOnly(key)))
+        if (action == RaceHotkeyAction.TogglePause)
         {
             _commandController.TogglePause();
-            return;
         }
-
-        if (action == RaceHotkeyAction.ShowHelp && lineIsEmpty)
+        else if (action == RaceHotkeyAction.ShowHelp)
         {
             OpenHelp(null);
-            return;
         }
-
-        if (lineIsEmpty && HandleLineStartKey(action))
+        else if (!HandleOrderKey(action) && char.IsLetter(key.KeyChar))
         {
-            return;
-        }
-
-        if (!char.IsControl(key.KeyChar) && _commandBuffer.Length < 200)
-        {
-            _commandBuffer.Append(key.KeyChar);
+            _commandController.SetFeedback(OrderMenu.NoTyping);
         }
     }
 
     private Func<int, OrderMenuLevel> MenuFor(RaceView view)
     {
         int car = _commandController.SelectedCar;
-        return OrderMenu.ForRace(view, car, _commandController.HasPitCall(car));
+        // A stop from the race plan never went through the command line, but can be cancelled too.
+        bool stopPending = _commandController.HasPitCall(car) ||
+            view.OwnCars?.Any(own => own.CarNumber == car && own.StopPending) == true;
+        return OrderMenu.ForRace(view, car, stopPending);
     }
 
     /// <summary>
     /// A key while the order menu is open. Picking a car goes back to the first
-    /// list, and starting to type closes the menu; both then act as usual.
+    /// list, and an answer to the engineer closes the menu; both then act as usual.
+    /// Other letters do nothing.
     /// </summary>
     private bool HandleMenuKey(ConsoleKeyInfo key)
     {
@@ -565,7 +540,7 @@ public sealed class PitWallScreenHost
         {
             if (picked.Order is not null)
             {
-                SubmitLine(picked.Order);
+                SubmitCommand(picked.Order);
             }
             else if (picked.Note is not null)
             {
@@ -579,16 +554,15 @@ public sealed class PitWallScreenHost
         {
             _menu.Reset();
         }
-        else if (!char.IsControl(key.KeyChar) &&
-            HotkeyMap.Map(key) is RaceHotkeyAction.Unknown or RaceHotkeyAction.AnswerYes or RaceHotkeyAction.AnswerNo)
+        else if (HotkeyMap.Map(key) is RaceHotkeyAction.AnswerYes or RaceHotkeyAction.AnswerNo)
         {
             _menu.Close();
         }
 
-        return false;
+        return HotkeyMap.Map(key) == RaceHotkeyAction.Unknown;
     }
 
-    private bool HandleLineStartKey(RaceHotkeyAction action)
+    private bool HandleOrderKey(RaceHotkeyAction action)
     {
         int availableCars = _lastView?.OwnCars?.Count ?? 0;
         switch (action)
@@ -629,45 +603,6 @@ public sealed class PitWallScreenHost
         int selected = _commandController.SelectedCar;
         return cars.FirstOrDefault(car => car.CarNumber == selected) ??
             (selected <= cars.Count ? cars[selected - 1] : null);
-    }
-
-    private void SubmitBuffer()
-    {
-        string input = _commandBuffer.ToString();
-        _commandBuffer.Clear();
-        SubmitLine(input);
-    }
-
-    /// <summary>Sends an order, typed or picked from the menu, and remembers it for the Up key.</summary>
-    private void SubmitLine(string input)
-    {
-        SubmitCommand(input);
-        if (!string.IsNullOrWhiteSpace(input) &&
-            (_commandHistory.Count == 0 || _commandHistory[^1] != input))
-        {
-            _commandHistory.Add(input);
-            if (_commandHistory.Count > CommandHistoryLimit)
-            {
-                _commandHistory.RemoveAt(0);
-            }
-        }
-
-        _historyIndex = _commandHistory.Count;
-    }
-
-    private void RecallHistory(int direction)
-    {
-        if (_commandHistory.Count == 0)
-        {
-            return;
-        }
-
-        _historyIndex = Math.Clamp(_historyIndex + direction, 0, _commandHistory.Count);
-        _commandBuffer.Clear();
-        if (_historyIndex < _commandHistory.Count)
-        {
-            _commandBuffer.Append(_commandHistory[_historyIndex]);
-        }
     }
 
     private void OpenHelp(string? topic)

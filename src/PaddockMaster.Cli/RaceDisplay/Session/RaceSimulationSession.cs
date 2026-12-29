@@ -37,6 +37,9 @@ public sealed class RaceSimulationSession : IRaceSession
     private readonly CommentaryService? _commentaryService;
     private readonly CommentaryContext _commentaryContext;
     private readonly List<ScheduledRaceCommand> _pendingPitCalls = new();
+
+    /// <summary>Pace changes from the race plan still to come; the player's own pace order takes their place.</summary>
+    private readonly List<ScheduledRaceCommand> _plannedPace = new();
     private readonly List<RadioHistoryEntry> _radioHistory = new();
 
     /// <summary>The lap each car last turned down a stop, whatever the reason it was asked for.</summary>
@@ -83,6 +86,19 @@ public sealed class RaceSimulationSession : IRaceSession
             playerTeamName);
         _commentaryContext = new CommentaryContext(
             new HashSet<string>(new[] { playerTeamName }, StringComparer.OrdinalIgnoreCase));
+        // The race plan's orders are already queued: they can be called off like the player's own.
+        foreach (ScheduledRaceCommand planned in simulation.CommandHistory.Where(item => item.ApplyAtTick > simulation.CurrentTick))
+        {
+            if (planned.Command is PitCommand)
+            {
+                _pendingPitCalls.Add(planned);
+            }
+            else if (planned.Command is SetPaceModeCommand)
+            {
+                _plannedPace.Add(planned);
+            }
+        }
+
         ProcessRaceProgress();
     }
 
@@ -127,7 +143,7 @@ public sealed class RaceSimulationSession : IRaceSession
                     CarNumberOrLast(car.DriverName) == selectedCarNumber) ??
                 ownCars.FirstOrDefault();
             IReadOnlyList<RaceFuelAdvice> fuelAdvice =
-                RaceStrategyAdvisor.GetFuelAdvice(snapshot, _playerTeamName, _totalLaps);
+                RaceStrategyAdvisor.GetFuelAdvice(snapshot, _playerTeamName, _totalLaps, NextCertainStop);
             RaceStrategyProjectionSnapshot[] strategyProjections =
                 _simulation.GetStrategyProjections(_playerTeamName).ToArray();
             RaceStrategyProjectionSnapshot? strategyProjection = selectedCar is null
@@ -333,6 +349,7 @@ public sealed class RaceSimulationSession : IRaceSession
             int currentTick = _simulation.CurrentTick;
             // Once Core has taken the call the box request is committed.
             _pendingPitCalls.RemoveAll(command => command.ApplyAtTick <= currentTick);
+            _plannedPace.RemoveAll(command => command.ApplyAtTick <= currentTick);
             ProcessRaceProgress();
         }
     }
@@ -355,6 +372,7 @@ public sealed class RaceSimulationSession : IRaceSession
         }
 
         RaceSimulationSnapshot snapshot = _simulation.GetSnapshot(_playerTeamName);
+        AnnouncePlannedStops(snapshot);
         RaceCarSnapshot[] ownCars = snapshot.Cars?
             .Where(car => string.Equals(car.TeamName, _playerTeamName, StringComparison.Ordinal))
             .ToArray() ?? Array.Empty<RaceCarSnapshot>();
@@ -371,7 +389,7 @@ public sealed class RaceSimulationSession : IRaceSession
             snapshot.CurrentLap,
             ownCars,
             _simulation.GetStrategyProjections(_playerTeamName),
-            RaceStrategyAdvisor.GetFuelAdvice(snapshot, _playerTeamName, _totalLaps));
+            RaceStrategyAdvisor.GetFuelAdvice(snapshot, _playerTeamName, _totalLaps, NextCertainStop));
     }
 
     public bool IsFinished
@@ -426,10 +444,10 @@ public sealed class RaceSimulationSession : IRaceSession
 
     private OwnCarView ToOwnCarView(RaceCarSnapshot car, PitWallCarProjection? projection)
     {
-        int? boxLap = _pendingPitCalls
-            .Where(call => call.Command is PitCommand pit && (pit.DriverName ?? car.DriverName) == car.DriverName)
-            .Select(call => (int?)LapOfTick(call.ApplyAtTick))
-            .FirstOrDefault();
+        ScheduledRaceCommand[] stops = PendingStops(car.DriverName).OrderBy(call => call.ApplyAtTick).ToArray();
+        string? Box(bool ifRain) => stops.FirstOrDefault(call => IsRainStop(call) == ifRain) is ScheduledRaceCommand call
+            ? $"box L{LapOfTick(call.ApplyAtTick)}{(ifRain ? " if rain" : string.Empty)}"
+            : null;
         string? stance = car.Stance is BattleStance.Attack or BattleStance.Defend
             ? car.Stance.Value.ToString().ToLowerInvariant()
             : null;
@@ -449,9 +467,70 @@ public sealed class RaceSimulationSession : IRaceSession
             PaceMode: car.PaceMode?.ToString(),
             Orders: car.Retired
                 ? "out of the race"
-                : string.Join(", ", new[] { stance, boxLap is int lap ? $"box L{lap}" : null }.Where(order => order is not null)),
+                : string.Join(", ", new[] { stance, Box(ifRain: false), Box(ifRain: true) }.Where(order => order is not null)),
             CarNumber: CarNumberOrNull(car.DriverName),
-            GridPosition: car.StartingPosition);
+            GridPosition: car.StartingPosition,
+            StopPending: stops.Length > 0);
+    }
+
+    /// <summary>Stops queued for a car: the player's calls and those of the race plan.</summary>
+    private IEnumerable<ScheduledRaceCommand> PendingStops(string? driverName) => _pendingPitCalls
+        .Where(call => call.Command is PitCommand pit && (pit.DriverName ?? driverName) == driverName);
+
+    /// <summary>The lap a car's next stop is on, leaving out the plan's stop that waits for rain.</summary>
+    private int? NextCertainStop(string? driverName) => PendingStops(driverName)
+        .Where(call => !IsRainStop(call))
+        .Select(call => (int?)LapOfTick(call.ApplyAtTick))
+        .Min();
+
+    private static bool IsRainStop(ScheduledRaceCommand call) => call.Command is PitCommand { Plan: StopPlan.IfRain };
+
+    /// <summary>Takes queued orders back, in the race and on the pit wall.</summary>
+    private void CallOff(List<ScheduledRaceCommand> pending, IEnumerable<ScheduledRaceCommand> orders)
+    {
+        foreach (ScheduledRaceCommand order in orders.ToArray())
+        {
+            _simulation.CancelQueuedCommand(order);
+            pending.Remove(order);
+        }
+    }
+
+    /// <summary>
+    /// Says a planned stop is a lap away while it can still be called off. A
+    /// stop for rain is only mentioned when the forecast has rain in it.
+    /// </summary>
+    private void AnnouncePlannedStops(RaceSimulationSnapshot snapshot)
+    {
+        foreach (ScheduledRaceCommand call in _pendingPitCalls)
+        {
+            if (call.Command is not PitCommand { Plan: not StopPlan.Order } stop ||
+                call.ApplyAtTick - _simulation.CurrentTick != RaceSimulation.SectorsPerLap + 1)
+            {
+                continue;
+            }
+
+            int lap = LapOfTick(call.ApplyAtTick);
+            bool forRain = stop.Plan == StopPlan.IfRain;
+            if (forRain && snapshot.Conditions?.Forecast.Any(point => point.Lap <= lap + 1 && point.RainProbabilityPercent >= 50) != true)
+            {
+                continue;
+            }
+
+            int carNumber = FindCarNumber(stop.DriverName);
+            AppendRadioMessage(
+                carNumber,
+                snapshot.CurrentLap,
+                RadioMessageType.Engineer,
+                "Chief Engineer",
+                stop.DriverName ?? "Driver",
+                forRain
+                    ? $"Rain is close. The plan is to box at the end of lap {lap} if it comes. To stay out: Pit, Cancel stop."
+                    : $"Planned stop at the end of lap {lap} for {TyrePlural(stop.Tyre ?? TyreCompound.Medium)}. To stay out: Pit, Cancel stop.",
+                needsReply: false,
+                quickOptions: null,
+                actions: null,
+                strategyKey: $"plan-ahead-{carNumber}-{lap}-{stop.Plan}");
+        }
     }
 
     private TelemetryView CreateTelemetryView(RaceCarSnapshot? car)
@@ -591,10 +670,13 @@ public sealed class RaceSimulationSession : IRaceSession
             bool stopIsDue = projection is { PlannedStops: > 0, RecommendedTyre: not null } &&
                 projection.RecommendedPitLap <= currentLap + 1 &&
                 !(_stopDeclinedOnLap.TryGetValue(carNumber, out int declined) && currentLap - declined < AskAgainLaps) &&
-                !_pendingPitCalls.Any(call =>
-                    call.Command is PitCommand pit && pit.DriverName == car.DriverName);
+                NextCertainStop(car.DriverName) is null;
+            // The plan's opening pace is a choice already made: no advice until it ends.
             bool paceChangeRecommended = projection is not null &&
-                projection.CurrentPaceMode != projection.RecommendedPaceMode;
+                !_plannedPace.Any(order => order.Command is SetPaceModeCommand pace && pace.DriverName == car.DriverName) &&
+                projection.CurrentPaceMode != projection.RecommendedPaceMode &&
+                // Nor advice that would leave the car short of the stop it is waiting for.
+                !(NextCertainStop(car.DriverName) - currentLap > projection.FuelLapsAtRecommendedPace);
             string? key = fuel is not null
                 ? $"fuel-{carNumber}-{currentLap}"
                 : stopIsDue
@@ -649,14 +731,16 @@ public sealed class RaceSimulationSession : IRaceSession
             {
                 PitWallPaceMode pace = ToPitWallPaceMode(recommendedMode);
                 options.Add((
-                    $"Set {recommendedMode} pace",
+                    $"{recommendedMode switch { CorePaceMode.Neutral => "Standard", CorePaceMode.Conserve => "Save", _ => recommendedMode.ToString() }} pace",
                     new SetPaceCommand(carNumber, pace)));
             }
 
             options.Add((fuel is not null || stopIsDue ? "Stay out" : KeepPace, null));
             // The question comes first, so a small panel cuts the reason and not the question.
             string text = fuel?.Message ?? (stopIsDue
-                ? string.Create(
+                ? projection!.StopForFuel
+                    ? $"Box for {TyrePlural(projection.RecommendedTyre!.Value)}? This is the best lap to stop, and the fuel will not reach the flag without one."
+                    : string.Create(
                     CultureInfo.InvariantCulture,
                     $"Box for {TyrePlural(projection!.RecommendedTyre!.Value)}? This is the best lap to stop: about {projection.StopGainSeconds:0}s quicker to the flag.")
                 : projection!.RecommendedPaceMode switch
@@ -835,6 +919,8 @@ public sealed class RaceSimulationSession : IRaceSession
             return Reject("There are no race ticks remaining for this command.");
         }
 
+        CallOff(_plannedPace, _plannedPace.Where(order =>
+            order.Command is SetPaceModeCommand planned && (driverName is null || planned.DriverName == driverName)));
         MarkRadioRequestsHandled(command.CarNumber, aboutPace: true);
         AppendRadioMessage(
             command.CarNumber ?? 1,
@@ -997,6 +1083,9 @@ public sealed class RaceSimulationSession : IRaceSession
             return Reject("The requested pit lap is after the end of the race.");
         }
 
+        // The player's call takes the place of the stop in the plan.
+        CallOff(_pendingPitCalls, _pendingPitCalls.Where(call =>
+            call.Command is PitCommand { Plan: StopPlan.Planned } pit && (driverName is null || pit.DriverName == driverName)));
         _pendingPitCalls.Add(queued!);
         MarkRadioRequestsHandled(command.CarNumber);
         AppendRadioMessage(
@@ -1056,11 +1145,8 @@ public sealed class RaceSimulationSession : IRaceSession
             return Reject("There is no matching pending pit call to cancel.");
         }
 
-        foreach (ScheduledRaceCommand scheduled in matching)
-        {
-            _simulation.CancelQueuedCommand(scheduled);
-            _pendingPitCalls.Remove(scheduled);
-        }
+        // The stop for rain goes only once it is the one that is left.
+        CallOff(_pendingPitCalls, matching.Any(call => !IsRainStop(call)) ? matching.Where(call => !IsRainStop(call)) : matching);
 
         return new RaceCommandSubmission(RaceCommandSubmissionStatus.Accepted, DriverName: driverName);
     }
@@ -1256,6 +1342,24 @@ public sealed class RaceSimulationSession : IRaceSession
                         strategyKey: $"pit-complete-{carNumber}-{lap}");
                     break;
                 }
+                case PlannedStopEvent stop when stop.TeamName == _playerTeamName:
+                {
+                    int carNumber = FindCarNumber(stop.DriverName);
+                    AppendRadioMessage(
+                        carNumber,
+                        lap,
+                        RadioMessageType.Engineer,
+                        "Chief Engineer",
+                        stop.DriverName ?? "Driver",
+                        stop.OffBecause is string reason
+                            ? $"{(stop.ForRain ? "The stop for rain tyres" : "The planned stop")} is off: {reason}."
+                            : $"{(stop.ForRain ? "Rain" : "As planned")}: box this lap for {TyrePlural(stop.Tyre)}.",
+                        needsReply: false,
+                        quickOptions: null,
+                        actions: null,
+                        strategyKey: $"plan-{carNumber}-{stop.Lap}-{stop.ForRain}");
+                    break;
+                }
                 case PaceChangedEvent pace when string.Equals(
                     pace.TeamName,
                     _playerTeamName,
@@ -1377,6 +1481,22 @@ public sealed class RaceSimulationSession : IRaceSession
                         $"{retired.DriverName ?? retired.TeamName} retired by the team.",
                         new[] { retired.DriverName ?? retired.TeamName }));
                     break;
+                case LowFuelStopEvent low when low.TeamName == _playerTeamName:
+                {
+                    int carNumber = FindCarNumber(low.DriverName);
+                    AppendRadioMessage(
+                        carNumber,
+                        lap,
+                        RadioMessageType.Driver,
+                        low.DriverName ?? "Driver",
+                        "Chief Engineer",
+                        "The tank is empty: I'm coming in for fuel.",
+                        needsReply: false,
+                        quickOptions: null,
+                        actions: null,
+                        strategyKey: $"low-fuel-{carNumber}-{low.Lap}");
+                    break;
+                }
                 case OutOfFuelEvent dry when string.Equals(
                     dry.TeamName,
                     _playerTeamName,
@@ -1452,8 +1572,9 @@ public sealed class RaceSimulationSession : IRaceSession
         {
             int carNumber = CarNumberOrNull(car.DriverName) ?? 0;
             if (carNumber < 1 ||
-                _pendingPitCalls.Any(call =>
-                    call.Command is PitCommand pit && pit.DriverName == car.DriverName))
+                PendingStops(car.DriverName).Any(call =>
+                    call.Command is PitCommand { Plan: StopPlan.Order } ||
+                    (IsRainStop(call) && LapOfTick(call.ApplyAtTick) == currentLap + 1)))
             {
                 continue;
             }

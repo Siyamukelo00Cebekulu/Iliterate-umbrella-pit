@@ -243,8 +243,8 @@ public sealed partial class PitWallScreenRenderer
         {
             lines.Add(RadioHeading(pending, innerWidth));
             // When the call is longer than the room, its last line ends in an ellipsis.
-            string[] typed = TypedAnswers(pending);
-            int room = Math.Max(1, innerHeight - 1 - typed.Length);
+            string[] others = OtherAnswers(pending);
+            int room = Math.Max(1, innerHeight - 1 - others.Length);
             List<string> wrapped = Wrap(pending.Text, innerWidth).ToList();
             if (wrapped.Count > room)
             {
@@ -260,7 +260,7 @@ public sealed partial class PitWallScreenRenderer
             }
 
             lines.AddRange(wrapped.Select(_theme.Header));
-            lines.AddRange(typed.Select(option => Markup.Escape(Fit(option, innerWidth))));
+            lines.AddRange(others.Select(option => Markup.Escape(Fit(option, innerWidth))));
         }
 
         foreach (RadioMessageView message in radio.Messages
@@ -306,9 +306,9 @@ public sealed partial class PitWallScreenRenderer
             call.QuickOptions ?? Array.Empty<string>());
     }
 
-    /// <summary>The answers without a key of their own, which a narrow decision bar leaves out.</summary>
-    private static string[] TypedAnswers(RadioMessageView call) =>
-        DecisionBar.Typed(call.QuickOptions ?? Array.Empty<string>()).ToArray();
+    /// <summary>The answers without a key of their own, which the decision bar leaves out.</summary>
+    private static string[] OtherAnswers(RadioMessageView call) =>
+        DecisionBar.Others(call.QuickOptions ?? Array.Empty<string>()).ToArray();
 
     private string RadioHeading(RadioMessageView message, int innerWidth)
     {
@@ -345,23 +345,8 @@ public sealed partial class PitWallScreenRenderer
                 .BorderColor(_theme.BorderColor);
         }
 
-        string input = view.CommandInput ?? string.Empty;
-        string status = string.IsNullOrWhiteSpace(view.CommandStatus)
-            ? "Enter orders  ? help  1/2 car  +/- pace  Space pause"
-            : view.CommandStatus;
-        if (!string.IsNullOrWhiteSpace(view.PendingPitCall))
-        {
-            status = $"{view.PendingPitCall}  {status}";
-        }
-
-        if (_theme.Ascii)
-        {
-            status = status.Replace('·', '-');
-        }
-
-        int room = Math.Max(0, innerWidth - prompt.Length - input.Length - 3);
-        string body = $"{_theme.Header(prompt)} {Markup.Escape(input)}  " +
-            Markup.Escape(Fit(status, room));
+        string answer = string.Join("  ", new[] { view.PendingPitCall, view.CommandStatus }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        string body = $"{_theme.Header(prompt)} {OrderMenu.DrawClosed(_theme, answer, OrderMenu.RaceOrders, innerWidth - prompt.Length - 1)}";
         return new Panel(new Markup(body)).Border(_theme.Border)
             .BorderColor(_theme.BorderColor);
     }

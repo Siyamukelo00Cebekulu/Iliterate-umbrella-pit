@@ -46,13 +46,18 @@ public sealed class OrderMenuTests
     [InlineData("Right,Enter,Right,Enter", "pace push")]
     [InlineData("Right,Right,Enter,Right,Enter", "batt attack")]
     [InlineData("Enter,Escape,Right,Enter,Left,Enter", "pace conserve")]
+    [InlineData("Right,Right,Right,Enter,Right,Enter", "fuel rich")]
+    [InlineData("Right,Right,Right,Right,Enter,Enter", "attack")]
+    [InlineData("Left,Left,Left,Enter,Right,Enter", "orders swap")]
+    [InlineData("End,Enter,Right,Right,Enter", "speed 4")]
+    [InlineData("End,Enter,End,Enter", "quit")]
+    [InlineData("End,Home,Enter,End,Enter", "pit now wet")]
     public void TheArrowsAndEnterMakeAnOrder(string keys, string order)
     {
         (OrderMenu menu, OrderMenuResult last) = Drive(keys, View());
 
         Assert.Equal(order, last.Order);
         Assert.False(menu.IsOpen);
-        // Whatever the menu sends could have been typed.
         Assert.True(CommandParser.Parse(order).Succeeded);
     }
 
@@ -62,7 +67,7 @@ public sealed class OrderMenuTests
         foreach (int count in new[] { 0, 3 })
         {
             OrderMenuLevel root = OrderMenu.ForRace(View(options: new[] { "Box this lap (Soft)", "Stay out" }), 1, pitCalled: true)(count);
-            Assert.Equal(new[] { "Pit", "Pace", "Battery", "Reply" }, root.Items.Select(item => item.Label));
+            Assert.Equal(new[] { "Pit", "Pace", "Battery", "Fuel", "Battle", "Team orders", "Reply", "Race" }, root.Items.Select(item => item.Label));
             foreach (OrderMenuItem item in root.Items.SelectMany(item => item.Opens!.Items))
             {
                 Assert.True(CommandParser.Parse(item.Order!).Succeeded, item.Order);
@@ -106,8 +111,8 @@ public sealed class OrderMenuTests
     [Fact]
     public void ReplySaysWhenNothingWasAskedAndListsTheAnswersWhenItWas()
     {
-        Assert.Equal("The engineer has no question waiting.", Drive("Left,Enter", View()).Last.Note);
-        Assert.Equal("radio 2", Drive("Left,Enter,Right,Enter", View(options: new[] { "Box this lap (Soft)", "Stay out" })).Last.Order);
+        Assert.Equal("The engineer has no question waiting.", Drive("Left,Left,Enter", View()).Last.Note);
+        Assert.Equal("radio 2", Drive("Left,Left,Enter,Right,Enter", View(options: new[] { "Box this lap (Soft)", "Stay out" })).Last.Order);
     }
 
     [Fact]
@@ -118,13 +123,14 @@ public sealed class OrderMenuTests
         Func<int, OrderMenuLevel> first = OrderMenu.ForRace(View(options: new[] { "Box this lap (Soft)", "Stay out" }), 1, false);
         menu.View(first);
         menu.Handle(Key(ConsoleKey.LeftArrow), first);
+        menu.Handle(Key(ConsoleKey.LeftArrow), first);
         menu.Handle(Key(ConsoleKey.Enter), first);
         Assert.Equal("Box this lap (Soft)", menu.View(first)!.Items[0]);
 
         Func<int, OrderMenuLevel> second = OrderMenu.ForRace(View(options: new[] { "Set Push pace", "Keep this pace" }), 1, false);
         OrderMenuView shown = menu.View(second)!;
 
-        Assert.Equal((4, 3), (shown.Items.Count, shown.Selected));
+        Assert.Equal((8, 6), (shown.Items.Count, shown.Selected));
         Assert.Null(menu.Handle(Key(ConsoleKey.Enter), second)!.Order);
     }
 
@@ -135,9 +141,13 @@ public sealed class OrderMenuTests
     {
         var theme = new Theme(ascii: ascii);
         string[] replies = { "Box this lap (Intermediate)", "Set Conserve pace", "Stay out" };
-        foreach (string open in new[] { "", "Enter", "Right,Enter", "Right,Right,Enter", "Left,Enter" })
+        foreach (string open in new[]
         {
-            for (int moves = 0; moves < 6; moves++)
+            "", "Enter", "Right,Enter", "Right,Right,Enter", "Right,Right,Right,Enter", "Right,Right,Right,Right,Enter",
+            "Left,Left,Left,Enter", "Left,Left,Enter", "Left,Enter"
+        })
+        {
+            for (int moves = 0; moves < 8; moves++)
             {
                 Func<int, OrderMenuLevel> build = OrderMenu.ForRace(View(options: replies, asks: "Maximilian Featherstone"), 1, pitCalled: true);
                 var menu = new OrderMenu();
@@ -211,10 +221,10 @@ public sealed class OrderMenuTests
         }
 
         var console = new TestConsole().Width(80).Height(24);
-        await Play(console, track, "box".Select(Char).Append(Key(ConsoleKey.Enter)).Append(Char(key)).ToArray());
+        await Play(console, track, MenuKeys.Keys(MenuKeys.Session("box", track)).Append(Char(key)).ToArray());
 
         Assert.Contains("CAR 1  Give the lap up?", console.Output);
-        Assert.Contains("Y Box now  N Finish the lap", console.Output);
+        Assert.Contains("[Y] Box now  [N] Finish the lap", console.Output);
         Assert.Equal(boxes, track.CommandHistory.Any(item => item.Command is SessionAbortCommand));
     }
 
@@ -232,7 +242,7 @@ public sealed class OrderMenuTests
         await Play(
             new TestConsole().Width(80).Height(24),
             track,
-            "box".Select(Char).Append(Key(ConsoleKey.Enter)).Append(Char('2')).Append(Char('+')).Append(Char('y')).ToArray());
+            MenuKeys.Keys(MenuKeys.Session("box", track)).Append(Char('2')).Append(Char('+')).Append(Char('y')).ToArray());
 
         Assert.Equal(driver, track.CommandHistory.Select(item => item.Command).OfType<SessionAbortCommand>().Single().DriverName);
     }
@@ -266,25 +276,12 @@ public sealed class OrderMenuTests
         await Play(
             console,
             RaceViewer.CreateTutorialSession(RaceViewer.TutorialLaps, 3),
-            "quit".Select(Char).Append(Key(ConsoleKey.Enter)).ToArray());
+            MenuKeys.Keys(MenuKeys.Race("quit")).ToArray());
 
         Assert.Contains("RACE  QUIT? Both cars retire (DNF).", console.Output);
-        Assert.Contains("Y Leave the race  N Stay", console.Output);
+        Assert.Contains("[Y] Leave the race  [N] Stay", console.Output);
         // Asked in one place only.
         Assert.DoesNotContain("Press Y to leave", console.Output);
-    }
-
-    [Fact]
-    public async Task TypingClosesTheMenuAndStartsTheOrder()
-    {
-        var console = new TestConsole().Width(120).Height(30);
-        var session = RaceViewer.CreateTutorialSession(RaceViewer.TutorialLaps, 3);
-        var keys = new List<ConsoleKeyInfo> { Key(ConsoleKey.Enter) };
-        keys.AddRange("box soft".Select(Char));
-        keys.Add(Key(ConsoleKey.Enter));
-        await Play(console, session, keys);
-
-        Assert.Contains(session.CommandHistory, command => command.Command is PitCommand { Tyre: TyreCompound.Soft });
     }
 
     [Theory]
@@ -462,6 +459,8 @@ public sealed class OrderMenuTests
         "Up" => ConsoleKey.UpArrow,
         "Down" => ConsoleKey.DownArrow,
         "Escape" => ConsoleKey.Escape,
+        "Home" => ConsoleKey.Home,
+        "End" => ConsoleKey.End,
         _ => ConsoleKey.Enter
     };
 

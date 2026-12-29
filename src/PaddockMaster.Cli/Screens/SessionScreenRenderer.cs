@@ -8,11 +8,10 @@ using Spectre.Console;
 
 namespace PaddockMaster.Cli.Screens;
 
-/// <summary>What the host adds to a session snapshot: input line, selection, messages, animation.</summary>
+/// <summary>What the host adds to a session snapshot: selection, answers, messages, animation.</summary>
 public sealed record SessionScreenState(
     string CircuitName,
     int SelectedCar = 1,
-    string Input = "",
     string? Feedback = null,
     bool Paused = false,
     int Speed = 1,
@@ -91,26 +90,6 @@ public sealed partial class SessionScreenRenderer
         ? "PRACTICE"
         : snapshot.Part == SessionPart.Finished ? "QUALIFYING" : snapshot.Part.ToString().ToUpperInvariant();
 
-    /// <summary>The orders worth knowing, as many as fit in <paramref name="width"/>.</summary>
-    public static string Hints(SessionKind kind, int width)
-    {
-        // The most dispensable first: the help lists them all.
-        var hints = kind == SessionKind.Practice
-            ? new List<string> { "Enter orders", "? help", "1/2 car", "run soft 3", "long run", "box", "setup", "+/- pace", "Space pause", "speed 4", "skip" }
-            : new List<string> { "Enter orders", "? help", "1/2 car", "run soft", "abort lap", "box", "+/- pace", "Space pause", "speed 4", "skip" };
-        foreach (string spare in new[] { "speed 4", "skip", "box", "Space pause", "+/- pace" })
-        {
-            if (string.Join("  ", hints).Length <= width)
-            {
-                break;
-            }
-
-            hints.Remove(spare);
-        }
-
-        return string.Join("  ", hints);
-    }
-
     private string StatusLine(TrackSessionSnapshot snapshot, SessionScreenState state, int width)
     {
         int length = TrackSession.PartTicks.GetValueOrDefault(snapshot.Part);
@@ -173,12 +152,9 @@ public sealed partial class SessionScreenRenderer
             return _theme.Header(prompt) + " " + OrderMenu.Draw(_theme, menu, width - prompt.Length - 1);
         }
 
-        string typed = $" {state.Input}{(snapshot.Finished ? string.Empty : "_")}  ";
-        int room = Math.Max(0, width - prompt.Length - typed.Length);
-        string status = snapshot.Finished
+        return _theme.Header(prompt) + " " + (snapshot.Finished
             ? "Session over. Press any key."
-            : state.Feedback ?? Hints(snapshot.Kind, room);
-        return _theme.Header(prompt) + Markup.Escape(typed + TextBlocks.Fit(_theme, status, room));
+            : OrderMenu.DrawClosed(_theme, state.Feedback, OrderMenu.SessionOrders(snapshot.Kind), width - prompt.Length - 1));
     }
 
     // ---- Map -----------------------------------------------------------------

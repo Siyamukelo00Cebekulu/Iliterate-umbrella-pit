@@ -285,11 +285,12 @@ public sealed class FirstSessionTutorial
             "SEND A CAR OUT",
             new[]
             {
-                "Orders are typed, then `ENTER`, and go to the picked car: car 1 now.",
-                "`run soft 3` is three laps on softs. Laps build setup and teach tyres."
+                "Every order is in one menu and goes to the picked car: car 1 now. In {Run},",
+                "`UP` and `DOWN` set the laps. Laps build setup and teach tyres."
             },
-            "Type `run soft 3` and press `ENTER`.",
+            MenuGuide.Start("Run"),
             (_, now) => now.PitCalls > 0,
+            Live: MenuGuide.To("Run"),
             FollowsOn: true),
         new TutorialStep(
             "PACE",
@@ -305,37 +306,39 @@ public sealed class FirstSessionTutorial
             new[]
             {
                 "`2` picks car 2 and `1` car 1; every order goes to the picked car.",
-                "`long run` is six laps on mediums, to learn how long they last."
+                "{Long run} is six laps on mediums, to learn how long they last."
             },
-            "Press `2`, type `long run` and press `ENTER`.",
-            (_, now) => now.SecondCarCalls > 0),
+            "Press `2` to pick car 2.",
+            (_, now) => now.SecondCarCalls > 0,
+            Live: MenuGuide.To("Long run", car: 2)),
         new TutorialStep(
             "SPEED AND SKIP",
             new[]
             {
-                "The clock runs at 1x, 2x, 4x or 8x. `skip` hands both cars to the team",
-                "and runs the rest at once, the same as Sim practice at Team HQ."
+                "The clock runs at 1x, 2x, 4x or 8x. The last choice in {Session} hands both",
+                "cars to the team and runs the rest at once, like Sim practice at Team HQ."
             },
-            "Type `speed 4` and press `ENTER`.",
-            (_, now) => now.SpeedOrders > 0),
+            MenuGuide.Start("Session", "4x"),
+            (_, now) => now.SpeedOrders > 0,
+            Live: MenuGuide.To("Session", "4x")),
         // The clock runs while this one waits, and the card asks only for the order that works now.
         new TutorialStep(
             "SETUP",
             new[]
             {
-                "After a lap the driver names the weakest part, and the crew can work on",
-                "it for four minutes. Car 1 has to be IN GARAGE under {YOUR CARS} first."
+                "After a lap the driver names the weakest part, and the crew can work on it.",
+                "That takes four minutes in the garage and makes the car quicker."
             },
-            "Press `1`, type `setup` and press `ENTER`.",
+            MenuGuide.Start("Setup"),
             (_, now) => now.SetupOrders > 0,
             PausesRace: false,
             Live: (step, now) => now.Setup switch
             {
-                SetupStage.NeedsRun => step with { Task = "Press `1`, type `run soft` and press `ENTER`: it needs a lap first." },
+                SetupStage.NeedsRun => Order(step, now, "Car 1 has not done a lap yet, so send it out first.", "Run"),
                 SetupStage.OnFirstLap => step with { Task = "Car 1 is on its first lap: let it finish." },
-                SetupStage.NeedsBox => step with { Task = "Press `1`, type `box` and press `ENTER` to bring car 1 in." },
+                SetupStage.NeedsBox => Order(step, now, "Car 1 is on track, as {YOUR CARS} shows, so call it in first.", "Box"),
                 SetupStage.ComingIn => step with { Task = "Car 1 is on its way in." },
-                _ => step
+                _ => step with { Task = MenuGuide.NextKey(now, "Setup", car: 1) }
             }),
         new TutorialStep(
             "KEEP LAPPING",
@@ -368,18 +371,20 @@ public sealed class FirstSessionTutorial
                 "{TIMING} marks the drop zone in red: end a round below that line and",
                 "you are out. Soft tyres are the quickest over one lap."
             },
-            "Type `run soft` and press `ENTER`.",
+            MenuGuide.Start("Run"),
             (_, now) => now.PitCalls > 0,
+            Live: MenuGuide.To("Run"),
             FollowsOn: true),
         new TutorialStep(
             "BOTH CARS",
             new[]
             {
                 "Car 2 needs a lap too. Orders go to the picked car, so pick car 2",
-                "first: `2` on an empty line."
+                "first, then send it out the same way."
             },
-            "Press `2`, type `run soft` and press `ENTER`.",
-            (_, now) => now.SecondCarCalls > 0),
+            "Press `2` to pick car 2.",
+            (_, now) => now.SecondCarCalls > 0,
+            Live: MenuGuide.To("Run", car: 2)),
         new TutorialStep(
             "READ THE LAP",
             new[]
@@ -393,20 +398,24 @@ public sealed class FirstSessionTutorial
             Live: (step, now) => now.LapWorthFinishing switch
             {
                 true => step with { Task = "This lap is on for the cut: let it finish." },
-                false => step with { Task = "This lap misses the cut: `box` gives it up and saves the tyres." },
+                false => step with { Task = "This lap misses the cut: {Box} in the menu gives it up and saves tyres." },
                 null => step
             }),
         new TutorialStep(
             "EVERY ROUND",
             new[]
             {
-                "Send both cars out again in each round you reach. `skip` lets the",
-                "team finish the session, the same as Sim qualifying."
+                "Send both cars out again in each round you reach. The last choice in",
+                "{Session} lets the team finish for you, the same as Sim qualifying."
             },
             "This grid is only for the rehearsal race.",
             (start, now) => now.Ticks >= start.Ticks + 2 * RaceTutorial.TicksBetweenSteps,
             PausesRace: false)
     };
+
+    /// <summary>The setup card when car 1 needs another order before the crew can work on it.</summary>
+    private static TutorialStep Order(TutorialStep step, TutorialSignals now, string why, string order) =>
+        step with { Lines = new[] { step.Lines[0], why }, Task = MenuGuide.NextKey(now, order, car: 1) };
 
     private void Set(TutorialProgress progress)
     {

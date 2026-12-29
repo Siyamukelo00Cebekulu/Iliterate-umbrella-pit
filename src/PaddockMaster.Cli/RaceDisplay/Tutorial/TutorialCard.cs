@@ -9,7 +9,7 @@ public static class TutorialCard
     /// <summary>Rows the card takes: two borders, two lines of text, the task and a hint.</summary>
     public const int Height = 6;
 
-    private const string Running = "The race is running. Type quit twice to leave the tutorial.";
+    private const string Running = "The race is running. To leave: ENTER, Race, Leave the race.";
 
     /// <summary>The same rows between two cards: the screen above keeps its size, and the player knows more is coming.</summary>
     public static IRenderable BuildBetween(Theme theme, int done, int count, int width, string running = Running)
@@ -41,7 +41,7 @@ public static class TutorialCard
         int count,
         bool paused,
         int width,
-        string waiting = "The race waits for you. Type quit twice to leave the tutorial.",
+        string waiting = "The race waits for you. To leave: ENTER, Race, Leave the race.",
         string running = Running)
     {
         int inner = Math.Max(10, width - 4);
