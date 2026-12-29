@@ -62,6 +62,22 @@ public sealed partial class GameSession
             State.SeasonNumber);
     }
 
+    /// <summary>How each round of the season suits the car, what the track asks for and the team's record there.</summary>
+    public IReadOnlyList<CircuitOutlookSnapshot> GetSeasonOutlook()
+    {
+        if (State.PlayerTeam is null)
+        {
+            throw new InvalidOperationException("Create a team before viewing the season.");
+        }
+
+        return SeasonOutlook.Build(
+            State.PlayerTeam,
+            GetCarProfile(),
+            SeasonCalendar.Build(State.Season, State.PlayerTeam.Name, State.RaceLength),
+            State.Season,
+            CareerHistorySnapshot()?.Select(season => season.Calendar).ToArray() ?? Array.Empty<CalendarSnapshot>());
+    }
+
     private void AddNews(NewsKind kind, string text)
     {
         int round = State.Season is null ? 0 : State.Season.CurrentEventIndex + 1;

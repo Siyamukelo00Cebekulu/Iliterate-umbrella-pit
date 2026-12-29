@@ -632,19 +632,22 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             CarProfileSnapshot? car = current == TeamTab.Car && snapshot.Team is not null
                 ? session.GetCarProfile()
                 : null;
+            IReadOnlyList<CircuitOutlookSnapshot>? outlook = current == TeamTab.Calendar && snapshot.Team is not null
+                ? session.GetSeasonOutlook()
+                : null;
             var picked = screen.Browse(
                 "Team view",
                 TeamViewRenderer.Count(snapshot, current, car),
                 selectedByTab.TryGetValue(current, out int remembered)
                     ? remembered
                     : TeamViewRenderer.Initial(snapshot, current),
-                (index, width) => view.Body(session.GetSnapshot(), current, index, width, screen.BodyRows, car),
+                (index, width) => view.Body(session.GetSnapshot(), current, index, width, screen.BodyRows, car, outlook),
                 TeamViewRenderer.Hints(current),
                 key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab ||
                     TeamViewRenderer.ForKey(key.KeyChar) is not null ||
                     (current == TeamTab.Drivers && char.ToUpperInvariant(key.KeyChar) == 'M') ||
                     (current == TeamTab.Car && char.ToUpperInvariant(key.KeyChar) == 'P'),
-                index => TeamViewRenderer.Advice(session.GetSnapshot(), current, index, car));
+                index => TeamViewRenderer.Advice(session.GetSnapshot(), current, index, car, outlook));
             if (picked is not var (key, selected))
             {
                 tutorial.Complete(TutorialStop.TeamView);

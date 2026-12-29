@@ -266,7 +266,7 @@ public sealed class ManagementScreen
         IRenderable Frame(string? status) => this.Frame(
             title.ToUpperInvariant(),
             new List<IRenderable> { new Markup(string.Join(Environment.NewLine, body(selected, InnerWidth))) },
-            status ?? advice?.Invoke(selected),
+            status ?? WholeSentences(advice?.Invoke(selected), InnerWidth),
             hints);
         Run(() => Frame(_status), context =>
         {
@@ -841,6 +841,18 @@ public sealed class ManagementScreen
 
         string marker = items[index].Locked is null ? " " : _theme.Ascii ? "x" : "×";
         return Markup.Escape($" {marker} {label}".PadRight(width));
+    }
+
+    /// <summary>Advice cut after the last sentence that fits, so a narrow window never shows half a sentence.</summary>
+    private static string? WholeSentences(string? text, int width)
+    {
+        if (text is null || text.Length <= width)
+        {
+            return text;
+        }
+
+        int end = text.LastIndexOf(". ", width - 1, StringComparison.Ordinal);
+        return end < 0 ? text : text[..(end + 1)];
     }
 
     private string StatusMarkup(string? status, StatusKind? kind = null)

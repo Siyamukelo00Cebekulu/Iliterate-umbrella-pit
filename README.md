@@ -216,7 +216,9 @@ is dotted. Smaller windows shrink the picture, and 80x24 shows the levels as
 text.
 
 The **Calendar** tab lists every round with your results, beside a map of the
-selected circuit.
+selected circuit. A window of 108 columns or more adds how well each circuit
+suits your car, what it asks for, the part that could still be ready in time,
+and your record there.
 
 <details>
 <summary>Show the Calendar tab</summary>

@@ -11,7 +11,7 @@ namespace PaddockMaster.Cli.Screens;
 /// one round at a time through every season played, oldest first, so going
 /// up past round 1 lands on the last round of the season before.
 /// </summary>
-public sealed class CalendarView
+public sealed partial class CalendarView
 {
     /// <summary>Width of the circuit panel on the right.</summary>
     public const int SideWidth = 34;
@@ -72,7 +72,13 @@ public sealed class CalendarView
         return (Math.Max(0, seasons.Count - 1), 0);
     }
 
-    public IReadOnlyList<string> Body(IReadOnlyList<CalendarSnapshot> seasons, int selected, int width, int height = 0)
+    /// <param name="outlook">What the season means for the player's car; without it only the small layout is drawn.</param>
+    public IReadOnlyList<string> Body(
+        IReadOnlyList<CalendarSnapshot> seasons,
+        int selected,
+        int width,
+        int height = 0,
+        IReadOnlyList<CircuitOutlookSnapshot>? outlook = null)
     {
         if (seasons.Count == 0)
         {
@@ -82,6 +88,11 @@ public sealed class CalendarView
         height = height > 0 ? height : 16;
         (int seasonIndex, int roundIndex) = Locate(seasons, selected);
         CalendarSnapshot season = seasons[seasonIndex];
+        if (outlook is not null && HasRoom(season, width, height))
+        {
+            return Wide(seasons, seasonIndex, roundIndex, width, height, outlook);
+        }
+
         int sideWidth = Math.Min(SideWidth, Math.Max(24, width / 2 - 4));
         int listWidth = width - sideWidth - 2;
 

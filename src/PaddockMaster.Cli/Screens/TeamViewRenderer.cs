@@ -86,7 +86,8 @@ public sealed class TeamViewRenderer
         int selected,
         int width,
         int height = 0,
-        CarProfileSnapshot? car = null)
+        CarProfileSnapshot? car = null,
+        IReadOnlyList<CircuitOutlookSnapshot>? outlook = null)
     {
         var lines = new List<string> { TabStrip(tab, width) };
         TeamSnapshot? team = snapshot.Team;
@@ -110,13 +111,18 @@ public sealed class TeamViewRenderer
             TeamTab.Sponsors => Sponsors(snapshot, width, height - lines.Count),
             TeamTab.Standings => Standings(snapshot, width, height - 2),
             TeamTab.History => _history.Body(snapshot, width, height > 0 ? height - lines.Count : 0),
-            _ => _calendar.Body(CalendarView.Seasons(snapshot), selected, width, height > 0 ? height - lines.Count : 0)
+            _ => _calendar.Body(CalendarView.Seasons(snapshot), selected, width, height > 0 ? height - lines.Count : 0, outlook)
         });
         return lines;
     }
 
     /// <summary>The status line: the one thing worth knowing on this tab.</summary>
-    public static string? Advice(GameSnapshot snapshot, TeamTab tab, int selected, CarProfileSnapshot? car = null)
+    public static string? Advice(
+        GameSnapshot snapshot,
+        TeamTab tab,
+        int selected,
+        CarProfileSnapshot? car = null,
+        IReadOnlyList<CircuitOutlookSnapshot>? outlook = null)
     {
         TeamSnapshot? team = snapshot.Team;
         if (team is null)
@@ -150,6 +156,8 @@ public sealed class TeamViewRenderer
                 return car is null ? null : CarViewRenderer.Advice(car, selected);
             case TeamTab.Facilities:
                 return FacilitiesView.Advice(team, selected);
+            case TeamTab.Calendar:
+                return outlook is null ? null : CalendarView.Advice(CalendarView.Seasons(snapshot), selected, outlook);
             case TeamTab.Finances:
             {
                 (int perRace, int races) = NetPerRace(snapshot);

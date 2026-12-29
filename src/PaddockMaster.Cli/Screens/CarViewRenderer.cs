@@ -260,7 +260,7 @@ public sealed class CarViewRenderer
         _ => "reliability"
     };
 
-    private static string DemandWord(CarArea? demand) => demand switch
+    internal static string DemandWord(CarArea? demand) => demand switch
     {
         CarArea.Straights => "power",
         CarArea.FastCorners => "fast",
