@@ -643,19 +643,25 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             CareerOutlookSnapshot? career = current == TeamTab.History && snapshot.Team is not null
                 ? session.GetCareerOutlook()
                 : null;
+            SponsorOutlookSnapshot? sponsor = current == TeamTab.Sponsors && snapshot.Team is not null
+                ? session.GetSponsorOutlook()
+                : null;
+            StandingsOutlookSnapshot? standings = current == TeamTab.Standings && snapshot.Team is not null
+                ? session.GetStandingsOutlook()
+                : null;
             var picked = screen.Browse(
                 "Team view",
                 TeamViewRenderer.Count(snapshot, current, car),
                 selectedByTab.TryGetValue(current, out int remembered)
                     ? remembered
                     : TeamViewRenderer.Initial(snapshot, current),
-                (index, width) => view.Body(session.GetSnapshot(), current, index, width, screen.BodyRows, car, outlook, money, career),
+                (index, width) => view.Body(session.GetSnapshot(), current, index, width, screen.BodyRows, car, outlook, money, career, sponsor, standings),
                 TeamViewRenderer.Hints(current),
                 key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab ||
                     TeamViewRenderer.ForKey(key.KeyChar) is not null ||
                     (current == TeamTab.Drivers && char.ToUpperInvariant(key.KeyChar) == 'M') ||
                     (current == TeamTab.Car && char.ToUpperInvariant(key.KeyChar) == 'P'),
-                index => TeamViewRenderer.Advice(session.GetSnapshot(), current, index, car, outlook));
+                index => TeamViewRenderer.Advice(session.GetSnapshot(), current, index, car, outlook, sponsor, standings));
             if (picked is not var (key, selected))
             {
                 tutorial.Complete(TutorialStop.TeamView);

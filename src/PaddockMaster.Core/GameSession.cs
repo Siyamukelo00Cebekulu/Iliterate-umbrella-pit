@@ -113,6 +113,44 @@ public sealed partial class GameSession
             State.Season?.ConstructorsTargetPosition ?? BoardTarget());
     }
 
+    /// <summary>The championship tables, your own fight in them, and what each finish is worth.</summary>
+    public StandingsOutlookSnapshot GetStandingsOutlook()
+    {
+        if (State.PlayerTeam is null)
+        {
+            throw new InvalidOperationException("Create a team before viewing the standings.");
+        }
+
+        return StandingsOutlook.Build(
+            State.PlayerTeam,
+            State.AiTeams ?? Array.Empty<Team>(),
+            State.Season,
+            State.CareerHistory?.LastOrDefault(),
+            SeasonCalendar.Build(State.Season, State.PlayerTeam.Name, State.RaceLength),
+            State.Season?.ConstructorsTargetPosition ?? BoardTarget(),
+            DriverTarget());
+    }
+
+    /// <summary>The sponsor's deal and the money that depends on the final place; null without a sponsor.</summary>
+    public SponsorOutlookSnapshot? GetSponsorOutlook()
+    {
+        FinanceOutlookSnapshot money = GetFinanceOutlook();
+        int teams = 1 + (State.AiTeams?.Count ?? 0);
+        return SponsorOutlook.Build(
+            money.ToCome,
+            State.PlayerTeam!.Name,
+            State.Season,
+            State.Season?.Calendar.Count ?? SeasonCalendar.Circuits.Count,
+            State.Season?.ConstructorStandings.Count ?? teams,
+            State.Season?.DriverStandings.Count ?? teams * 2,
+            DriverTarget(),
+            LastReview() is { TargetMet: false });
+    }
+
+    /// <summary>The place the board wants for the best driver, this season or the next.</summary>
+    private int DriverTarget() =>
+        State.Season?.Objective.MaximumFinalPosition ?? CareerRules.DriverObjective(BoardTarget());
+
     private void AddNews(NewsKind kind, string text)
     {
         int round = State.Season is null ? 0 : State.Season.CurrentEventIndex + 1;
