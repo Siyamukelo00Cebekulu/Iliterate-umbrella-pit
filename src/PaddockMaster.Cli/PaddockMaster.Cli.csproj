@@ -9,6 +9,15 @@
     <RollForward>Major</RollForward>
   </PropertyGroup>
 
+  <!-- The download: one file with .NET and the content folder inside. -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <AssemblyName>PaddockMaster</AssemblyName>
+    <SelfContained>true</SelfContained>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
   <ItemGroup>
     <Content Include="..\..\content\name-pools.json" Link="content\name-pools.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

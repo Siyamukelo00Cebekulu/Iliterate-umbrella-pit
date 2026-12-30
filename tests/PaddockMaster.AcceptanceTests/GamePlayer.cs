@@ -30,10 +30,14 @@ internal sealed class GamePlayer : IDisposable
     /// <param name="saves">The folder for this test's careers. Never the player's own.</param>
     public GamePlayer(string saves, int columns, int rows)
     {
+        // The release build sets this to play the file that people download.
+        string? executable = Environment.GetEnvironmentVariable("PADDOCK_MASTER_EXE");
         string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
         string game = Path.Combine(AppContext.BaseDirectory, "PaddockMaster.Cli.dll");
         _screen = new TerminalScreen(columns, rows, Send);
-        _terminal = PseudoTerminal.Start(dotnet, new[] { game, "--saves", saves }, columns, rows);
+        _terminal = string.IsNullOrEmpty(executable)
+            ? PseudoTerminal.Start(dotnet, new[] { game, "--saves", saves }, columns, rows)
+            : PseudoTerminal.Start(executable, new[] { "--saves", saves }, columns, rows);
         _reader = new Thread(ReadOutput) { IsBackground = true };
         _reader.Start();
     }
