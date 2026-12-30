@@ -1,17 +1,30 @@
 name: Release
 
-# Pushing a version tag such as v0.5.0 builds the Windows download and puts it
-# on the repository's Releases page.
+# Pushing a version tag such as v0.6.0 builds the downloads and puts them on
+# the repository's Releases page. Started by hand from the Actions tab, or by a
+# pull request that changes this file, it builds and checks them only.
 on:
   push:
     tags: [ "v*" ]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - tests/start_in_terminal.py
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  download:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, runtime: win-x64, file: PaddockMaster.exe }
+          - { os: ubuntu-latest, runtime: linux-x64, file: PaddockMaster-linux-x64.tar.gz }
+          - { os: macos-latest, runtime: osx-arm64, file: PaddockMaster-macos-arm64.tar.gz }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
       run:
@@ -22,14 +35,52 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Build the executable
-        run: dotnet publish src/PaddockMaster.Cli --configuration Release --runtime win-x64 -p:PublishSingleFile=true -p:Version="${GITHUB_REF_NAME#v}" --output publish
+        run: |
+          version=()
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version=("-p:Version=${GITHUB_REF_NAME#v}"); fi
+          dotnet publish src/PaddockMaster.Cli --configuration Release --runtime ${{ matrix.runtime }} -p:PublishSingleFile=true ${version[@]+"${version[@]}"} --output publish
+      # The archives keep the permission to run, which a bare download loses.
+      - name: Pack it
+        run: |
+          mkdir download played
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cp publish/PaddockMaster.exe download/
+            cp publish/PaddockMaster.exe played/
+          else
+            tar -czf "download/${{ matrix.file }}" -C publish PaddockMaster
+            tar -xzf "download/${{ matrix.file }}" -C played
+          fi
       # The file people download is the one that is played.
       - name: Play it
+        if: runner.os != 'macOS'
         run: |
-          mkdir download
-          cp publish/PaddockMaster.exe download/
-          PADDOCK_MASTER_EXE="$(cygpath -w "$PWD/download/PaddockMaster.exe")" dotnet test tests/PaddockMaster.AcceptanceTests --configuration Release
-      - name: Put it on the Releases page
+          game="$PWD/played/PaddockMaster"
+          if [[ "$RUNNER_OS" == Windows ]]; then game="$(cygpath -w "$game.exe")"; fi
+          PADDOCK_MASTER_EXE="$game" dotnet test tests/PaddockMaster.AcceptanceTests --configuration Release
+      # The acceptance tests have no terminal for macOS yet.
+      - name: Start it
+        if: runner.os == 'macOS'
+        run: python3 tests/start_in_terminal.py played/PaddockMaster
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.runtime }}
+          path: download/${{ matrix.file }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: download
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: download
+          merge-multiple: true
+      - name: Put them on the Releases page
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" download/PaddockMaster.exe --verify-tag --title "Paddock Master $GITHUB_REF_NAME" --generate-notes
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" download/* --verify-tag --title "Paddock Master $GITHUB_REF_NAME" --generate-notes
