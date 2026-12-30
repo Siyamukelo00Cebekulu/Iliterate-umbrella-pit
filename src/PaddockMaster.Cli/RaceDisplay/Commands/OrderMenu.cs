@@ -24,9 +24,9 @@ public sealed record OrderMenuLevel(
 
 /// <summary>
 /// The menu as it is drawn on the order line; <see cref="Counts"/> is whether Up and Down change the
-/// number in the title, and <see cref="List"/> the choice that opened this list, null for the first one.
+/// number in the title, <see cref="Count"/> that number, and <see cref="List"/> the choice that opened this list, null for the first one.
 /// </summary>
-public sealed record OrderMenuView(string Title, IReadOnlyList<string> Items, int Selected, bool Counts, string? List = null);
+public sealed record OrderMenuView(string Title, IReadOnlyList<string> Items, int Selected, bool Counts, string? List = null, int Count = 0);
 
 /// <summary>What a key did: an order to send, a note to show, or only a move.</summary>
 public sealed record OrderMenuResult(string? Order = null, string? Note = null);
@@ -78,7 +78,7 @@ public sealed class OrderMenu
 
         _shown = labels;
         _index = Math.Clamp(_index, 0, Math.Max(0, labels.Length - 1));
-        return new OrderMenuView(level.Title, labels, _index, level.MaxCount > level.MinCount, _open);
+        return new OrderMenuView(level.Title, labels, _index, level.MaxCount > level.MinCount, _open, Math.Max(level.MinCount, _count));
     }
 
     /// <summary>Handles a menu key; null when the key is not one of the menu's.</summary>
@@ -419,7 +419,9 @@ public sealed class OrderMenu
         }
 
         string line = (title.Length == 0 ? string.Empty : theme.Header(title)) + string.Join("  ", parts);
-        foreach (string keys in new[] { $"{(theme.Ascii ? "Left/Right" : "←→")} choose  Enter  Esc back", "Esc back" })
+        string across = $"{(theme.Ascii ? "Left/Right" : "←→")} {(menu.Counts ? "tyre" : "choose")}  Enter  Esc back";
+        string laps = $"{(theme.Ascii ? "Up/Dn" : "↑↓")} laps";
+        foreach (string keys in menu.Counts ? new[] { $"{laps}  {across}", $"{laps}  Esc back", laps } : new[] { across, "Esc back" })
         {
             if (used + keys.Length + 3 <= room)
             {

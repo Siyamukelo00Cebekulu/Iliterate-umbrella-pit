@@ -1,4 +1,5 @@
 using PaddockMaster.Cli.RaceDisplay;
+using PaddockMaster.Cli.RaceDisplay.Tutorial;
 using PaddockMaster.Cli.Title;
 using PaddockMaster.Core;
 using Spectre.Console;
@@ -14,16 +15,42 @@ namespace PaddockMaster.Cli.Screens;
 /// </summary>
 public static class RaceStrategyScreen
 {
+    /// <summary>The keys on the tutorial card's last line, which stands in for the ones at the foot.</summary>
+    private const string TutorialKeys = "TAB next  LEFT/RIGHT change  A-D plan  1/2 car  E engineer's  ENTER grid";
+
     /// <summary>True to go to the grid; false when the player went back, or there is nothing to plan.</summary>
-    public static bool Run(IAnsiConsole console, IKeyReader keys, Theme theme, GameSession session, Action<TimeSpan>? sleep = null)
+    public static bool Run(
+        IAnsiConsole console, IKeyReader keys, Theme theme, GameSession session, Action<TimeSpan>? sleep = null, StrategyTutorial? tutorial = null) =>
+        Run(
+            console,
+            keys,
+            theme,
+            session.GetStrategyBoard,
+            (driver, plan) => session.Execute(new SetRaceStrategyCommand(driver, plan)),
+            session.CurrentWeekend()?.PracticeDone == true,
+            sleep,
+            tutorial);
+
+    /// <param name="getBoard">Both cars' plans as they stand, or null when there is nothing to plan.</param>
+    /// <param name="setPlan">Gives a driver a plan, or says why it cannot be run.</param>
+    /// <param name="tutorial">The lessons whose card takes the place of the keys, if any.</param>
+    public static bool Run(
+        IAnsiConsole console,
+        IKeyReader keys,
+        Theme theme,
+        Func<StrategyBoard?> getBoard,
+        Func<string, CarStrategy, CommandResult> setPlan,
+        bool practised,
+        Action<TimeSpan>? sleep = null,
+        StrategyTutorial? tutorial = null)
     {
-        if (session.GetStrategyBoard() is not StrategyBoard board || board.Cars.Count == 0)
+        if (getBoard() is not StrategyBoard board || board.Cars.Count == 0)
         {
             return false;
         }
 
         sleep ??= Thread.Sleep;
-        bool practised = session.CurrentWeekend()?.PracticeDone == true;
+        var signals = new StrategySignals();
         var focus = new StrategyFocus(0, StrategyChoice.StartTyre);
         string note = string.Empty;
         bool go = false;
@@ -31,14 +58,27 @@ public static class RaceStrategyScreen
         IRenderable Frame()
         {
             (int width, int height) = Size();
+            Markup Screen(int rows, bool showKeys) =>
+                new(string.Join('\n', RaceStrategyRenderer.Build(theme, board, focus, note, practised, width, rows, showKeys)));
             return new AmberTint(
-                new Markup(string.Join('\n', RaceStrategyRenderer.Build(theme, board, focus, note, practised, width, height))),
+                tutorial is null
+                    ? Screen(height, showKeys: true)
+                    : new Rows(
+                        Screen(height - TutorialCard.Height, showKeys: false),
+                        TutorialCard.Build(
+                            theme,
+                            tutorial.Current,
+                            tutorial.StepNumber,
+                            StrategyTutorial.Steps.Count,
+                            paused: true,
+                            width,
+                            waiting: note.Length > 0 ? note : TutorialKeys)),
                 !theme.NoColor);
         }
 
         bool Set(StrategyCar car, CarStrategy plan)
         {
-            CommandResult result = session.Execute(new SetRaceStrategyCommand(car.DriverName, plan));
+            CommandResult result = setPlan(car.DriverName, plan);
             if (!result.Succeeded)
             {
                 note = result.Error ?? "That did not work.";
@@ -85,15 +125,19 @@ public static class RaceStrategyScreen
                     case ConsoleKey.UpArrow:
                     case ConsoleKey.Tab when key.Modifiers.HasFlag(ConsoleModifiers.Shift):
                         focus = focus.Move(-1, board);
+                        signals = signals with { Moves = signals.Moves + 1 };
                         break;
                     case ConsoleKey.DownArrow or ConsoleKey.Tab:
                         focus = focus.Move(1, board);
+                        signals = signals with { Moves = signals.Moves + 1 };
                         break;
                     case ConsoleKey.LeftArrow:
                         changed = StrategyChoices.Change(board, car, focus.Choice, -1);
+                        signals = signals with { Changes = signals.Changes + 1 };
                         break;
                     case ConsoleKey.RightArrow:
                         changed = StrategyChoices.Change(board, car, focus.Choice, 1);
+                        signals = signals with { Changes = signals.Changes + 1 };
                         break;
                     case ConsoleKey.N:
                         changed = car.Plan with { StopLap = null };
@@ -104,17 +148,20 @@ public static class RaceStrategyScreen
                             Set(item, item.Ready[0].Plan);
                         }
 
-                        board = session.GetStrategyBoard()!;
+                        board = getBoard()!;
+                        signals = signals with { EngineerPlans = signals.EngineerPlans + 1 };
                         note = note.Length > 0 ? note : "Both cars are on the engineer's plan.";
                         break;
                     case >= ConsoleKey.A and <= ConsoleKey.D when key.Key - ConsoleKey.A < car.Ready.Count:
                         changed = car.Ready[key.Key - ConsoleKey.A].Plan;
+                        signals = signals with { PlansLoaded = signals.PlansLoaded + 1 };
                         note = $"{car.DriverName}: plan {key.Key}, {StrategyChoices.Name(changed)}.";
                         break;
                     default:
                         if (key.KeyChar is '1' or '2' && key.KeyChar - '1' < board.Cars.Count)
                         {
                             focus = focus with { Car = key.KeyChar - '1' };
+                            signals = signals with { SecondCarPicks = signals.SecondCarPicks + (focus.Car == 1 ? 1 : 0) };
                         }
 
                         break;
@@ -122,9 +169,10 @@ public static class RaceStrategyScreen
 
                 if (changed is not null && changed != car.Plan && Set(car, changed))
                 {
-                    board = session.GetStrategyBoard()!;
+                    board = getBoard()!;
                 }
 
+                tutorial?.Update(signals);
                 context.UpdateTarget(Frame());
             }
         });

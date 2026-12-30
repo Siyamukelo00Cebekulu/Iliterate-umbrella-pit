@@ -10,40 +10,14 @@ sets a constructors target; miss it two seasons in a row and you are out.
 The simulation is deterministic: the same seed and the same commands always
 give the same races and the same season.
 
-```text
-╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · TEAM HQ                       Northstar Racing · R9 545 500 ║
-║ ──────────────────────────────────────────────────────────────────────────── ║
-║  ┏━ NEXT EVENT ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ ┌─ BUDGET ────────────────────┐ ║
-║  ┃ ROUND 4 OF 10 · SUZUKA · JAPAN  27 LAPS ┃ │ R9 545 500                  │ ║
-║  ┃ Esses and 130R; high-speed ha… Dry race ┃ │ Net/race    - R 151k        │ ║
-║  ┃ □ PRACTICE  □ QUALI  □ RACE             ┃ │ Money lasts 63 races        │ ║
-║  ┃ Car needs HIGH-SPEED  DOWNFORCE  GRIP   ┃ │ Sponsors    ✓ all paid      │ ║
-║  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ └─────────────────────────────┘ ║
-║  RACES SIL DNF  MNZ P11  SPA P9  [SUZ]  AUS  INT  BCN  MTL  MEL  BHR         ║
-║  CHAMPIONSHIP  Nakamura P11 (2) · Hassan P20 (0)   constructors P6 (2)       ║
-║ ──────────────────────────────────────────────────────────────────────────── ║
-║   ▶ PRACTICE · Suzuka · laps build setup, learn the tyres           ENTER    ║
-║   SEASON             TEAM               CAR                OFFICE            ║
-║    Sim practice       Team view          Car & parts        Race length      ║
-║    Race summary       Driver market      Facilities         Help             ║
-║    Tutorial race      Staff              Circuit guide      Tutorial         ║
-║                       Staff market       Car setup          Save game        ║
-║                       Rival teams                           Exit             ║
-║                                                                              ║
-║ ARROWS move  ENTER select  ? help                                            ║
-║ NEWS ▸ R3 TEAM Amelie Silva leaves for Granite Racing; they pay 30k   ◆   R3 ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-```
+![Team HQ: the next event, the budget, the next track, the condition of the car, both tables and the menu](docs/images/hq.png)
 
-*Team HQ three races into a season, in the smallest window the game supports
-(80x24). The game draws everything in amber on black; the text screens in this
-README are its own output with the colour taken out.*
+*Team HQ before the fifth race of a season. The green bar is always the next
+thing to do.*
 
 ![The race: the circuit in 3D with every car on it, timing, strategy, battles and weather](docs/images/race.png)
 
-*The race in a 160x50 window: a virtual safety car is out and the engineer asks
-whether to stop.*
+*The race: a virtual safety car is out and the engineer asks whether to stop.*
 
 ## Getting started
 
@@ -53,9 +27,11 @@ whether to stop.*
   through `run.sh`, but it isn't tested.
 - **.NET:** the .NET 8 SDK or newer, to run from the source. The Windows
   download needs nothing installed.
-- **Terminal:** at least 80 columns by 24 rows, with ANSI colour. Windows
-  Terminal and most Linux and macOS terminals work. One that shows sixel
-  images draws the race in real pixels; see [The live race](#the-live-race).
+- **Terminal:** one with ANSI colour. Windows Terminal and most Linux and macOS
+  terminals work. One that shows sixel images draws the race in real pixels; see
+  [The live race](#the-live-race).
+- **Window:** 160 columns by 51 rows shows every screen in full. On Windows the
+  game opens a window of that size itself; see [The game window](#the-game-window).
 
 ### Download for Windows
 
@@ -81,6 +57,22 @@ From the repository root:
 ./run.sh
 ```
 
+### The game window
+
+Every screen is drawn for one window size: 160 columns by 51 rows.
+
+- **On Windows**, the game opens in its own Windows Terminal window of that size
+  when the one you started it from is smaller. To play in the window you are in,
+  add `--here`.
+- **On Linux and macOS**, the game asks the terminal to resize itself. Many do,
+  some don't.
+
+If the window is still too small, the game says how many columns and rows are
+missing before the title screen, and starts by itself once it fits. Making the
+text smaller (Ctrl and `-` in most terminals) is usually enough. You can also
+press Enter to play in the small window: every screen has a smaller version,
+down to 80x24.
+
 ### Startup options
 
 Put options after the script name or the executable, for example
@@ -88,6 +80,7 @@ Put options after the script name or the executable, for example
 
 | Option | Effect |
 |---|---|
+| `--here` | Play in this window instead of opening one of the right size |
 | `--no-color` | Turn colour off |
 | `--ascii` | Draw the race screens with plain ASCII characters |
 | `--saves <folder>` | Keep careers in another folder. Tutorial progress and crash logs go beside it |
@@ -99,7 +92,8 @@ begin a new career, **Load** to pick a saved career, or **Continue** to pick
 up the most recent one. Press any key to skip the lights-out intro.
 
 A new career starts with a short tutorial: Team HQ, the car, the staff, and a
-rehearsal race weekend that doesn't count. Press Esc at Team HQ to skip it;
+rehearsal race weekend that doesn't count, with practice, qualifying, the race
+strategy and the race. Press Esc at Team HQ to skip it;
 **Office ▸ Tutorial** plays it again later.
 
 ### Saved games
@@ -153,43 +147,16 @@ dotnet test tests/PaddockMaster.AcceptanceTests
 
 ## A look at the game
 
-These are the game's real screens. The pictures are from a 160x51 window, in a
-team's second season; the text ones are 80x24, three races into a career. Every
-screen fits both. Track maps and the car are drawn with braille characters. If a
-border in a text screen looks out of line here, it's the font your browser uses
-for braille; in a terminal they line up.
+These are the game's real screens, all from the second season of one career.
+Most are the full 160x51 window. The narrower pictures are the 80x24 versions of
+screens that show the same things at both sizes.
 
 ### Title screen
 
 <details>
 <summary>Show the title screen</summary>
 
-```text
-╔══════════════════════════════════════════════════════════════════════════════╗
-║            ____       _      ____    ____     ___     ____   _  __           ║
-║           |  _ \     / \    |  _ \  |  _ \   / _ \   / ___| | |/ /           ║
-║           | |_) |   / _ \   | | | | | | | | | | | | | |     | ' /            ║
-║           |  __/   / ___ \  | |_| | | |_| | | |_| | | |___  | . \            ║
-║           |_|     /_/   \_\ |____/  |____/   \___/   \____| |_|\_\           ║
-║                                                                              ║
-║                            M   A   S   T   E   R                             ║
-║                                                                              ║
-║                       ████   ████   ████   ████   ████                       ║
-║                       ████   ████   ████   ████   ████                       ║
-║                          LIGHTS OUT AND AWAY WE GO                           ║
-║                                                                              ║
-║                                  > CONTINUE                                  ║
-║                                    START                                     ║
-║                                    LOAD                                      ║
-║                                    EXIT                                      ║
-║                                                                              ║
-║                     VERSION 0.5.0   ·   UP/DOWN + ENTER                      ║
-║                                                                              ║
-║                                                                              ║
-║                                                                              ║
-║                                                                              ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-```
+![The title screen: the Paddock Master logo, five start lights and the menu](docs/images/title.png)
 
 </details>
 
@@ -216,39 +183,13 @@ for.
 <details>
 <summary>Show the Car tab</summary>
 
-```text
-╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · TEAM VIEW                     Northstar Racing · R9 545 500 ║
-║  ◀ DRIVERS  CAR  FACILITIES FINANCES SPONSORS STANDINGS CALENDAR HISTORY ▶   ║
-║ ──────────────────────────────────────────────────────────────────────────── ║
-║ CAR PROFILE · NR-01       vs avg rank     │ BEST TRACKS FOR THIS CAR     fit ║
-║ Straights    ▄▄▄▄▄▄▁▁▁▁ 63   -7    8th    │ SUZ ▄▄▄▄▄▄▄▁▁▁  65 Rd 4 · now    ║
-║ Fast corners ▄▄▄▄▄▄▄▁▁▁ 68   -2    6th    │ SIL ▄▄▄▄▄▄▁▁▁▁  64 Rd 1 · P18    ║
-║ Slow corners ▄▄▄▄▄▄▁▁▁▁ 62   -8    9th    │ BCN ▄▄▄▄▄▄▁▁▁▁  61 Rd 7 · mixed  ║
-║ Braking      ▄▄▄▄▄▄▁▁▁▁ 59  -10    10th   │ SPA ▄▄▄▄▄▄▁▁▁▁  59 Rd 3 · P9     ║
-║ Tyre care    ▄▄▄▄▄▄▄▁▁▁ 66   -4    8th    │ INT ▄▄▄▄▄▄▁▁▁▁  59 Rd 6 · mixed  ║
-║ Reliability  ▄▄▄▄▄▄▄▁▁▁ 71   -2    6th    │ MEL ▄▄▄▄▄▄▁▁▁▁  59 Rd 9 · slow   ║
-║ STRONG  nothing stands out                │ MNZ ▄▄▄▄▄▄▁▁▁▁  58 Rd 2 · P11    ║
-║ WEAK    braking, slow corners             │ AUS ▄▄▄▄▄▄▁▁▁▁  57 Rd 5 · heat   ║
-║ NEEDS   stronger brakes, front-end grip   │ BHR ▄▄▄▄▄▁▁▁▁▁  53 Rd10 · mixed  ║
-║                                           │ MTL ▄▄▄▄▄▁▁▁▁▁  47 Rd 8 · power  ║
-║ ─ SUGGESTED UPGRADES · staff and drivers ─┴───────────────────────────────── ║
-║ ▸ Grant · TD      Brakes v2a     Braking cost 0.10s a lap    braking +3      ║
-║   Brandt · aero   Front wing v2a Fast turns cost 0.03s a lap fast corners +2 ║
-║   Hassan · #1     Brakes v2a     "Locking up into hairpins"  braking +3      ║
-║   Nakamura · #2   Suspension v2a "No front end in hairpins"  slow corners +2 ║
-║ Grant, Hassan and Diaz all ask for Brakes v2a: R 450k, 3 races.              ║
-║ LEFT/RIGHT or 1-8 tab  UP/DOWN pick  ENTER develop  P parts  ESC back        ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-```
+![The Car tab: the car against the field, its best circuits and the upgrades asked for](docs/images/car.png)
 
 </details>
 
 The **Facilities** tab shows what each level of the factory and the wind tunnel
-gives and costs. In a window of 160x51 or more it also draws the building: what
-is built is solid, the level you can buy next is outlined in green, and the rest
-is dotted. Smaller windows shrink the picture, and 80x24 shows the levels as
-text.
+gives and costs, and draws the building: what is built is solid, the level you
+can buy next is outlined in green, and the rest is dotted.
 
 <details>
 <summary>Show the Facilities tab</summary>
@@ -258,9 +199,8 @@ text.
 </details>
 
 The **Calendar** tab lists every round with your results, beside a map of the
-selected circuit. A window of 108 columns or more adds how well each circuit
-suits your car, what it asks for, the part that could still be ready in time,
-and your record there.
+selected circuit, how well each circuit suits your car, what it asks for, the
+part that could still be ready in time, and your record there.
 
 <details>
 <summary>Show the Calendar tab</summary>
@@ -270,50 +210,31 @@ and your record there.
 </details>
 
 The **Sponsors** tab shows what the sponsor pays and when, and both targets the
-board has set. A window of 130x42 or more also draws the car with the sponsor's
-name on it and shows what each final place would pay.
+board has set. It draws the car with the sponsor's name on it and shows what each
+final place would pay.
 
-The **Standings** tab lists both championships. In a window of 130x32 or more it
-shows every finish of every driver, and the teams as cars on a track. From 44
-rows it adds the points by round, and the two rivals nearest to your best driver
-with the finish that would take you past the one ahead. Before the first race
-it compares the drivers by pace, or shows last season's final table.
+<details>
+<summary>Show the Sponsors tab</summary>
+
+![The Sponsors tab: the sponsor's deal, the car carrying their name, when the money comes and what each place pays](docs/images/sponsors.png)
+
+</details>
+
+The **Standings** tab lists both championships: every finish of every driver, the
+teams as cars on a track, the points by round, and the two rivals nearest to your
+best driver with the finish that would take you past the one ahead. Before the
+first race it compares the drivers by pace, or shows last season's final table.
 
 <details>
 <summary>Show the Standings tab</summary>
 
-```text
-╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · TEAM VIEW                     Northstar Racing · R9 545 500 ║
-║  ◀ DRIVERS CAR FACILITIES FINANCES SPONSORS  STANDINGS  CALENDAR HISTORY ▶   ║
-║ ──────────────────────────────────────────────────────────────────────────── ║
-║    # DRIVER        TEAM            PTS  GAP │   # CONSTRUCTOR      PTS   GAP ║
-║    1 Lina Laurent  Granite Racing   68    - │   1 Granite Racing   129     - ║
-║    2 Niko Berg     Granite Racing   61   -7 │   2 Jupiter GP        63   -66 ║
-║    3 Ruben Laurent Jupiter GP       37  -31 │   3 Comet Grand Pr…   48   -81 ║
-║    4 Elias Tanaka  Comet Grand Pr…  26  -42 │   4 Eclipse Motors…   33   -96 ║
-║    5 Sofia Okafor  Jupiter GP       26  -42 │   5 Bluebird Racing   28  -101 ║
-║    6 Luca Costa    Comet Grand Pr…  22  -46 │   6 Northstar Raci…    2  -127 ║
-║    7 Niko Costa    Eclipse Motors…  22  -46 │   7 Apex Motorsport    0  -129 ║
-║    8 Quinn Foster  Bluebird Racing  21  -47 │   8 Dynamic Racing     0  -129 ║
-║    9 Lina Tanaka   Eclipse Motors…  11  -57 │   9 Helix Motorspo…    0  -129 ║
-║   10 Zara Costa    Bluebird Racing   7  -61 │  10 Kestrel Racing     0  -129 ║
-║   11 Kai Nakamura  Northstar Raci…   2  -66 │                                ║
-║   12 Daniel Costa  Apex Motorsport   0  -68 │                                ║
-║   13 Sofia Berg    Apex Motorsport   0  -68 │                                ║
-║    …                                        │                                ║
-║   20 Idris Hassan  Northstar Raci…   0  -68 │                                ║
-║ Kai Nakamura is 5 points behind Zara Costa for P10.                          ║
-║ LEFT/RIGHT or 1-8 tab  ESC back                                              ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-```
+![The Standings tab: every finish of every driver, the teams, points by round and the nearest rivals](docs/images/standings.png)
 
 </details>
 
 The **Finances** tab shows what a race earns and costs on average this season,
-and the latest payments. A window of 108 columns or more adds a chart of the
-balance after each round with where it is heading, what the balance could buy
-and the money still to come.
+and the latest payments. A chart follows the balance after each round and where it
+is heading, beside what the balance could buy and the money still to come.
 
 <details>
 <summary>Show the Finances tab</summary>
@@ -322,9 +243,9 @@ and the money still to come.
 
 </details>
 
-The **History** tab lists every season of the career. A window of 107 columns or
-more adds your firsts, the circuits where the next win is most likely and a
-trophy cabinet, with a cup for each title and each circuit won.
+The **History** tab lists every season of the career, your firsts, the circuits
+where the next win is most likely and a trophy cabinet, with a cup for each title
+and each circuit won.
 
 <details>
 <summary>Show the History tab</summary>
@@ -341,62 +262,14 @@ upgrade for each. The driver market lists every free agent, quickest first.
 <details>
 <summary>Show the staff market</summary>
 
-```text
-╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · STAFF MARKET                  Northstar Racing · R9 545 500 ║
-║  WHO COULD MAKE THE TEAM BETTER                              BUDGET R 9,55M  ║
-║ ──────────────────────────────────────────────────────────────────────────── ║
-║  ROLE                 YOURS   BEST UPGRADE     RATING   WANTS     PAY NOW    ║
-║  Technical Director   75      Greta Kowalski   ~85 +10  R 26k     R 60k      ║
-║  Chief Aerodynamicist 81      Aisha Kowalski   ~87 +6   R 35k     R 128k     ║
-║  Vehicle Dynamics     82      none better                                    ║
-║  Powertrain           81      Amelie Novak     ~90 +9   R 36k     R 162k     ║
-║  Race Engineer        75/76   Tomas Moreau     ~87 +12  R 35k     R 50k      ║
-║  Head of Strategy     79      Jonas Achebe     ~86 +7   R 30k     R 53k      ║
-║  Pit Crew Chief       72      Kwame Rossi      ~88 +16  R 33k     R 134k     ║
-║  Tyre Performance     79      Kwame Ferreira   ~90 +11  R 36k     R 186k     ║
-║  Sporting Director    69      Mei Ivanova      ~88 +19  R 35k     R 81k      ║
-║  Chief Mechanic       83      Arjun Brandt     ~89 +6   R 34k     R 208k     ║
-║  Team Operations      vacant  Marta Ncube      ~78 +48  R 27k     R 90k      ║
-║  HR & Recruitment     70      Fatima Okoro     ~85 +15  R 30k     R 141k     ║
-║                                                                              ║
-║  Wants is per race. Pay now is release fee plus your person's severance.     ║
-║  A rating with ~ is a scouted guess: a better HR manager makes it exact.     ║
-║                                                                              ║
-║ UP/DOWN role  ENTER candidates  ESC back                                     ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-```
+![The staff market: twelve roles with your rating and the best upgrade for each](docs/images/staff-market.png)
 
 </details>
 
 <details>
 <summary>Show the driver market</summary>
 
-```text
-╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · DRIVER MARKET                 Northstar Racing · R9 545 500 ║
-║  DRIVER MARKET · 18 FREE AGENTS                                   SEATS 2/2  ║
-║ ──────────────────────────────────────────────────────────────────────────── ║
-║  NAME             PACE POTENTIAL WANTS       ┌─ FREE AGENT ────────────────┐ ║
-║  Mateo Rossi      67   63-82     R 83k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ Mateo      │ ║
-║  Priya Shah       67   63-82     R 83k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ Rossi      │ ║
-║  Ruben Rossi      66   62-78     R 83k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀            │ ║
-║  Jade Laurent     64   60-79     R 82k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ PACE 67    │ ║
-║  Sofia Costa      64   60-76     R 82k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ POTENTIAL  │ ║
-║  Leila Novak      62   58-77     R 81k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ 63-82      │ ║
-║  Andre Laurent    59   55-71     R 79k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ R 83k      │ ║
-║  Sofia Rossi      59   55-71     R 79k       │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ / race     │ ║
-║  Carla Reyes      56   52-71     R 78k       │                             │ ║
-║  Andre Walker     55   51-67     R 77k       │ vs Idris Hassan: -2 pace    │ ║
-║  Sara Kovacs      52   48-67     R 76k       │ vs Kai Nakamura: -13 pace   │ ║
-║  Nia Mensah       51   47-66     R 75k       │ Seats full: release first   │ ║
-║  Gabriel Silva    50   46-65     R 75k       └─────────────────────────────┘ ║
-║  Alex Mercer      47   43-62     R 73k                                       ║
-║  ▼ 4 more                                                                    ║
-║ Your seats are full: release a driver first (Team view, then ENTER).         ║
-║ UP/DOWN driver  ENTER make an offer  ESC back                                ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-```
+![The driver market: the free agents and a card for the selected one](docs/images/driver-market.png)
 
 </details>
 
@@ -408,31 +281,7 @@ car, and two development slots for new parts.
 <details>
 <summary>Show Car & parts</summary>
 
-```text
-╔══════════════════════════════════════════════════════════════════════════════╗
-║ PADDOCK MASTER · CAR & PARTS                   Northstar Racing · R9 545 500 ║
-║ PART      SPEC CONDITION     LEFT  RISK  │ POWER UNIT v1 · 4 races left      ║
-║ Power unit v1  ▄▄▄▄▄▄▁▁▁▁  58%   4  low  │                   ⢀⣀⡀             ║
-║ Gearbox    v1  ▄▄▄▄▄▄▄▁▁▁  68%   4  low  │               ⢀⣀⣀⣀⣼⣿⣷⡤⣄⣀⣀   ⡖⠒⠒⠒⢲ ║
-║ Front wing v1  ▄▄▄▄▄▄▄▁▁▁  74%   7  low  │      ⣰⣲⣶⣦⡤⠴⠒⠒⠒⠟⠚⠓⠓⠛⠛⢻⣿⣿⣿⣿⣯⡓⣶⣺⣶⣶⣤⣼ ║
-║ Rear wing  v1  ▄▄▄▄▄▄▄▄▁▁  75%   8  low  │  ⡖⠒⠚⡟⣽⣐⣗⣗⣧⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣬⣭⣭⣭⣭⣽⣟⣿⣽⣇⣿⣟⣻ ║
-║ Floor      v1  ▄▄▄▄▄▄▄▄▁▁  78%  10  low  │ ⠉⠉⠉⠉⠉⠈⠚⠛⠋⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠚⠓⠋   ║
-║ Suspension v1  ▄▄▄▄▄▄▄▁▁▁  68%   5  low  │ PERFORMANCE          ▸ key at SUZ ║
-║ Brakes     v1  ▄▄▄▄▄▄▄▁▁▁  69%   4  low  │ POWER   60 ▄▄▄▄▄▄▁▁▁▁             ║
-║ Cooling    v1  ▄▄▄▄▄▄▄▄▁▁  78%   8  low  │ AERO    70 ▄▄▄▄▄▄▄▁▁▁ ▸           ║
-║ ERS        v1  ▄▄▄▄▄▄▄▁▁▁  65%   5  low  │ CHASSIS 62 ▄▄▄▄▄▄▁▁▁▁ ▸           ║
-║                                          │ RELIAB  71 ▄▄▄▄▄▄▄▁▁▁             ║
-║ ─────────────────────────────────────────┴────────────────────────────────── ║
-║ IN DEVELOPMENT                                                     SLOTS 0/2 ║
-║ free slot   start a project to use it                                        ║
-║ free slot   start a project to use it                                        ║
-║ ──────────────────────────────────────────────────────────────────────────── ║
-║  ▶ START PROJECT    Replace (R)   Part detail (D)   Back                     ║
-║                                                                              ║
-║                                                                              ║
-║ ARROWS move  ENTER select  R replace  D detail  ESC back                     ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-```
+![Car and parts: nine parts with condition and risk, the x-ray of the car and the development slots](docs/images/car-parts.png)
 
 </details>
 
@@ -445,7 +294,7 @@ Q2. In practice the drivers say what is wrong with the car, and **Setup** works 
 it.
 
 <details>
-<summary>Show qualifying (in a terminal without images)</summary>
+<summary>Show qualifying</summary>
 
 ![Qualifying: the circuit, the timing with the drop zone, and the order menu](docs/images/qualifying.png)
 
@@ -459,37 +308,6 @@ what one click either way would do, the race forecast, and two ready ways to lea
 the car: `W` towards rain, `D` towards a dry race.
 
 ![Car setup: seven sliders, the part being changed lit on the car, and the effect against the crew's setup](docs/images/car-setup.png)
-
-<details>
-<summary>Show car setup at 80x24</summary>
-
-```text
- CAR SETUP · AUSTIN                                                   race: dry
-┌─ SETTINGS ───────────────────────────────────────────────────────────────────┐
-│                  1 IDRIS HASSAN                2 SARA KOVACS                 │
-│ ► Front wing    ────━━●━━─  7                 ─────━●━──  7                  │
-│   Rear wing     ────━━●━━─  7                 ──────━●━─  8                  │
-│   Suspension    ━━━●━─────  medium 4          ────━●━───  medium 6           │
-│   Ride height   ──━━●━━───  29 mm             ────━●━───  30 mm              │
-│   Gearing       ━━━━●━────  medium 5          ━━●━━─────  short 3            │
-│   Brake bias    ──━━━━●───  56.0% F           ───━●━────  55.0% F            │
-│   Tyre pressure ●━━───────  22.0 psi          ──━●━─────  22.6 psi           │
-│   ━━ best range  ● in range  ● outside it  ○ the crew's                      │
-└──────────────────────────────────────────────────────────────────────────────┘
-┌─ IDRIS HASSAN · SET BY THE CREW ─────────────────────────────────────────────┐
-│ NOW         nothing changed yet                                              │
-│ ◄ 6         Straight +1.2  Fast -0.3  Wear +0.8%  Wet +0.20s                 │
-│ ► 8         Straight -1.2  Fast +0.3  Wear -0.8%  Wet -0.20s                 │
-│ Front wing: left for faster straights; right for grip, tyre life             │
-│ Practice is close: 5 to 9. More laps narrow it.                              │
-│ W Wet lean: both wings 1 more, suspension 2 softer, ride height +1           │
-│ D Dry lean: both wings 1 less, tyre pressure +1                              │
-└──────────────────────────────────────────────────────────────────────────────┘
-
- ARROWS change  TAB car  C copy  W/D lean  L load  S save  R crew's  ENTER done
-```
-
-</details>
 
 ### Race strategy
 
@@ -506,10 +324,10 @@ order: pit stops, pace, battery, fuel mix, battles and team orders. Nothing is
 typed. Questions from the radio are answered with `Y` or `N`.
 
 The race opens on the map: the circuit with every car on it and your two cars
-below it, and on the right the timing, with strategy and the radio below. The
-circuit is a model seen from a corner, with kerbs, stands and trees, and `F3`
-moves the camera beside your selected car (at 1x and 2x) and back. From
-126x44 the battles and the weather are on this screen too.
+below it, with the timing, the strategy, the radio, the battles and the weather
+around them. The circuit is a model seen from a corner, with kerbs, stands and
+trees, and `F3` moves the camera beside your selected car (at 1x and 2x) and
+back.
 
 ![The camera beside your own car, with a small map of the circuit](docs/images/race-follow.png)
 
@@ -524,32 +342,7 @@ Small windows without images, `--ascii` and `--no-color` show the flat map.
 This is the flat map at 80x24, with the **Pit** list of the order menu open and
 the engineer's question above it:
 
-```text
-LAP 12/28 S3 [####------]  00:18:06  SPEED 1x  ● VSC  ▸F1 RACE  F2 WALL
-╭─MAP · AUSTIN─────────────────────────────────╮╭─TIMING · 6 OF 20─────────────╮
-│                                        ⢀••⠤⣤ ││   P DRIVER          GAP TYR  │
-│                                •1⣀⣠••••⠉ ⢀•⠃ ││   1 Felix Becker LEADER H11  │
-│                    ⢀⣀⣀•⣀⠤⠤⠤⠖⠒⠚⠉⠉⠁       ⣰⠋   ││   3 Ben Ito       +14.7 H11  │
-│        STADIUM  ⢾⡉⠉⠉                  ⢠⠞⠁    ││  ►4 Idris Hassan  +15.3 H11  │
-│              ⢰⡓⢦⡀⠹⣄    ⢀•⣄⣀⡀ ⢀⡴⠋••2⠤•⠚⠁      ││   5 Jade Laurent  +17.4 H11  │
-│     ⢀⣠⠤⣄      ⠳⡄⠳⠤•   ⢠⠏   ⠉⠉⠉               ││  13 Daniel Costa  +30.8 H11  │
-│ ⢀⡤⠖⠋⠉  ⠈⢳⡀     ⢹    ⢀⣠⠞ ESSES                ││ ►14 Sara Kovacs   +32.0 H11  │
-│ ⠘⠲⣄      ⠙⢦⣀⢀⣀⡤⠏   ⢀⠏                        │╰──────────────────────────────╯
-│   ⠈⠑⢦⡀      ⠉   ⢀⣠⠖⠋                         │╭─STRATEGY─────────────────────╮
-│      ⠉⠲⣄      ⢠⠞⠉                            ││ PLAN 1 stop L12, hards  P3   │
-│        ⠈⠙▮⡀   ⢸                              ││ NEXT pit window open  to L12 │
-│           ⠈⠳⣄⡀⠘⡆                             │╰──────────────────────────────╯
-│              ⠙⠦⠼ TURN 1                      │╭─RADIO 2 NEW──────────────────╮
-│ 1 2 you  • field  SC safety car  F3 follow   ││ L11 ENG > Idris Hassan       │
-╰──────────────────────────────────────────────╯│ Box this lap? Virtual safety │
-╭─YOUR CARS────────────────────────────────────╮│ car: a stop costs 12s        │
-│ 1 I. HASSAN   P4 ▲2 H 11L ▄▄▄▁▁ 47kg STD     ││ instead of 20s.              │
-│ 2 SARA KOVACS P14 H 11L ▄▄▄▁▁ 46kg STD       ││                              │
-╰──────────────────────────────────────────────╯╰──────────────────────────────╯
-╭ CAR 1  Box this lap?                   Y  Box this lap (Hard)   N  Stay out  ╮
-│ CAR 1 > PIT THIS LAP ↑↓   Soft   Medium  ▸Hard   Inter   Wet   Cancel stop   │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
+![The race at 80x24: the flat map, timing, strategy, radio and the Pit list](docs/images/race-flat.png)
 
 `F2` is the pit wall: every number behind the race on one screen.
 
@@ -579,31 +372,7 @@ Help is one key away: `?` at Team HQ and in a race.
 <details>
 <summary>Show the help index</summary>
 
-```text
-╔══════════════════════════════════════════════════════════════════════════════╗
-║ HELP                                                                         ║
-║                                                                              ║
-║  > Race keys                     help keys                                   ║
-║    Tutorial race                 help tutorial                               ║
-║    Race orders                   help commands                               ║
-║    Pit stops                     help pit                                    ║
-║    Weather and wet tyres         help weather                                ║
-║    Race control and flags        help racecontrol                            ║
-║    Pace modes                    help pace                                   ║
-║    Battery and fuel mix          help battery                                ║
-║    Team orders                   help orders                                 ║
-║    Team radio                    help radio                                  ║
-║    Practice and qualifying       help sessions                               ║
-║    Race strategy                 help plans                                  ║
-║    Speed, pause and skip         help speed                                  ║
-║    The track picture             help picture                                ║
-║    The race screens              help screen                                 ║
-║    Timing columns                help timing                                 ║
-║    Your cars                     help car                                    ║
-║                                                                              ║
-║ UP/DOWN choose  ENTER open  ESC close                                        ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-```
+![The help index](docs/images/help.png)
 
 </details>
 
@@ -611,11 +380,11 @@ Help is one key away: `?` at Team HQ and in a race.
 
 ### Team HQ
 
-Team HQ is the home screen. It runs in one fixed amber frame the size of your
-terminal, redrawn in place so nothing scrolls away. The top shows the next
-event, your budget, the calendar strip and the championship. When there is
-money for three more races or fewer, the budget box says so in red. In a bigger
-window there is also a map of the next track, your car and the tables.
+Team HQ is the home screen. It runs in one fixed amber frame, redrawn in place so
+nothing scrolls away. The top shows the next event, your budget, the calendar
+strip and the championship, over a map of the next track, your car and the
+tables. When there is money for three more races or fewer, the budget box says so
+in red.
 
 Under them, the green bar is the next step of the season (set up the team,
 start the season, practice, qualifying, the race, then the next round). The
@@ -687,9 +456,7 @@ Driver deals run one to three seasons, counting the current one. Extend a deal
 from the Drivers tab (Enter); the driver asks for at least the market rate for
 their pace. Releasing a driver costs half the wages left on the deal. The
 **History** tab lists every season of the career, and the calendar goes back
-through past seasons. In a window of 107 columns or more it also shows your
-firsts, the circuits where the next win is most likely and a trophy cabinet
-with a cup for each title and circuit; a low window lists the trophies instead.
+through past seasons.
 
 ### Race length
 
@@ -923,21 +690,21 @@ when the car completes the lap it is on, so a call made before the car finishes
 sector 3 still boxes this lap. Once the next sector begins, a
 call cannot be cancelled.
 
-### Terminal sizes
+### Smaller windows
 
-Every race screen fits any terminal from 80x24 up. A bigger terminal gives
-the map a bigger circuit and more timing rows; from 126x44 the race view shows
-the whole field, the battles and the weather round it. The pit wall (F2) keeps the same seven panels at every size:
-a short panel shows its most important lines, and a bigger terminal adds the
-speed trace, the plan bars, the rain chart and more timing columns. At about
-120x40 the whole field fits. Below 80x24 a message asks you to resize.
+The [full window](#the-game-window) is 160x51. If you play in a smaller one, every
+screen still works, down to 80x24, but shows less:
 
-When the field does not fit, the timing table always shows the leader and
-your cars, then the cars nearest yours.
+- **The race** (`F1`) keeps the map, the timing, the strategy, the radio and your
+  cars. The battles and the weather need 126x44.
+- **The pit wall** (`F2`) keeps all seven panels and shortens them.
+- **The timing table** always shows the leader and your cars, then the cars
+  nearest yours.
+- **The management screens** leave out charts and drawings, and show the part you
+  are working on.
 
-The management screens also grow with the window. Car setup and race strategy
-show everything at once from about 150x47; smaller windows show the part you are
-working on.
+Below 80x24 the race asks you to make the window larger. A window bigger than
+160x51 leaves the extra space empty.
 
 ### Help
 
@@ -1023,7 +790,7 @@ are plans, and details may change.
 - **Harness** (`src/PaddockMaster.Harness`): repeatable race runs with results
   in SQLite.
 - **Tests** (`tests/PaddockMaster.Tests`): rules, saves, races, and screens
-  rendered at 80x24.
+  rendered at several window sizes.
 - **Acceptance tests** (`tests/PaddockMaster.AcceptanceTests`): whole journeys
   played on the real program.
 

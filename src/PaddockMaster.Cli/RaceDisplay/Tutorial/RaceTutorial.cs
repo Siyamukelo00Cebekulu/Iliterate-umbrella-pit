@@ -15,6 +15,7 @@ namespace PaddockMaster.Cli.RaceDisplay.Tutorial;
 /// setup change, and <see cref="LapWorthFinishing"/> whether the lap a car is
 /// on would make the cut (null with no lap to judge).
 /// <see cref="StopCallCar"/> is the car the engineer is asking to bring in,
+/// <see cref="PlannedStop"/> the next stop of the race plan,
 /// <see cref="RaceDone"/> how much of the race has been run, 0 to 1, and
 /// <see cref="Menu"/> the order menu as it is drawn, null while it is closed.
 /// </summary>
@@ -38,7 +39,11 @@ public sealed record TutorialSignals(
     double RaceDone = 0,
     IReadOnlyList<int>? RetiredCars = null,
     int MenuOpens = 0,
-    OrderMenuView? Menu = null);
+    OrderMenuView? Menu = null,
+    PlannedStopSignal? PlannedStop = null);
+
+/// <summary>A stop the race plan has waiting, and whether it is only a lap away.</summary>
+public sealed record PlannedStopSignal(int Car, int Lap, bool Near);
 
 /// <summary>What car 1 needs before the crew can change its setup.</summary>
 public enum SetupStage
@@ -327,8 +332,18 @@ public sealed class RaceTutorial
                 "and the engineer asks in the bar over the order line. Give it a few laps."
             },
             "Watch the race. {8x}, under {Race} in the menu, gets there sooner.",
-            (_, now) => now.StopCallCar is not null || now.PitCalls > 0 || now.RaceDone >= LatestStopLesson,
-            PausesRace: false),
+            (_, now) => now.StopCallCar is not null || now.PitCalls > 0 ||
+                (now.PlannedStop is PlannedStopSignal stop ? stop.Near : now.RaceDone >= LatestStopLesson),
+            PausesRace: false,
+            Live: (step, now) => now.PlannedStop is not PlannedStopSignal stop ? step : step with
+            {
+                Title = "WAIT FOR THE STOP",
+                Lines = new[]
+                {
+                    $"Your plan brings car {stop.Car} in on lap {stop.Lap}: see its orders in {{YOUR CARS}}.",
+                    "The radio says when the stop is a lap away, and you can still change it."
+                }
+            }),
         PitStops,
         new TutorialStep(
             "YOU'RE READY",
@@ -343,8 +358,8 @@ public sealed class RaceTutorial
     };
 
     /// <summary>
-    /// The stop the engineer asks for. When none was asked for by late in the
-    /// race, the card practises the call instead and takes it back at once,
+    /// The stop the engineer asks for, or the one the race plan makes by itself.
+    /// When there is neither by late in the race, the card practises the call instead and takes it back at once,
     /// because a stop nobody needs costs the race.
     /// </summary>
     private static readonly TutorialStep PitStops = new(
@@ -356,9 +371,9 @@ public sealed class RaceTutorial
         },
         "Press `Y` to box, or `N` to stay out.",
         (start, now) => start.PitCalls > 0 || RunningCar(now) is null ||
-            (start.StopCallCar is null
-                ? now.PitCalls > 0 && now.OpenPitCar is null
-                : now.PitCalls > 0 || now.StopCallCar is null),
+            (start.StopCallCar is not null ? now.PitCalls > 0 || now.StopCallCar is null
+                : start.PlannedStop is not null ? now.PitCalls > 0 || !now.Paused
+                : now.PitCalls > 0 && now.OpenPitCar is null),
         Live: LivePitStops,
         FollowsOn: true);
 
@@ -368,6 +383,19 @@ public sealed class RaceTutorial
         if (now.StopCallCar is not null)
         {
             return step;
+        }
+
+        if (now.PlannedStop is PlannedStopSignal stop)
+        {
+            return step with
+            {
+                Lines = new[]
+                {
+                    $"Car {stop.Car} boxes at the end of lap {stop.Lap}, as you planned: about 20s for fresh",
+                    "tyres and a full tank. {Cancel stop}, under {Pit} in the menu, calls it off."
+                },
+                Task = "Press `SPACE` to race on and let it come in."
+            };
         }
 
         int car = now.OpenPitCar ?? RunningCar(now) ?? now.SelectedCar;

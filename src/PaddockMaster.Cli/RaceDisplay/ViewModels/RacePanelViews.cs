@@ -6,6 +6,8 @@ namespace PaddockMaster.Cli.RaceDisplay;
 /// One of the player's cars. A null value is one the race has not given yet.
 /// <see cref="FuelSpareKg"/> is what would be left at the next planned stop, or the flag.
 /// </summary>
+/// <param name="PlannedStopLap">The lap the race plan's stop is on, while it can still be called off.</param>
+/// <param name="PlannedStopNear">Whether that stop is a lap away: the radio has said so.</param>
 public sealed record OwnCarView(
     string DriverName,
     TyreCompound? TyreCompound,
@@ -21,7 +23,9 @@ public sealed record OwnCarView(
     string? Orders,
     int? CarNumber = null,
     int? GridPosition = null,
-    bool StopPending = false);
+    bool StopPending = false,
+    int? PlannedStopLap = null,
+    bool PlannedStopNear = false);
 
 /// <summary>Strategy for the selected car.</summary>
 public sealed record RaceStrategyView(

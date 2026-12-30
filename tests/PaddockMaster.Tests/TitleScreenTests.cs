@@ -230,6 +230,21 @@ public sealed class TitleScreenTests
         Assert.Equal(24, lines.Length);
     }
 
+    [Fact]
+    public void AtTheGamesOwnSizeTheFrameFillsTheWindowWithTheTitleInItsMiddle()
+    {
+        var console = new TestConsole().Width(160).Height(51);
+        new TitleScreen(console, new ScriptedKeys(new[] { Key(ConsoleKey.Enter) }), "0.5.0", animate: false).Run(new[] { Career }, _ => false);
+
+        string[] lines = console.Output[console.Output.LastIndexOf('╔')..].Split('\n')
+            .Select(line => line.TrimEnd('\r'))
+            .Where(line => line.Length > 0)
+            .ToArray();
+        Assert.Equal(51, lines.Length);
+        Assert.Equal(160, lines[0].Length);
+        Assert.InRange(Array.FindIndex(lines, line => line.Contains("CONTINUE", StringComparison.Ordinal)), 20, 32);
+    }
+
     private static TitleSelection Run(IReadOnlyList<SaveSlotInfo> slots, params ConsoleKeyInfo[] keys)
     {
         return Create(out _, keys).Run(slots, _ => false);

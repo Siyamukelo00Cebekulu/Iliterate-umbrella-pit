@@ -451,6 +451,9 @@ public sealed class RaceSimulationSession : IRaceSession
         string? stance = car.Stance is BattleStance.Attack or BattleStance.Defend
             ? car.Stance.Value.ToString().ToLowerInvariant()
             : null;
+        int? planned = car.Retired
+            ? null
+            : stops.Where(call => call.Command is PitCommand { Plan: StopPlan.Planned }).Select(call => (int?)call.ApplyAtTick).FirstOrDefault();
         return new OwnCarView(
             DriverName: car.DriverName ?? "Unknown driver",
             TyreCompound: car.Tyre,
@@ -470,7 +473,9 @@ public sealed class RaceSimulationSession : IRaceSession
                 : string.Join(", ", new[] { stance, Box(ifRain: false), Box(ifRain: true) }.Where(order => order is not null)),
             CarNumber: CarNumberOrNull(car.DriverName),
             GridPosition: car.StartingPosition,
-            StopPending: stops.Length > 0);
+            StopPending: stops.Length > 0,
+            PlannedStopLap: planned is int tick ? LapOfTick(tick) : null,
+            PlannedStopNear: planned - _simulation.CurrentTick <= RaceSimulation.SectorsPerLap + 1);
     }
 
     /// <summary>Stops queued for a car: the player's calls and those of the race plan.</summary>

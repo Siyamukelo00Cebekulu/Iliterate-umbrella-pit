@@ -207,6 +207,27 @@ public sealed class RaceTutorialTests
         Assert.Equal(TutorialRequest.Resume, tutorial.Update(late with { RetiredCars = new[] { 1, 2 } }));
     }
 
+    [Fact]
+    public void WithAPlanThePitLessonIsAboutTheStopThePlanMakes()
+    {
+        RaceTutorial tutorial = PitLesson();
+        // Late in the race, but the plan's stop is still to come: practising one would take its place.
+        TutorialSignals waiting = Signals(ticks: 51) with { RaceDone = 0.7, PlannedStop = new PlannedStopSignal(2, 20, Near: false) };
+        Assert.Equal(TutorialRequest.None, tutorial.Update(waiting));
+        Assert.Equal("WAIT FOR THE STOP", tutorial.Card!.Title);
+        Assert.Contains("car 2 in on lap 20", tutorial.Card.Lines[0]);
+
+        TutorialSignals near = waiting with { Ticks = 57, PlannedStop = new PlannedStopSignal(2, 20, Near: true) };
+        Assert.Equal(TutorialRequest.Pause, tutorial.Update(near));
+        near = near with { Paused = true };
+        Assert.Equal(TutorialRequest.None, tutorial.Update(near));
+        Assert.Equal("Press `SPACE` to race on and let it come in.", tutorial.Card!.Task);
+        Assert.All(tutorial.Card.Lines, line => Assert.True(TutorialCard.Plain(line).Length <= 76, line));
+
+        tutorial.Update(near with { Paused = false });
+        Assert.True(tutorial.IsFinished);
+    }
+
     private static RaceTutorial PitLesson() =>
         new(RaceTutorial.DefaultSteps().SkipWhile(step => step.Title != "WAIT FOR THE CALL").Take(2).ToArray());
 
@@ -320,6 +341,33 @@ public sealed class RaceTutorialTests
         // In a wet race the engineer can ask before the card that waits for the question is due.
         static IEnumerable<string> ButTheWait(IEnumerable<string> titles) => titles.Where(title => title != "WAIT FOR THE CALL");
         Assert.Equal(ButTheWait(host.Tutorial.Steps.Select(step => step.Title)), ButTheWait(seen));
+    }
+
+    [Fact]
+    public async Task WithPlansOnTheCarsEveryStepIsStillReachedAndThePlannedStopIsMade()
+    {
+        var plans = new RaceViewer.TutorialPlans(RaceViewer.TutorialLaps, 1);
+        foreach (StrategyCar car in plans.Board().Cars)
+        {
+            Assert.True(plans.Set(car.DriverName, car.Plan with { StopLap = 16, NextTyre = TyreCompound.Hard }).Succeeded);
+        }
+
+        var console = new TestConsole().Width(120).Height(30);
+        PitWallScreenHost? host = null;
+        var seen = new List<string>();
+        host = CreateHost(
+            console,
+            1,
+            () => Follow(host!, seen),
+            raceAlone: () => host?.Tutorial?.Current?.Title == "YOU'RE READY",
+            plans: plans.Chosen);
+
+        await host.RunAsync(1).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(host.Tutorial!.IsFinished);
+        Assert.Contains("WAIT FOR THE STOP", console.Output);
+        Assert.Contains("let it come in", console.Output);
+        Assert.Contains("TUTORIAL · 11/11 · YOU'RE READY", console.Output);
     }
 
     [Fact]
@@ -539,9 +587,10 @@ public sealed class RaceTutorialTests
         int seed,
         Func<ConsoleKeyInfo?> nextKey,
         Func<bool> raceAlone,
-        IReadOnlyList<TutorialStep>? steps = null)
+        IReadOnlyList<TutorialStep>? steps = null,
+        IReadOnlyDictionary<string, CarStrategy>? plans = null)
     {
-        RaceSimulationSession session = RaceViewer.CreateTutorialSession(RaceViewer.TutorialLaps, seed);
+        RaceSimulationSession session = RaceViewer.CreateTutorialSession(RaceViewer.TutorialLaps, seed, plans);
         bool alone = false;
         var clock = new LockstepRaceClock(
             () => session.IsFinished,

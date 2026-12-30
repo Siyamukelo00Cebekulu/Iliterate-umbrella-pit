@@ -19,7 +19,7 @@ public static class HelpBrowser
         overlay.Open(topic);
         int width = Math.Max(40, console.Profile.Width);
         // One line short of the terminal so the frame never scrolls it.
-        int height = Math.Clamp(console.Profile.Height - 1, 12, 40);
+        int height = Math.Clamp(console.Profile.Height - 1, 12, GameWindow.Height);
         console.Clear(true);
         console.Live(new AmberTint(overlay.Build(width, height), !theme.NoColor)).Start(context =>
         {
