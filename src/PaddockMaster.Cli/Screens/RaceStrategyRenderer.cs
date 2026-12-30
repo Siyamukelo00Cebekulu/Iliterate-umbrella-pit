@@ -15,6 +15,7 @@ public static class RaceStrategyRenderer
 {
     private const int WideWidth = 150;
     private const int WideHeight = 46;
+    private const int WideKeyRows = 3;
     private const int LeftWidth = 102;
     private const int MaximumWidth = 160;
     private const int LabelWidth = 15;
@@ -23,19 +24,20 @@ public static class RaceStrategyRenderer
 
     /// <summary>The whole screen, exactly <paramref name="height"/> lines.</summary>
     /// <param name="practised">Whether practice was run, for the weekend's steps.</param>
+    /// <param name="keys">Whether the keys and notes are at the foot; the tutorial's card has them instead.</param>
     public static IReadOnlyList<string> Build(
-        Theme theme, StrategyBoard board, StrategyFocus focus, string note, bool practised, int width, int height)
+        Theme theme, StrategyBoard board, StrategyFocus focus, string note, bool practised, int width, int height, bool keys = true)
     {
-        IReadOnlyList<string> lines = width >= WideWidth && height >= WideHeight
-            ? Wide(theme, board, focus, note, practised, Math.Min(width, MaximumWidth), height)
-            : Compact(theme, board, focus, note, Math.Min(width, 120), height);
+        IReadOnlyList<string> lines = width >= WideWidth && height >= WideHeight - (keys ? 0 : WideKeyRows)
+            ? Wide(theme, board, focus, note, practised, Math.Min(width, MaximumWidth), height, keys)
+            : Compact(theme, board, focus, note, Math.Min(width, 120), height, keys);
         return lines.Concat(Enumerable.Repeat(string.Empty, Math.Max(0, height - lines.Count))).Take(height).ToArray();
     }
 
     // ---- The full board --------------------------------------------------------
 
     private static IReadOnlyList<string> Wide(
-        Theme theme, StrategyBoard board, StrategyFocus focus, string note, bool practised, int width, int height)
+        Theme theme, StrategyBoard board, StrategyFocus focus, string note, bool practised, int width, int height, bool showKeys)
     {
         string mark = theme.Ascii ? "ok" : "✓";
         string Done(string step, bool done) => theme.Muted(done ? $"{step} {mark}" : step);
@@ -47,7 +49,7 @@ public static class RaceStrategyRenderer
                 width - 2)
         };
         int right = width - LeftWidth - 3;
-        int body = height - 1 - 3;
+        int body = height - 1 - (showKeys ? WideKeyRows : 0);
         StrategyCar chosen = board.Cars[focus.Car];
         var left = new List<string>();
         left.AddRange(Box(theme, $"READY PLANS{Dot(theme)}TIMES FOR {Surname(chosen).ToUpperInvariant()}", ReadyPlans(theme, board, focus), LeftWidth));
@@ -65,6 +67,10 @@ public static class RaceStrategyRenderer
         side.AddRange(Box(theme, "WHAT RIVALS MAY DO", RivalsPanel(theme, board, right - 4), right));
         side.AddRange(Box(theme, "ENGINEER", Fill(Engineer(theme, board, right - 4, body - side.Count - 2), body - side.Count - 2), right));
         lines.AddRange(TextBlocks.Side(left.Take(body).ToArray(), side.Take(body).ToArray(), LeftWidth));
+        if (!showKeys)
+        {
+            return lines;
+        }
 
         string Key(string key, string what) => $"{theme.Header(key)} {theme.Muted(what)}";
         string keys = string.Join("   ", Key("TAB", "next choice"), Key(theme.Ascii ? "LEFT/RIGHT" : "◄ ►", "change"), Key("N", "no stop"),
@@ -464,7 +470,8 @@ public static class RaceStrategyRenderer
     // ---- The compact layout ------------------------------------------------------
 
     /// <summary>One car at a time, the ready plans above it; more panels as the terminal gets taller.</summary>
-    private static IReadOnlyList<string> Compact(Theme theme, StrategyBoard board, StrategyFocus focus, string note, int width, int height)
+    private static IReadOnlyList<string> Compact(
+        Theme theme, StrategyBoard board, StrategyFocus focus, string note, int width, int height, bool showKeys)
     {
         int wide = width - 1;
         int inner = wide - 4;
@@ -522,16 +529,21 @@ public static class RaceStrategyRenderer
             Box(theme, "WHAT RIVALS MAY DO", RivalsPanel(theme, board, inner), wide)
         };
         (string head, Func<string, string> ink, _, _) = Both(theme, board);
-        const int Footer = 2;
-        bool together = height - Footer - lines.Count - extras[0].Count >= 1;
+        int footer = showKeys ? 2 : 0;
+        bool together = height - footer - lines.Count - extras[0].Count >= 1;
         foreach (IReadOnlyList<string> extra in extras)
         {
             // The two-car line below stands in for its panel when there is no room.
-            if (lines.Count + extra.Count + Footer + 1 <= height)
+            if (lines.Count + extra.Count + footer + 1 <= height)
             {
                 lines.AddRange(extra);
                 together &= !ReferenceEquals(extra, extras[2]);
             }
+        }
+
+        if (!showKeys)
+        {
+            return lines;
         }
 
         if (note.Length > 0)

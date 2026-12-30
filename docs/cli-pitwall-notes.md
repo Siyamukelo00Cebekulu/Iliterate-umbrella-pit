@@ -80,3 +80,9 @@ is missing until it fits or the player presses Enter, and the compact layouts ta
 over. `LockedOutput` caps what Spectre sees at 160x51, so a larger window never
 stretches a screen. Nothing changes the player's terminal settings: a profile with
 smaller text was tried and Windows Terminal then ignored the size asked for.
+
+The strategy screen has its own lessons (`StrategyTutorial`), shown in the tutorial
+race and the rehearsal weekend before the grid. The card takes the place of the key
+line, so the whole board stays in view, and the plans made there are used in that
+race and never saved. If a planned stop comes before the engineer has asked for one,
+the race tutorial's pit lesson explains that stop instead (`TutorialSignals.PlannedStop`).

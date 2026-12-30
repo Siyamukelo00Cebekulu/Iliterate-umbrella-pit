@@ -638,6 +638,48 @@ public sealed class FirstSessionTests : IDisposable
         Assert.True(host.IsPaused);
     }
 
+    [Theory]
+    [InlineData(SessionKind.Practice, "SEND A CAR OUT", 1, "Press `UP` for a run of two laps.")]
+    [InlineData(SessionKind.Practice, "SEND A CAR OUT", 2, "Press `ENTER` on {Soft}.")]
+    [InlineData(SessionKind.Qualifying, "SET A LAP", 1, "Press `ENTER` on {Soft}.")]
+    [InlineData(SessionKind.Qualifying, "BOTH CARS", 1, "Press `ENTER` on {Soft}.")]
+    public void WithTheRunListOpenTheCardSaysUpAndDownSetTheLaps(SessionKind kind, string title, int laps, string task)
+    {
+        TutorialStep step = (kind == SessionKind.Practice ? FirstSessionTutorial.PracticeSteps() : FirstSessionTutorial.QualifyingSteps())
+            .Single(item => item.Title == title);
+        var menu = new PaddockMaster.Cli.RaceDisplay.Commands.OrderMenuView(
+            $"RUN {laps} LAPS", new[] { "Soft", "Medium", "Hard" }, 0, Counts: true, List: "Run", Count: laps);
+        var now = new TutorialSignals(
+            9, true, title == "BOTH CARS" ? 2 : 1, PaddockMaster.Cli.RaceDisplay.Layouts.PitWallScreenFocus.PitWall, false, 1, 0, 0, 0, Menu: menu);
+
+        TutorialStep card = step.Live!(step, now);
+
+        Assert.Equal(task, card.Task);
+        Assert.Contains("`UP`", card.Lines[0]);
+        Assert.Contains("`DOWN`", card.Lines[0]);
+        Assert.All(card.Lines, line => Assert.True(TutorialCard.Plain(line).Length <= 76, line));
+    }
+
+    [Theory]
+    [InlineData(SessionKind.Practice)]
+    [InlineData(SessionKind.Qualifying)]
+    public void TheOrderLineNamesTheKeysForTheLapsOfARun(SessionKind kind)
+    {
+        TrackSession track = CreateSession(startSeason: true).CreateRehearsal().CreateTrackSession(kind, simulate: false);
+        var menu = new PaddockMaster.Cli.RaceDisplay.Commands.OrderMenu();
+        var build = PaddockMaster.Cli.RaceDisplay.Commands.OrderMenu.ForSession(track.GetSnapshot(), 1);
+        menu.Open();
+        menu.Handle(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false), build);
+        menu.Handle(new ConsoleKeyInfo('\0', ConsoleKey.UpArrow, false, false, false), build);
+
+        // The room the order line has at 80 columns.
+        string line = Spectre.Console.Markup.Remove(PaddockMaster.Cli.RaceDisplay.Commands.OrderMenu.Draw(new Theme(), menu.View(build)!, 68));
+
+        Assert.Contains("RUN 2 LAPS", line);
+        Assert.Contains("↑↓ laps", line);
+        Assert.True(line.Length <= 68, line);
+    }
+
     [Fact]
     public void BoxAsksFirstWhenAQualifyingLapIsOnForTheCut()
     {

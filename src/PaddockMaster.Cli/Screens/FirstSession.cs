@@ -230,7 +230,7 @@ public sealed class FirstSessionTutorial
 
     private static readonly string[] RaceWhy =
     {
-        "The race from your rehearsal grid: pace, tyres, pit calls and radio.",
+        "Plan the race first, then run it: pace, tyres, pit calls and radio.",
         "When it ends, the season's own weekend unlocks and counts for points."
     };
 
@@ -285,12 +285,16 @@ public sealed class FirstSessionTutorial
             "SEND A CAR OUT",
             new[]
             {
-                "Every order is in one menu and goes to the picked car: car 1 now. In {Run},",
-                "`UP` and `DOWN` set the laps. Laps build setup and teach tyres."
+                "Every order is in one menu and goes to the picked car: car 1 now. {Run} asks",
+                "how many laps and on which tyre. Laps build setup and teach tyres."
             },
             MenuGuide.Start("Run"),
             (_, now) => now.PitCalls > 0,
-            Live: MenuGuide.To("Run"),
+            Live: (step, now) => SetLaps(step, now, tryIt: true, new[]
+            {
+                "`UP` adds a lap to the run and `DOWN` takes one off: see {the order line}.",
+                "Three laps on one tyre are enough to learn how long it lasts."
+            }),
             FollowsOn: true),
         new TutorialStep(
             "PACE",
@@ -373,7 +377,7 @@ public sealed class FirstSessionTutorial
             },
             MenuGuide.Start("Run"),
             (_, now) => now.PitCalls > 0,
-            Live: MenuGuide.To("Run"),
+            Live: (step, now) => SetLaps(step, now, tryIt: false, QualifyingLaps),
             FollowsOn: true),
         new TutorialStep(
             "BOTH CARS",
@@ -384,7 +388,7 @@ public sealed class FirstSessionTutorial
             },
             "Press `2` to pick car 2.",
             (_, now) => now.SecondCarCalls > 0,
-            Live: MenuGuide.To("Run", car: 2)),
+            Live: (step, now) => SetLaps(step, now, tryIt: false, QualifyingLaps, car: 2)),
         new TutorialStep(
             "READ THE LAP",
             new[]
@@ -412,6 +416,26 @@ public sealed class FirstSessionTutorial
             (start, now) => now.Ticks >= start.Ticks + 2 * RaceTutorial.TicksBetweenSteps,
             PausesRace: false)
     };
+
+    private static readonly string[] QualifyingLaps =
+    {
+        "`UP` and `DOWN` set the laps of the run, one or two: see {the order line}.",
+        "A second lap is one more try before coming in, on tyres a lap older."
+    };
+
+    /// <summary>
+    /// A card that sends a car out. Once the {Run} list is open it explains the
+    /// laps, and with <paramref name="tryIt"/> asks for a lap more before the tyre.
+    /// </summary>
+    private static TutorialStep SetLaps(TutorialStep step, TutorialSignals now, bool tryIt, string[] laps, int? car = null)
+    {
+        step = step with { Task = MenuGuide.NextKey(now, "Run", car: car) };
+        return now.Menu is not { List: "Run" } menu ? step : step with
+        {
+            Lines = laps,
+            Task = tryIt && menu.Count < 2 ? "Press `UP` for a run of two laps." : step.Task
+        };
+    }
 
     /// <summary>The setup card when car 1 needs another order before the crew can work on it.</summary>
     private static TutorialStep Order(TutorialStep step, TutorialSignals now, string why, string order) =>

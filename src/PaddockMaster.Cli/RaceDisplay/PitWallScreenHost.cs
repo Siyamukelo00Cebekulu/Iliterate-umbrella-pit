@@ -449,6 +449,7 @@ public sealed class PitWallScreenHost
             Volatile.Read(ref _secondCarCalls),
             OpenPitCar: _commandController.CarWithOpenPitCall(Volatile.Read(ref _ticks)),
             StopCallCar: CarAskedToStop(_lastView),
+            PlannedStop: NextPlannedStop(_lastView),
             RaceDone: _lastView is { TotalLaps: > 0 } view ? view.CurrentLap / (double)view.TotalLaps : 0,
             RetiredCars: RetiredCars(_lastView),
             MenuOpens: Volatile.Read(ref _menuOpens),
@@ -470,6 +471,13 @@ public sealed class PitWallScreenHost
         view is not null && PitWallScreenRenderer.PendingCall(view) is { AsksForStop: true } call
             ? view.OwnCars?.FirstOrDefault(car => car.DriverName == call.Recipient)?.CarNumber
             : null;
+
+    /// <summary>The first stop the race plan has waiting for either car.</summary>
+    private static PlannedStopSignal? NextPlannedStop(RaceView? view) => view?.OwnCars?
+        .Where(car => car is { PlannedStopLap: not null, CarNumber: not null })
+        .OrderBy(car => car.PlannedStopLap)
+        .Select(car => new PlannedStopSignal(car.CarNumber!.Value, car.PlannedStopLap!.Value, car.PlannedStopNear))
+        .FirstOrDefault();
 
     private static int[] RetiredCars(RaceView? view) => view?.OwnCars?
         .Where(car => view.TimingRows?.Any(row => row.DriverName == car.DriverName && row.PitStatus == "Retired") == true)

@@ -566,11 +566,13 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             case "Demo race":
             case "Run demo race":
             {
-                // A guided race away from the career: it starts paused at 1x
+                // A guided race away from the career: the plan first, then the
+                // race. It starts paused at 1x
                 // and the tutorial teaches the speed command itself.
                 ClearScreen();
-                await new RaceViewer().RunAsync(RaceViewer.TutorialLaps, session.State.Seed, 1, theme);
-                screen.SetStatus("Tutorial race over. It does not count for your career.");
+                screen.SetStatus(await new RaceViewer().RunAsync(RaceViewer.TutorialLaps, session.State.Seed, 1, theme)
+                    ? "Tutorial race over. It does not count for your career."
+                    : "The tutorial race is there whenever you want it.");
                 break;
             }
             case "Car & parts":
@@ -1632,12 +1634,13 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             target.Execute(new RunTrackSessionCommand(SessionKind.Qualifying, Simulate: true));
         }
 
-        // The tutorial teaches the race itself, so its cars start without a plan.
-        if (rehearsal is null && target.GetStrategyBoard() is not null)
+        // The tutorial has lessons on the strategy screen too; its plans are never saved.
+        if (target.GetStrategyBoard() is not null)
         {
             GameState beforePlans = target.State;
-            bool go = RaceStrategyScreen.Run(AnsiConsole.Console, new ConsoleKeyReader(), theme, target);
-            if (!ReferenceEquals(target.State, beforePlans))
+            bool go = RaceStrategyScreen.Run(AnsiConsole.Console, new ConsoleKeyReader(), theme, target,
+                tutorial: rehearsal is null ? null : new PaddockMaster.Cli.RaceDisplay.Tutorial.StrategyTutorial());
+            if (rehearsal is null && !ReferenceEquals(target.State, beforePlans))
             {
                 SaveCareer();
             }

@@ -16,6 +16,7 @@ internal static class MenuKeys
     private const char Right = '→';
     private const char Left = '←';
     private const char Up = '↑';
+    private const char Down = '↓';
 
     /// <summary>An order in the race, in the menu's own words, such as <c>pit in 3 hard</c>.</summary>
     public static string Race(string order) => Pick(order, OrderMenu.ForRace(
@@ -55,6 +56,7 @@ internal static class MenuKeys
         Right => new ConsoleKeyInfo('\0', ConsoleKey.RightArrow, false, false, false),
         Left => new ConsoleKeyInfo('\0', ConsoleKey.LeftArrow, false, false, false),
         Up => new ConsoleKeyInfo('\0', ConsoleKey.UpArrow, false, false, false),
+        Down => new ConsoleKeyInfo('\0', ConsoleKey.DownArrow, false, false, false),
         _ => new ConsoleKeyInfo(character, character switch
         {
             '\r' => ConsoleKey.Enter,
@@ -76,6 +78,8 @@ internal static class MenuKeys
             "ESC" => ToKey('\u001b'),
             "RIGHT" => ToKey(Right),
             "LEFT" => ToKey(Left),
+            "UP" => ToKey(Up),
+            "DOWN" => ToKey(Down),
             "F1" => new ConsoleKeyInfo('\0', ConsoleKey.F1, false, false, false),
             "F2" => new ConsoleKeyInfo('\0', ConsoleKey.F2, false, false, false),
             string key => ToKey(key.Single())
