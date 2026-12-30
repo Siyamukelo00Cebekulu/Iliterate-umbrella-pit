@@ -35,9 +35,10 @@ internal sealed class GamePlayer : IDisposable
         string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
         string game = Path.Combine(AppContext.BaseDirectory, "PaddockMaster.Cli.dll");
         _screen = new TerminalScreen(columns, rows, Send);
+        // "--here": a test plays in its own terminal, never in a window on the desktop.
         _terminal = string.IsNullOrEmpty(executable)
-            ? PseudoTerminal.Start(dotnet, new[] { game, "--saves", saves }, columns, rows)
-            : PseudoTerminal.Start(executable, new[] { "--saves", saves }, columns, rows);
+            ? PseudoTerminal.Start(dotnet, new[] { game, "--saves", saves, "--here" }, columns, rows)
+            : PseudoTerminal.Start(executable, new[] { "--saves", saves, "--here" }, columns, rows);
         _reader = new Thread(ReadOutput) { IsBackground = true };
         _reader.Start();
     }
@@ -115,6 +116,13 @@ internal sealed class GamePlayer : IDisposable
         }
 
         throw Failed($"Could not reach \"{label}\" with the arrow keys.");
+    }
+
+    /// <summary>Plays on in a window smaller than the game, after it has said what is missing.</summary>
+    public void PlayInASmallWindow()
+    {
+        See("MAKE ROOM FOR THE PIT WALL", $"{_screen.Columns} of 160");
+        Send(Enter);
     }
 
     public void SeeItClose()

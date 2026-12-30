@@ -70,3 +70,13 @@ seed, so they are not saved. An AI car keeps to its plan until its tyres are 25%
 past their life, a safety car offers a cheap stop (always taken when fuel makes a
 stop certain and a full tank reaches the flag), or the weather changes. The
 board shows the engineer's own guess at four rivals, not the plans themselves.
+
+The game is drawn for one window, 160x51 (`GameWindow`): the size at which every
+large layout is complete. On Windows `GameWindow.TryOpen` starts the game again in a
+Windows Terminal window of that size when the one it was started from is smaller;
+the new process gets `--here`, so it never does so twice. Elsewhere the terminal is
+asked to resize itself. If the window is still smaller, `WindowFitScreen` shows what
+is missing until it fits or the player presses Enter, and the compact layouts take
+over. `LockedOutput` caps what Spectre sees at 160x51, so a larger window never
+stretches a screen. Nothing changes the player's terminal settings: a profile with
+smaller text was tried and Windows Terminal then ignored the size asked for.

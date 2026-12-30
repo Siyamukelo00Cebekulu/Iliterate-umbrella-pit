@@ -43,28 +43,32 @@ public static class BootSequence
         };
     }
 
-    /// <summary>Every frame of the sequence, as lines of markup <see cref="Width"/> wide.</summary>
-    public static IEnumerable<IReadOnlyList<string>> Frames(GameSnapshot snapshot, Theme theme)
+    /// <summary>Every frame of the sequence, as <paramref name="height"/> lines of markup <paramref name="width"/> wide.</summary>
+    public static IEnumerable<IReadOnlyList<string>> Frames(GameSnapshot snapshot, Theme theme, int width = Width, int height = Height)
     {
         // Power on: a bright line across the middle that opens to the full frame.
         for (int frame = 0; frame <= OpenFrames; frame++)
         {
-            int half = (Height - 2) * frame / (OpenFrames * 2);
-            yield return Frame(theme, Array.Empty<string>(), half);
+            int half = (height - 2) * frame / (OpenFrames * 2);
+            yield return Frame(theme, Array.Empty<string>(), half, width, height);
         }
 
         IReadOnlyList<string> report = Report(snapshot);
         int total = report.Sum(line => line.Length);
         for (int typed = 0; typed <= total + CharactersPerFrame; typed += CharactersPerFrame)
         {
-            yield return Frame(theme, Typed(report, typed), (Height - 2) / 2);
+            yield return Frame(theme, Typed(report, typed), (height - 2) / 2, width, height);
         }
     }
 
     /// <summary>Plays the sequence; returns early when <paramref name="skip"/> says a key was pressed.</summary>
     public static void Play(IAnsiConsole console, GameSnapshot snapshot, Theme theme, Func<bool> skip, Action<TimeSpan> sleep)
     {
-        IReadOnlyList<string>[] frames = Frames(snapshot, theme).ToArray();
+        IReadOnlyList<string>[] frames = Frames(
+            snapshot,
+            theme,
+            Math.Clamp(console.Profile.Width, Width, GameWindow.Width),
+            Math.Clamp(console.Profile.Height - 1, Height, GameWindow.Height)).ToArray();
         console.Live(Render(frames[0], theme)).Start(context =>
         {
             foreach (IReadOnlyList<string> frame in frames)
@@ -107,27 +111,29 @@ public static class BootSequence
     }
 
     /// <summary>The frame opened <paramref name="half"/> rows above and below the middle, with the typed text inside.</summary>
-    private static IReadOnlyList<string> Frame(Theme theme, IReadOnlyList<string> text, int half)
+    private static IReadOnlyList<string> Frame(Theme theme, IReadOnlyList<string> text, int half, int width, int height)
     {
-        int middle = Height / 2;
+        int middle = height / 2;
+        // The text keeps its place in the middle of a wider frame.
+        int indent = 2 + (width - Width) / 2;
         int top = middle - half - 1;
         int bottom = middle + half + 1;
         (char h, char v, char tl, char tr, char bl, char br) = theme.Ascii
             ? ('=', '|', '+', '+', '+', '+')
             : ('═', '║', '╔', '╗', '╚', '╝');
         int textTop = middle - 6;
-        var lines = new List<string>(Height);
-        for (int row = 0; row < Height; row++)
+        var lines = new List<string>(height);
+        for (int row = 0; row < height; row++)
         {
             if (half == 0 && row == middle)
             {
-                lines.Add(theme.Header(new string(h, Width)));
+                lines.Add(theme.Header(new string(h, width)));
             }
             else if (half > 0 && (row == top || row == bottom))
             {
                 lines.Add(Markup.Escape(row == top
-                    ? tl + new string(h, Width - 2) + tr
-                    : bl + new string(h, Width - 2) + br));
+                    ? tl + new string(h, width - 2) + tr
+                    : bl + new string(h, width - 2) + br));
             }
             else if (half > 0 && row > top && row < bottom)
             {
@@ -135,11 +141,11 @@ public static class BootSequence
                 string inner = index >= 0 && index < text.Count
                     ? Style(theme, index, text[index])
                     : string.Empty;
-                lines.Add(Markup.Escape(v.ToString()) + "  " + TextBlocks.PadMarkup(inner, Width - 4) + Markup.Escape(v.ToString()));
+                lines.Add(Markup.Escape(v.ToString()) + new string(' ', indent) + TextBlocks.PadMarkup(inner, width - 2 - indent) + Markup.Escape(v.ToString()));
             }
             else
             {
-                lines.Add(new string(' ', Width));
+                lines.Add(new string(' ', width));
             }
         }
 

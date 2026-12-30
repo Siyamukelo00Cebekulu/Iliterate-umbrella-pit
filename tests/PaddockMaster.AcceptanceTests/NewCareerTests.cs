@@ -14,6 +14,7 @@ public sealed class NewCareerTests
         // The smallest terminal the game supports.
         using (var game = new GamePlayer(career.Saves, 80, 24))
         {
+            game.PlayInASmallWindow();
             game.See("START", "EXIT");
             game.Choose("START");
             game.See("NAME YOUR TEAM");
@@ -81,6 +82,7 @@ public sealed class NewCareerTests
 
         using (var game = new GamePlayer(career.Saves, 80, 24))
         {
+            game.PlayInASmallWindow();
             game.See("CONTINUE");
             game.Choose("CONTINUE");
             game.See("TEAM HQ", TeamName, "ROUND 2 OF 10", "PRACTICE · ");

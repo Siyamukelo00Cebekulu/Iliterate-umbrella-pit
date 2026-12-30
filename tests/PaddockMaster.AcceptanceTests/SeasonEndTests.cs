@@ -17,6 +17,7 @@ public sealed class SeasonEndTests
 
         using (var game = new GamePlayer(career.Saves, 120, 30))
         {
+            game.PlayInASmallWindow();
             game.See("CONTINUE");
             game.Choose("CONTINUE");
             game.See("ROUND 10 OF 10");

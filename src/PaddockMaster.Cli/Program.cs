@@ -17,13 +17,17 @@ if (!Console.IsOutputRedirected)
     Console.OutputEncoding = System.Text.Encoding.UTF8;
 }
 
+// The screens are drawn for one window size, so the game opens its own window.
+if (GameWindow.TryOpen(args))
+{
+    Console.WriteLine($"Paddock Master is open in its own window. To play in this one, start it with {GameWindow.HereOption}.");
+    return 0;
+}
+
 MoneyFormat.Use(System.Globalization.CultureInfo.CurrentCulture);
 
 PitWallDisplayOptions displayOptions = PitWallDisplayOptions.Parse(args);
-if (displayOptions.NoColor)
-{
-    AnsiConsole.Console = displayOptions.CreateConsole();
-}
+AnsiConsole.Console = displayOptions.CreateConsole();
 
 // The race can be drawn in real pixels where the terminal shows images.
 PixelScreen? pixels = null;
@@ -55,6 +59,16 @@ AppDomain.CurrentDomain.UnhandledException += (_, crash) => Environment.Exit(Rep
 string contentPath = Path.Combine(AppContext.BaseDirectory, "content", "name-pools.json");
 NamePools pools = ContentLoader.LoadNamePools(contentPath);
 HelpContent helpContent = HelpContent.Load(HelpContent.DefaultPath);
+if (!Console.IsOutputRedirected && !Console.IsInputRedirected)
+{
+    if (!GameWindow.Fits(Console.WindowWidth, Console.WindowHeight))
+    {
+        GameWindow.AskForSize(Console.Out);
+    }
+
+    WindowFitScreen.Run(AnsiConsole.Console, new ConsoleKeyReader());
+}
+
 var titleScreen = new TitleScreen(
     AnsiConsole.Console,
     new ConsoleKeyReader(),

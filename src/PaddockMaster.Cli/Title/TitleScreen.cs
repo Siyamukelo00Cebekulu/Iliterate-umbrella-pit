@@ -18,12 +18,12 @@ public sealed record ExitSelection : TitleSelection;
 /// <summary>
 /// The amber title screen: FIGlet logo, a lights-out start sequence, and the
 /// Continue / Start / Load / Exit menu with its new-career and load screens.
-/// Everything is drawn inside one fixed 80x24 double-line frame.
+/// Everything is drawn in the middle of one double-line frame as large as the game.
 /// </summary>
 public sealed class TitleScreen
 {
-    public const int ScreenWidth = 80;
-    public const int ScreenHeight = 24;
+    /// <summary>The rows the screens are laid out in; a higher frame has them in its middle.</summary>
+    private const int ContentHeight = 24;
     public const int MaxTeamNameLength = 24;
     private const int LightCount = 5;
     private const string MasterLine = "M   A   S   T   E   R";
@@ -494,9 +494,10 @@ public sealed class TitleScreen
 
     private Panel Frame(IRenderable body)
     {
-        int width = Math.Min(ScreenWidth, Math.Max(20, _console.Profile.Width));
-        int height = Math.Min(ScreenHeight, Math.Max(10, _console.Profile.Height));
-        return new Panel(body)
+        int width = Math.Clamp(_console.Profile.Width, 20, GameWindow.Width);
+        int height = Math.Clamp(_console.Profile.Height, 10, GameWindow.Height);
+        int above = Math.Max(0, (height - ContentHeight) / 2);
+        return new Panel(new Padder(body, new Padding(0, above, 0, 0)))
         {
             Border = BoxBorder.Double,
             BorderStyle = new Style(RetroPalette.Amber),
