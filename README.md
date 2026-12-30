@@ -803,3 +803,16 @@ Design notes:
 - CLI and Core gaps: [docs/cli-core-gaps.md](docs/cli-core-gaps.md)
 - Pit-wall notes: [docs/cli-pitwall-notes.md](docs/cli-pitwall-notes.md)
 - What affects a race, measured: [docs/race-impact.md](docs/race-impact.md)
+
+## Licence
+
+Paddock Master is released under the [MIT licence](LICENSE). You may use, change,
+share and sell it, as long as you keep the copyright notice.
+
+It includes work by others, also under the MIT licence:
+
+- The circuit outlines come from
+  [f1-circuits](https://github.com/bacinger/f1-circuits), copyright (c) 2019-2025
+  Tomislav Bacinger.
+- The screens are drawn with
+  [Spectre.Console](https://github.com/spectreconsole/spectre.console).
