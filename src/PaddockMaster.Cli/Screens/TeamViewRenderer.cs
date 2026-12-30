@@ -23,14 +23,13 @@ public enum TeamTab
 /// </summary>
 public sealed class TeamViewRenderer
 {
-    /// <summary>Rows of each standings table, before your own drivers are added.</summary>
-    private const int StandingsRows = 10;
-
     private readonly Theme _theme;
     private readonly CarViewRenderer _car;
     private readonly CalendarView _calendar;
     private readonly FacilitiesView _facilities;
     private readonly FinancesView _finances;
+    private readonly SponsorsView _sponsors;
+    private readonly StandingsView _standings;
     private readonly CareerHistoryView _history;
 
     public TeamViewRenderer(Theme theme)
@@ -40,6 +39,8 @@ public sealed class TeamViewRenderer
         _calendar = new CalendarView(theme);
         _facilities = new FacilitiesView(theme);
         _finances = new FinancesView(theme);
+        _sponsors = new SponsorsView(theme);
+        _standings = new StandingsView(theme);
         _history = new CareerHistoryView(theme);
     }
 
@@ -91,7 +92,9 @@ public sealed class TeamViewRenderer
         CarProfileSnapshot? car = null,
         IReadOnlyList<CircuitOutlookSnapshot>? outlook = null,
         FinanceOutlookSnapshot? money = null,
-        CareerOutlookSnapshot? career = null)
+        CareerOutlookSnapshot? career = null,
+        SponsorOutlookSnapshot? sponsor = null,
+        StandingsOutlookSnapshot? standings = null)
     {
         var lines = new List<string> { TabStrip(tab, width) };
         TeamSnapshot? team = snapshot.Team;
@@ -112,8 +115,8 @@ public sealed class TeamViewRenderer
                 : _car.Body(car, team.Development?.NextCircuit, selected, width, height > 0 ? height - lines.Count : 0),
             TeamTab.Facilities => _facilities.Body(team, selected, width, height - lines.Count),
             TeamTab.Finances => _finances.Body(snapshot, money, width, height - lines.Count),
-            TeamTab.Sponsors => Sponsors(snapshot, width, height - lines.Count),
-            TeamTab.Standings => Standings(snapshot, width, height - 2),
+            TeamTab.Sponsors => _sponsors.Body(snapshot, sponsor, width, height - lines.Count),
+            TeamTab.Standings => _standings.Body(snapshot, standings, width, height - lines.Count),
             TeamTab.History => _history.Body(snapshot, width, height > 0 ? height - lines.Count : 0, career),
             _ => _calendar.Body(CalendarView.Seasons(snapshot), selected, width, height > 0 ? height - lines.Count : 0, outlook)
         });
@@ -126,7 +129,9 @@ public sealed class TeamViewRenderer
         TeamTab tab,
         int selected,
         CarProfileSnapshot? car = null,
-        IReadOnlyList<CircuitOutlookSnapshot>? outlook = null)
+        IReadOnlyList<CircuitOutlookSnapshot>? outlook = null,
+        SponsorOutlookSnapshot? sponsor = null,
+        StandingsOutlookSnapshot? standings = null)
     {
         TeamSnapshot? team = snapshot.Team;
         if (team is null)
@@ -165,19 +170,9 @@ public sealed class TeamViewRenderer
             case TeamTab.Finances:
                 return FinancesView.Advice(snapshot);
             case TeamTab.Sponsors:
-            {
-                SponsorSnapshot? open = team.Sponsors?.FirstOrDefault(sponsor => !sponsor.Paid);
-                if (snapshot.Season is not null && !Raced(snapshot))
-                {
-                    return "Nothing is won or lost yet: the targets count from the first race.";
-                }
-
-                return open is null
-                    ? "Every sponsor has paid."
-                    : $"{open.Name} pays {CarPartsRenderer.Money(open.PaymentAmount)} once you {LowerFirst(open.ObjectiveDescription)}.";
-            }
+                return SponsorsView.Advice(snapshot, sponsor);
             case TeamTab.Standings:
-                return StandingsAdvice(snapshot);
+                return StandingsView.Advice(snapshot, standings);
             case TeamTab.History:
                 return CareerHistoryView.Advice(snapshot);
             default:
@@ -480,105 +475,7 @@ public sealed class TeamViewRenderer
     /// <summary>How many more races the balance pays for at the season's rate.</summary>
     internal static int RacesCovered(GameSnapshot snapshot) => snapshot.Team?.Finances?.Season?.RacesCovered ?? int.MaxValue;
 
-    // ---- Sponsors and objectives ----------------------------------------
-
-    private IEnumerable<string> Sponsors(GameSnapshot snapshot, int width, int height)
-    {
-        TeamSnapshot team = snapshot.Team!;
-        int constructors = ConstructorsPlace(snapshot);
-        var lines = new List<string> { " " + _theme.Header("SPONSORS") };
-        const int nameWidth = 20;
-        const int paysWidth = 12;
-        const int statusWidth = 16;
-        int needsWidth = Math.Max(10, width - 1 - nameWidth - paysWidth - statusWidth);
-        lines.Add(" " + _theme.Muted(Pad("NAME", nameWidth) + Pad("PAYS", paysWidth) + Pad("NEEDS", needsWidth) + "STATUS"));
-        foreach (SponsorSnapshot sponsor in team.Sponsors ?? Array.Empty<SponsorSnapshot>())
-        {
-            string status = sponsor.Paid ? _theme.Good(_theme.Ascii ? "paid" : "✓ paid")
-                : !Raced(snapshot) ? Markup.Escape($"target: top {sponsor.MinimumPosition}")
-                : sponsor.ObjectiveMet ? _theme.Good(_theme.Ascii ? "met, will pay" : "✓ met, will pay")
-                : _theme.Bad(_theme.Ascii ? "not met" : "✗ not met");
-            lines.Add(" " + Markup.Escape(
-                Pad(Fit(sponsor.Name, nameWidth - 1), nameWidth) +
-                Pad(CarPartsRenderer.Money(sponsor.PaymentAmount), paysWidth) +
-                Pad(Fit(sponsor.ObjectiveDescription, needsWidth - 1), needsWidth)) + status);
-        }
-
-        if (team.Sponsors is not { Count: > 0 })
-        {
-            lines.Add(" " + _theme.Muted("No sponsors signed."));
-        }
-
-        lines.Add(string.Empty);
-        lines.Add(" " + _theme.Header("SEASON TARGETS"));
-        SeasonSnapshot? season = snapshot.Season;
-        if (season is null)
-        {
-            lines.Add(" " + _theme.Muted("Targets are set when the season starts."));
-            return lines;
-        }
-
-        int bestDriver = BestDriverPlace(snapshot);
-        lines.Add(Target("Constructors", season.ConstructorsTargetPosition, constructors, width));
-        lines.Add(Target("Best driver", season.Objective.MaximumFinalPosition, bestDriver, width));
-        lines.Add(string.Empty);
-        string outcome = season.Outcome switch
-        {
-            SeasonOutcome.Won => "Season won. " + (season.OutcomeExplanation ?? string.Empty),
-            SeasonOutcome.Lost => "Season lost. " + (season.OutcomeExplanation ?? string.Empty),
-            _ => "Meet both targets by the final round to win the season."
-        };
-        lines.Add(" " + _theme.Muted(Fit(outcome.Trim(), width - 1)));
-        lines.AddRange(TargetTable(snapshot, season, width, height - lines.Count - 1));
-        return lines;
-    }
-
-    /// <summary>
-    /// For a taller window: the constructors' table with a line under the
-    /// place the board asks for, so the gap to the target can be seen.
-    /// </summary>
-    private IEnumerable<string> TargetTable(GameSnapshot snapshot, SeasonSnapshot season, int width, int rows)
-    {
-        ChampionshipStandingSnapshot[] table = season.ConstructorStandings.ToArray();
-        int target = season.ConstructorsTargetPosition;
-        // The box, its heading and the target line take four rows.
-        if (rows < table.Length + 4)
-        {
-            yield break;
-        }
-
-        bool raced = Raced(snapshot);
-        int inner = width - 5;
-        var body = new List<string> { _theme.Muted($"{"#",3}  {Pad("CONSTRUCTOR", 26)}{"POINTS",6}") };
-        for (int index = 0; index < table.Length; index++)
-        {
-            string row = $"{(raced ? (index + 1).ToString() : "-"),3}  {Pad(Fit(table[index].Name, 25), 26)}{table[index].Points,6}";
-            body.Add(table[index].Name == snapshot.Team?.Name ? _theme.Good(row) : Markup.Escape(row));
-            if (index + 1 == target)
-            {
-                string label = $" target P{target} ";
-                char dash = _theme.Ascii ? '-' : '─';
-                body.Add(_theme.Muted(new string(dash, 3)) + _theme.Header(label) + _theme.Muted(new string(dash, Math.Max(0, Math.Min(37, inner) - 3 - label.Length))));
-            }
-        }
-
-        yield return string.Empty;
-        foreach (string line in Box(_theme.Header("WHO STANDS BETWEEN YOU AND THE TARGET"), body, width - 1))
-        {
-            yield return " " + line;
-        }
-    }
-
-    private string Target(string name, int target, int now, int width)
-    {
-        string nowText = now <= 0 ? "--" : $"P{now}";
-        bool onTrack = now > 0 && now <= target;
-        string state = now <= 0 ? _theme.Muted("no races yet")
-            : onTrack ? _theme.Good("on track")
-            : _theme.Bad($"{now - target} place{(now - target == 1 ? string.Empty : "s")} short");
-        return " " + Markup.Escape(Pad(name, 15)) + _theme.Muted("target ") + _theme.Header(Pad($"P{target}", 5)) +
-            _theme.Muted("now ") + (onTrack ? _theme.Good(Pad(nowText, 6)) : Markup.Escape(Pad(nowText, 6))) + state;
-    }
+    // ---- Places ----------------------------------------------------------
 
     internal static int ConstructorsPlace(GameSnapshot snapshot)
     {
@@ -589,136 +486,13 @@ public sealed class TeamViewRenderer
         return index + 1;
     }
 
-    private static int BestDriverPlace(GameSnapshot snapshot)
+    internal static int BestDriverPlace(GameSnapshot snapshot)
     {
         ChampionshipStandingSnapshot[] table = snapshot.Season is { } season && Raced(snapshot)
             ? season.DriverStandings.ToArray()
             : Array.Empty<ChampionshipStandingSnapshot>();
         int index = Array.FindIndex(table, standing => standing.TeamName == snapshot.Team?.Name);
         return index + 1;
-    }
-
-    // ---- Standings -------------------------------------------------------
-
-    private IEnumerable<string> Standings(GameSnapshot snapshot, int width, int height = 0)
-    {
-        SeasonSnapshot? season = snapshot.Season;
-        if (season is null)
-        {
-            return new[] { " " + _theme.Muted("The standings start with the season.") };
-        }
-
-        string team = snapshot.Team!.Name;
-        bool raced = Raced(snapshot);
-        ChampionshipStandingSnapshot[] drivers = season.DriverStandings.ToArray();
-        ChampionshipStandingSnapshot[] constructors = season.ConstructorStandings.ToArray();
-        // Each name column gets what its longest name needs; the longest give way when that is too much.
-        int Longest(IEnumerable<string> names, int least) => Math.Max(least, names.Select(name => name.Length).DefaultIfEmpty(0).Max());
-        int[] widths =
-        {
-            Longest(drivers.Select(standing => standing.Name), 11),
-            Longest(drivers.Select(standing => standing.TeamName), 10),
-            Longest(constructors.Select(standing => standing.Name), 12)
-        };
-        while (widths.Sum() > Math.Max(33, width - 33))
-        {
-            widths[Array.IndexOf(widths, widths.Max())]--;
-        }
-
-        (int driverWidth, int teamWidth, int constructorWidth) = (widths[0], widths[1], widths[2]);
-        int leaderDrivers = drivers.FirstOrDefault()?.Points ?? 0;
-        int leaderConstructors = constructors.FirstOrDefault()?.Points ?? 0;
-
-        var left = new List<string>
-        {
-            _theme.Muted($"{"#",3} {Pad("DRIVER", driverWidth)} {Pad("TEAM", teamWidth)} {"PTS",3} {"GAP",4}")
-        };
-        // Nobody has a place before the first race.
-        string Place(int index) => raced ? (index + 1).ToString() : "-";
-        string DriverRow(int index)
-        {
-            ChampionshipStandingSnapshot standing = drivers[index];
-            string gap = index == 0 || !raced ? "-" : $"-{leaderDrivers - standing.Points}";
-            string row = $"{Place(index),3} {Pad(Fit(standing.Name, driverWidth), driverWidth)} " +
-                $"{Pad(Fit(standing.TeamName, teamWidth), teamWidth)} {standing.Points,3} {gap,4}";
-            return standing.TeamName == team ? _theme.Good(row) : Markup.Escape(row);
-        }
-
-        // Fill the rows the screen has (one is the header); when the field is
-        // longer, keep room for "…" and your own drivers below the cut.
-        int room = height > 1 ? Math.Max(StandingsRows, height - 1) : StandingsRows;
-        int shown = Math.Min(room, drivers.Length);
-        int[] OwnBelow(int cut) => Enumerable.Range(cut, Math.Max(0, drivers.Length - cut))
-            .Where(index => drivers[index].TeamName == team)
-            .ToArray();
-        int[] ownBelow = OwnBelow(shown);
-        while (ownBelow.Length > 0 && shown > 1 && shown + 1 + ownBelow.Length > room)
-        {
-            shown--;
-            ownBelow = OwnBelow(shown);
-        }
-
-        for (int index = 0; index < shown; index++)
-        {
-            left.Add(DriverRow(index));
-        }
-
-        if (ownBelow.Length > 0)
-        {
-            left.Add(_theme.Muted(_theme.Ascii ? "  ..." : "  …"));
-            left.AddRange(ownBelow.Select(DriverRow));
-        }
-
-        var right = new List<string>
-        {
-            _theme.Muted($"{"#",3} {Pad("CONSTRUCTOR", constructorWidth)} {"PTS",4} {"GAP",5}")
-        };
-        for (int index = 0; index < Math.Min(Math.Max(StandingsRows + 2, room), constructors.Length); index++)
-        {
-            ChampionshipStandingSnapshot standing = constructors[index];
-            string gap = index == 0 || !raced ? "-" : $"-{leaderConstructors - standing.Points}";
-            string row = $"{Place(index),3} {Pad(Fit(standing.Name, constructorWidth), constructorWidth)} {standing.Points,4} {gap,5}";
-            right.Add(standing.Name == team ? _theme.Good(row) : Markup.Escape(row));
-        }
-
-        int leftWidth = 3 + 1 + driverWidth + 1 + teamWidth + 1 + 3 + 1 + 4;
-        string bar = _theme.Muted(_theme.Ascii ? " | " : " │ ");
-        var lines = new List<string>();
-        for (int row = 0; row < Math.Max(left.Count, right.Count); row++)
-        {
-            string a = row < left.Count ? left[row] : string.Empty;
-            string b = row < right.Count ? right[row] : string.Empty;
-            lines.Add(" " + PadMarkup(a, leftWidth) + bar + b);
-        }
-
-        return lines;
-    }
-
-    private static string? StandingsAdvice(GameSnapshot snapshot)
-    {
-        ChampionshipStandingSnapshot[] drivers = snapshot.Season?.DriverStandings.ToArray() ??
-            Array.Empty<ChampionshipStandingSnapshot>();
-        int best = Array.FindIndex(drivers, standing => standing.TeamName == snapshot.Team?.Name);
-        if (best < 0)
-        {
-            return null;
-        }
-
-        if (!Raced(snapshot))
-        {
-            return "Places count from the first race.";
-        }
-
-        if (best == 0)
-        {
-            return $"{drivers[0].Name} leads the drivers' championship.";
-        }
-
-        ChampionshipStandingSnapshot ahead = drivers[best - 1];
-        int gap = ahead.Points - drivers[best].Points;
-        return gap == 0
-            ? $"{drivers[best].Name} is level on points with {ahead.Name} for P{best}."
-            : $"{drivers[best].Name} is {gap} point{(gap == 1 ? string.Empty : "s")} behind {ahead.Name} for P{best}.";
     }
 
     // ---- Helpers ---------------------------------------------------------
@@ -747,9 +521,9 @@ public sealed class TeamViewRenderer
     public static string Deal(DriverContractSnapshot contract) =>
         contract.SeasonsRemaining <= 1 ? "1 season" : $"{contract.SeasonsRemaining} seasons";
 
-    private static string Surname(string name) => name.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? name;
+    internal static string Surname(string name) => name.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? name;
 
-    private static string LowerFirst(string text) =>
+    internal static string LowerFirst(string text) =>
         text.Length == 0 ? text : char.ToLowerInvariant(text[0]) + text[1..];
 
     private IReadOnlyList<string> Box(string title, IReadOnlyList<string> body, int width) =>

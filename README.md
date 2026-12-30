@@ -249,6 +249,16 @@ and your record there.
 
 </details>
 
+The **Sponsors** tab shows what the sponsor pays and when, and both targets the
+board has set. A window of 130x42 or more also draws the car with the sponsor's
+name on it and shows what each final place would pay.
+
+The **Standings** tab lists both championships. In a window of 130x32 or more it
+shows every finish of every driver, and the teams as cars on a track. From 44
+rows it adds the points by round, and the two rivals nearest to your best driver
+with the finish that would take you past the one ahead. Before the first race
+it compares the drivers by pace, or shows last season's final table.
+
 <details>
 <summary>Show the Standings tab</summary>
 

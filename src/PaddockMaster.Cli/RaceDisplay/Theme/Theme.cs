@@ -41,6 +41,14 @@ public sealed class Theme
         return StyleText("black on rgb(255,176,0)", text);
     }
 
+    /// <summary>A win, a second or a third place: black on light, plain or dark amber.</summary>
+    public string Podium(int position, string text) => StyleText(position switch
+    {
+        1 => "bold rgb(0,0,0) on rgb(255,214,128)",
+        2 => "bold rgb(0,0,0) on rgb(255,176,0)",
+        _ => "bold rgb(0,0,0) on rgb(196,135,0)"
+    }, text);
+
     public string Good(string text) => StyleText("green", text);
 
     /// <summary>The main next action: black on a green bar.</summary>
