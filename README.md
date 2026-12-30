@@ -51,12 +51,21 @@ whether to stop.*
 
 - **Operating system:** Windows or Linux, 64-bit (x64). macOS should work
   through `run.sh`, but it isn't tested.
-- **.NET:** the .NET 8 SDK or newer.
+- **.NET:** the .NET 8 SDK or newer, to run from the source. The Windows
+  download needs nothing installed.
 - **Terminal:** at least 80 columns by 24 rows, with ANSI colour. Windows
   Terminal and most Linux and macOS terminals work. One that shows sixel
   images draws the race in real pixels; see [The live race](#the-live-race).
 
-### Run on Windows
+### Download for Windows
+
+Get `PaddockMaster.exe` from the
+[latest release](https://github.com/Siyamukelo00Cebekulu/Iliterate-umbrella-pit/releases/latest)
+and open it. The file isn't signed, so Windows may warn you the first time:
+choose **More info**, then **Run anyway**. Careers are kept in the same folder
+as when you run from the source.
+
+### Run on Windows from the source
 
 From the repository root, in Command Prompt or PowerShell:
 
@@ -74,7 +83,8 @@ From the repository root:
 
 ### Startup options
 
-Put options after the script name, for example `./run.sh --ascii`:
+Put options after the script name or the executable, for example
+`./run.sh --ascii`:
 
 | Option | Effect |
 |---|---|
@@ -112,6 +122,16 @@ kept beside it as `<team>.json.bak`.
 If the game hits an error it can't recover from, it puts any unsaved progress
 in a new slot, `<team> (recovered)`, and leaves your last save untouched. It
 also writes a crash report to the `logs` folder next to `saves`.
+
+### Build the Windows executable
+
+```powershell
+dotnet publish src/PaddockMaster.Cli -c Release -r win-x64 -p:PublishSingleFile=true -o publish
+```
+
+This makes `publish\PaddockMaster.exe`, one file with .NET and the game's
+content inside. Pushing a tag such as `v0.5.0` builds the same file on GitHub,
+plays it with the acceptance tests and puts it on the Releases page.
 
 ### Run with .NET directly
 

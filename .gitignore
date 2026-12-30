@@ -3,6 +3,8 @@
 # Alternate build output used while the game holds bin/ locked
 bin-verify/
 bin-probe/
+# The Windows executable made by dotnet publish
+/publish/
 *.user
 *.suo
 *.json.user

@@ -1,0 +1,35 @@
+name: Release
+
+# Pushing a version tag such as v0.5.0 builds the Windows download and puts it
+# on the repository's Releases page.
+on:
+  push:
+    tags: [ "v*" ]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build the executable
+        run: dotnet publish src/PaddockMaster.Cli --configuration Release --runtime win-x64 -p:PublishSingleFile=true -p:Version="${GITHUB_REF_NAME#v}" --output publish
+      # The file people download is the one that is played.
+      - name: Play it
+        run: |
+          mkdir download
+          cp publish/PaddockMaster.exe download/
+          PADDOCK_MASTER_EXE="$(cygpath -w "$PWD/download/PaddockMaster.exe")" dotnet test tests/PaddockMaster.AcceptanceTests --configuration Release
+      - name: Put it on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" download/PaddockMaster.exe --verify-tag --title "Paddock Master $GITHUB_REF_NAME" --generate-notes
