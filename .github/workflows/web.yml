@@ -36,6 +36,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+      # The machine has newer SDKs too, and dotnet picks the newest unless told otherwise.
+      - name: Use the .NET 8 SDK
+        run: |
+          echo '{ "sdk": { "version": "8.0.100", "rollForward": "latestFeature" } }' > global.json
+          dotnet --version
       - name: Install the WebAssembly tools
         run: dotnet workload install wasm-tools
       - name: Build the game for the browser
