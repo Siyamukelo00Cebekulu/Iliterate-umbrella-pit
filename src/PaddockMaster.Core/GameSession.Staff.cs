@@ -177,6 +177,7 @@ public sealed partial class GameSession
         if (outgoing is not null)
         {
             CloseTalks(outgoing.Id, TalksClosedReason.Released);
+            CloseMail(outgoing.Id, $"You replaced {outgoing.Name} with {signed.Name}.");
         }
 
         string role = StaffRules.Role(signed.Role).Short.ToLowerInvariant();
@@ -222,6 +223,7 @@ public sealed partial class GameSession
             StaffOffer = State.StaffOffer?.StaffId == member.Id ? null : State.StaffOffer
         };
         CloseTalks(member.Id, TalksClosedReason.Released);
+        CloseMail(member.Id, $"You released {member.Name}.");
         AddNews(NewsKind.Team, $"{member.Name} leaves the team");
         var left = new StaffLeftEvent(DateTimeOffset.UtcNow, team.Id, member.Id, member.Name, member.Role, null, severance);
         events.Add(left);
@@ -258,10 +260,12 @@ public sealed partial class GameSession
                 StaffOffer = null
             };
             AddNews(NewsKind.Team, $"{member.Name} stays: new deal at {StaffRules.Short(offer.SalaryPerRace)} a race");
+            CloseMail(member.Id, $"You matched the offer. {member.Name} stays at {StaffRules.Short(offer.SalaryPerRace)} a race.");
         }
         else
         {
             LetGo(member, offer, events);
+            CloseMail(member.Id, $"You let {member.Name} join {offer.TeamName}.");
         }
 
         var answered = new StaffOfferAnsweredEvent(DateTimeOffset.UtcNow, team.Id, member.Id, command.Match, offer.SalaryPerRace);
@@ -338,6 +342,8 @@ public sealed partial class GameSession
             State.PlayerTeam.Staff.FirstOrDefault(item => item.Id == pending.StaffId) is Staff leaving)
         {
             LetGo(leaving, pending, events);
+            CloseMail(leaving.Id, $"You did not answer. {leaving.Name} joined {pending.TeamName}.");
+            SendGoodbyeMail(leaving, pending.TeamName, StaffRules.ReleaseFee(leaving));
         }
 
         var market = (State.StaffMarket ?? Array.Empty<Staff>()).ToList();
@@ -366,6 +372,7 @@ public sealed partial class GameSession
             Staff target = State.PlayerTeam.Staff.First(item => item.Id == offer.StaffId);
             State = State with { StaffOffer = offer };
             AddNews(NewsKind.Team, $"{offer.TeamName} want {target.Name}: {StaffRules.Short(offer.SalaryPerRace)} a race to join them");
+            SendOfferMail(target, offer);
             var offered = new StaffOfferEvent(DateTimeOffset.UtcNow, State.PlayerTeam.Id, target.Id, offer.TeamName, offer.SalaryPerRace);
             events.Add(offered);
             _events.Add(offered);

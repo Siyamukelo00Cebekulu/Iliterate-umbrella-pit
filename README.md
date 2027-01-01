@@ -396,14 +396,14 @@ can't use yet is dimmed, and says why when you move to it:
 | SEASON | The weekend one session at a time: practice, then qualifying, then the race sit on the green bar in turn, and beside it the team can run the same session for you (Sim practice, Sim qualifying). You cannot skip ahead. Also the tutorial race, Race summary once a race has been run, and after the last round, Season review and Next season |
 | TEAM | Team view (drivers, car, money, sponsors, standings, calendar, history), Driver market, Staff, Staff market, Rival teams |
 | CAR | Car & parts, Facilities, Circuit guide, and [Car setup](#setting-the-car-up) at a race weekend |
-| OFFICE | [Race length](#race-length), Help, Tutorial, Save game, Exit |
+| OFFICE | [Inbox](#inbox), [Race length](#race-length), Help, Tutorial, Save game, Exit |
 
 | Key | Action |
 |---|---|
 | Arrow keys | Move through the menu (Left/Right jump between columns) |
 | Enter | Choose |
 | `?` | Help |
-| `C` / `S` / `V` / `G` / `R` | Car & parts, Staff, Team view, Circuit guide, Rival teams |
+| `I` / `C` / `S` / `V` / `G` / `R` | Inbox, Car & parts, Staff, Team view, Circuit guide, Rival teams |
 | Esc | Back, or jump to Exit on the home screen |
 
 Only the column headings (SEASON, TEAM, CAR, OFFICE) are highlighted, in
@@ -414,6 +414,28 @@ line near the bottom, typed out like an old terminal.
 
 **Team view** opens on the Drivers tab, and **Facilities** opens it on the
 Facilities tab. Long pages scroll with Up/Down and PageUp/PageDown.
+
+#### Inbox
+
+**Inbox** (or `I` on Team HQ) holds the emails your career brings in. The menu
+shows how many you have not read, such as `Inbox (2)`. The list is on the left,
+newest first, and the email under the cursor is open on the right; opening one
+marks it as read.
+
+| From | Writes about |
+|---|---|
+| The board's chair | The target for the season, the review after it and the funding for the next |
+| The sponsor | What the deal pays, and the payment when it arrives |
+| Sporting director | Each race: where both cars finished, the championship and the prize money |
+| Technical director | New parts that passed or failed their tests |
+| Chief mechanic | Worn parts, before they break |
+| Your staff | A rival's offer, and a goodbye when you leave it unanswered |
+| Your drivers | A contract that ends with the season, with three races left |
+
+An email marked `!` waits for your answer: press Enter to match a rival's offer
+or let the person go, or to talk about a driver's new deal. The email then keeps
+what you decided. The inbox is saved with the career and keeps the newest 80.
+Careers from older versions open with an empty one.
 
 After a race the career is saved automatically and the **race summary** opens.
 It has four pages (`1`-`4` or Left/Right):

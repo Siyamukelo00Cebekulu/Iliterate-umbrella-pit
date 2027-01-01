@@ -111,6 +111,9 @@ public sealed record FireStaffCommand(Guid StaffId) : GameCommand;
 /// <summary>Answers a rival's offer: match their salary, or let your staff member go for the release fee.</summary>
 public sealed record AnswerStaffOfferCommand(bool Match) : GameCommand;
 
+/// <summary>Marks an email in the inbox as read.</summary>
+public sealed record ReadMailCommand(int MailId) : GameCommand;
+
 public sealed record CommandResult(
     bool Succeeded,
     string? Error,

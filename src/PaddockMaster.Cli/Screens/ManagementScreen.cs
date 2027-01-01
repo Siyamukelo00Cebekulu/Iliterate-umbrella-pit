@@ -36,13 +36,15 @@ public enum MenuKind
 /// action, drawn on a green bar with <paramref name="Detail"/>; the rest sit
 /// in columns by <paramref name="Group"/> (by kind when there is none).
 /// A <paramref name="Locked"/> item is shown dimmed and says why instead of opening.
+/// A <paramref name="Badge"/> is a short highlighted note after the label, such as an unread count.
 /// </summary>
 public sealed record MenuItem(
     string Label,
     MenuKind Kind = MenuKind.Action,
     string? Group = null,
     string? Detail = null,
-    string? Locked = null);
+    string? Locked = null,
+    string? Badge = null);
 
 /// <summary>
 /// The management game screen: one fixed frame the size of the terminal that
@@ -249,6 +251,7 @@ public sealed class ManagementScreen
     /// Enter, and any key <paramref name="handles"/> accepts, return it with
     /// the selection. Esc returns null. <paramref name="body"/> draws the
     /// body lines for a selection and the inner width.
+    /// <paramref name="shown"/> hears of each selection just before it is drawn.
     /// </summary>
     public (ConsoleKeyInfo Key, int Selected)? Browse(
         string title,
@@ -257,7 +260,8 @@ public sealed class ManagementScreen
         Func<int, int, IReadOnlyList<string>> body,
         string hints,
         Func<ConsoleKeyInfo, bool>? handles = null,
-        Func<int, string?>? advice = null)
+        Func<int, string?>? advice = null,
+        Action<int>? shown = null)
     {
         selected = Math.Clamp(selected, 0, Math.Max(0, count - 1));
         _activeScreen = title.ToUpperInvariant();
@@ -268,6 +272,7 @@ public sealed class ManagementScreen
             new List<IRenderable> { new Markup(string.Join(Environment.NewLine, body(selected, InnerWidth))) },
             status ?? WholeSentences(advice?.Invoke(selected), InnerWidth),
             hints);
+        shown?.Invoke(selected);
         Run(() => Frame(_status), context =>
         {
             TypeStatus(context, Frame);
@@ -278,10 +283,12 @@ public sealed class ManagementScreen
                 {
                     case ConsoleKey.UpArrow when count > 0:
                         selected = (selected + count - 1) % count;
+                        shown?.Invoke(selected);
                         ClearStatus();
                         break;
                     case ConsoleKey.DownArrow when count > 0:
                         selected = (selected + 1) % count;
+                        shown?.Invoke(selected);
                         ClearStatus();
                         break;
                     case ConsoleKey.Escape:
@@ -820,6 +827,7 @@ public sealed class ManagementScreen
 
         // The column headings are the only highlighted text in the menu;
         // every item is plain, and the selected one is the only other colour.
+        // A badge is highlighted too: it says something new is waiting.
         int column = InnerWidth / layout.Columns.Count;
         yield return string.Concat(layout.Columns.Select(group =>
             _theme.Header("  " + group.Name) + new string(' ', Math.Max(0, column - group.Name.Length - 2))));
@@ -833,14 +841,16 @@ public sealed class ManagementScreen
 
     private string MenuCell(IReadOnlyList<MenuItem> items, int index, int selected, int width)
     {
-        string label = Fit(items[index].Label, width - 4);
+        string badge = items[index].Badge is string note ? " " + note : string.Empty;
+        string label = Fit(items[index].Label, width - 4 - badge.Length);
         if (index == selected)
         {
-            return _theme.Selected($" > {label}".PadRight(width - 1)) + " ";
+            return _theme.Selected($" > {label}{badge}".PadRight(width - 1)) + " ";
         }
 
         string marker = items[index].Locked is null ? " " : _theme.Ascii ? "x" : "×";
-        return Markup.Escape($" {marker} {label}".PadRight(width));
+        return Markup.Escape($" {marker} {label}") + _theme.Header(badge) +
+            new string(' ', Math.Max(0, width - label.Length - badge.Length - 3));
     }
 
     /// <summary>Advice cut after the last sentence that fits, so a narrow window never shows half a sentence.</summary>

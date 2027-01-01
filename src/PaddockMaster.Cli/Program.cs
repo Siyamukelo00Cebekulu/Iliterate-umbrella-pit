@@ -284,7 +284,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             WelcomeRenderer.ReadingHints);
     }
 
-    // Team HQ keys: C car & parts, S staff, V team view, G circuit guide;
+    // Team HQ keys: I inbox, C car & parts, S staff, V team view, G circuit guide;
     // ESC offers to skip the tutorial while it runs.
     string? HomeHotkey(ConsoleKeyInfo key, IReadOnlyList<MenuItem> items)
     {
@@ -295,6 +295,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
 
         string? label = char.ToUpperInvariant(key.KeyChar) switch
         {
+            'I' => InboxRenderer.MenuLabel,
             'C' => "Car & parts",
             'S' => "Staff",
             'V' => HomeMenu.TeamViewLabel,
@@ -401,6 +402,9 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 rehearsal = null;
                 ReadingAScreen();
                 screen.SetStatus("Tutorial from step 1: follow the card at the foot of the screen.", StatusKind.Good);
+                break;
+            case InboxRenderer.MenuLabel:
+                Inbox();
                 break;
             case "Driver market":
                 DriverMarket();
@@ -776,6 +780,85 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         }
     }
 
+    // The inbox: an email counts as read once it is on screen; ENTER answers
+    // the one under the cursor when it waits for a decision.
+    void Inbox()
+    {
+        var renderer = new InboxRenderer(theme);
+        int selected = InboxRenderer.Initial(session.GetSnapshot());
+        while (true)
+        {
+            var picked = screen.Browse(
+                InboxRenderer.MenuLabel,
+                InboxRenderer.Mails(session.GetSnapshot()).Count,
+                selected,
+                (index, width) => renderer.Body(session.GetSnapshot(), index, width, screen.BodyRows),
+                InboxRenderer.Hints,
+                advice: index => InboxRenderer.Advice(session.GetSnapshot(), index),
+                shown: MarkRead);
+            if (picked is not var (_, row))
+            {
+                return;
+            }
+
+            selected = row;
+            GameSnapshot snapshot = session.GetSnapshot();
+            MailSnapshot? mail = InboxRenderer.Mails(snapshot).ElementAtOrDefault(row);
+            if (mail is not { NeedsReply: true })
+            {
+                screen.SetStatus("Nothing to answer in this email.");
+            }
+            else if (mail.Kind == MailKind.Driver)
+            {
+                DriverOptions(snapshot.Team!.Drivers.ToList().FindIndex(driver => driver.Id == mail.PersonId));
+            }
+            else if (snapshot.StaffOffer is StaffOfferSnapshot offer)
+            {
+                List<(string Label, Action Run)> options = OfferAnswers(offer, "Hire a replacement from the Staff market.");
+                options.Add(("Answer later", () => { }));
+                StaffSnapshot? member = snapshot.Team!.Staff.FirstOrDefault(item => item.Id == offer.StaffId);
+                int? answer = screen.Choose(
+                    $"Answer {offer.StaffName}",
+                    options.Select(option => option.Label).ToArray(),
+                    detail: $"{StaffRules.Role(offer.Role).Name}, rating {member?.Rating}, on {CarPartsRenderer.Money(offer.CurrentSalary)} a race now.");
+                if (answer is int chosen)
+                {
+                    options[chosen].Run();
+                }
+            }
+        }
+    }
+
+    // Reading alone never makes Exit ask about saving: a career with nothing
+    // else to save is saved again with the email read.
+    void MarkRead(int index)
+    {
+        if (InboxRenderer.Mails(session.GetSnapshot()).ElementAtOrDefault(index) is not { Read: false } mail)
+        {
+            return;
+        }
+
+        bool saved = GameStore.Serialize(session.State) == lastSaved;
+        session.Execute(new ReadMailCommand(mail.Id));
+        if (saved)
+        {
+            SaveCareer();
+        }
+    }
+
+    // The two answers to a rival's offer, for the staff screen and the inbox.
+    List<(string Label, Action Run)> OfferAnswers(StaffOfferSnapshot offer, string replace) => new()
+    {
+        ($"Match {offer.RivalTeam}: pay {CarPartsRenderer.Money(offer.OfferedSalary)} a race", () => Report(
+            session.Execute(new AnswerStaffOfferCommand(true)),
+            $"{offer.StaffName} stays on {CarPartsRenderer.Money(offer.OfferedSalary)} a race.",
+            "Unable to match the offer.")),
+        ($"Let {offer.StaffName} go: {offer.RivalTeam} pay {CarPartsRenderer.Money(offer.ReleaseFee)}", () => Report(
+            session.Execute(new AnswerStaffOfferCommand(false)),
+            $"{offer.StaffName} leaves for {offer.RivalTeam}. {replace}",
+            "Unable to answer the offer."))
+    };
+
     void StaffOptions(GameSnapshot snapshot, StaffSnapshot? member, string role, int seat)
     {
         if (member is null)
@@ -787,17 +870,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         var options = new List<(string Label, Action Run)>();
         if (snapshot.StaffOffer is StaffOfferSnapshot offer && offer.StaffId == member.Id)
         {
-            options.Add(($"Match {offer.RivalTeam}: pay {CarPartsRenderer.Money(offer.OfferedSalary)} a race", () => Report(
-                session.Execute(new AnswerStaffOfferCommand(true)),
-                $"{member.Name} stays on {CarPartsRenderer.Money(offer.OfferedSalary)} a race.",
-                "Unable to match the offer.")));
-            options.Add(($"Let {member.Name} go: {offer.RivalTeam} pay {CarPartsRenderer.Money(offer.ReleaseFee)}", () =>
-            {
-                Report(
-                    session.Execute(new AnswerStaffOfferCommand(false)),
-                    $"{member.Name} leaves for {offer.RivalTeam}. Hire a replacement from the market (M).",
-                    "Unable to answer the offer.");
-            }));
+            options.AddRange(OfferAnswers(offer, "Hire a replacement from the market (M)."));
         }
 
         options.Add(("Find a replacement in the market", () => RoleMarket(role, seat)));

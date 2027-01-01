@@ -345,7 +345,8 @@ public sealed partial class GameSession
             CareerHistorySnapshot(),
             CareerOver(),
             RivalsSnapshot(),
-            State.RaceLength);
+            State.RaceLength,
+            MailSnapshots());
     }
 
     private GameSession(
@@ -374,6 +375,7 @@ public sealed partial class GameSession
     internal static GameSession Restore(GameState state, NamePools namePools)
     {
         var session = new GameSession(WithWeekendOpen(WithUniqueNames(WithFullStaff(WithPersonNames(state)))), namePools);
+        session.OpenInbox();
         if (session.ReviewFinishedSeason() is not null)
         {
             session.State = session.State with { RandomState = session._random.State };
@@ -415,6 +417,7 @@ public sealed partial class GameSession
             StartNextSeasonCommand => ExecuteStartNextSeason(),
             SetRaceLengthCommand length => ExecuteSetRaceLength(length),
             ExtendDriverContractCommand extend => ExecuteExtendDriverContract(extend),
+            ReadMailCommand read => ExecuteReadMail(read),
             _ => new CommandResult(false, $"Unsupported command: {command.GetType().Name}", Array.Empty<GameEvent>())
         };
         if (State.RandomState != _random.State)
@@ -587,6 +590,8 @@ public sealed partial class GameSession
             _events.Add(aiCreatedEvent);
             creationEvents.Add(aiCreatedEvent);
         }
+
+        SendWelcomeMail();
 
         return new CommandResult(true, null, creationEvents);
     }
@@ -1229,6 +1234,7 @@ public sealed partial class GameSession
             Season = RemoveDriverFromSeasonStandings(State.Season, driver, updatedTeam.Name)
         };
         CloseTalks(driver.Id, TalksClosedReason.Released);
+        CloseMail(driver.Id, $"You released {driver.Name}.");
 
         var transactionEvent = new FinancialTransactionEvent(
             DateTimeOffset.UtcNow,
@@ -2035,6 +2041,17 @@ public sealed partial class GameSession
         // Every car on the grid wore its parts; projects move on a race.
         CircuitProfile circuit = SeasonCalendar.Find(seasonEvent.Name).Character;
         AddNews(NewsKind.Result, NewsLog.RaceSummary(seasonEvent.Name, results, State.PlayerTeam.Name));
+        SendRaceMail(
+            SeasonCalendar.Find(seasonEvent.Name).Name,
+            results,
+            constructorPosition,
+            constructors.FirstOrDefault(standing => standing.TeamName == State.PlayerTeam.Name)?.Points ?? 0,
+            (prizeEvent as FinancialTransactionEvent)?.Amount ?? 0);
+        foreach (SponsorPaidEvent paid in sponsorResult.Events.OfType<SponsorPaidEvent>())
+        {
+            SendSponsorPaidMail(State.PlayerTeam.Sponsors!.First(sponsor => sponsor.Id == paid.SponsorId));
+        }
+
         IReadOnlyList<FittedPart> partsBefore = CarDevelopment.PartsOf(State.PlayerTeam);
         (Team partsTeam, IReadOnlyList<GameEvent> partEvents) = ApplyPartRace(State.PlayerTeam, circuit);
         payrollEvents.AddRange(partEvents);
@@ -2047,13 +2064,22 @@ public sealed partial class GameSession
             AddNews(NewsKind.Upgrade, finished.Succeeded
                 ? $"New {CarDevelopment.PartName(finished.Part).ToLowerInvariant()} {spec.Label} fitted: {CarDevelopmentView.Changes(old, spec)}"
                 : $"{CarDevelopment.PartName(finished.Part)} {spec.Label} failed testing; half the cost refunded");
+            SendUpgradeMail(finished, old, spec);
         }
 
-        foreach (FittedPart worn in CarDevelopment.PartsOf(partsTeam)
-                     .Where(part => part.Condition < CarDevelopment.WornThreshold &&
-                         partsBefore.First(before => before.Part == part.Part).Condition >= CarDevelopment.WornThreshold))
+        FittedPart[] newlyWorn = CarDevelopment.PartsOf(partsTeam)
+            .Where(part => part.Condition < CarDevelopment.WornThreshold &&
+                partsBefore.First(before => before.Part == part.Part).Condition >= CarDevelopment.WornThreshold)
+            .ToArray();
+        foreach (FittedPart worn in newlyWorn)
         {
             AddNews(NewsKind.Parts, $"{CarDevelopment.PartName(worn.Part)} down to {worn.Condition}%: replace it before it breaks");
+        }
+
+        // After the last race there is nothing to fix: the winter brings new parts.
+        if (newlyWorn.Length > 0 && !finalEvent)
+        {
+            SendWornPartsMail(newlyWorn);
         }
 
         var partsAiTeams = new List<Team>();
@@ -2076,6 +2102,7 @@ public sealed partial class GameSession
         // their ban then starts with all of its races still to run.
         TickTalks();
         payrollEvents.AddRange(ApplyStaffRace());
+        SendDriverContractMails(season.Calendar.Count - season.CurrentEventIndex - 1);
 
         var updatedEvent = seasonEvent with
         {

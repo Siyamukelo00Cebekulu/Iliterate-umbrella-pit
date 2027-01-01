@@ -86,7 +86,8 @@ public sealed class TeamScreensTests : IDisposable
         string text = Text(Home(session, 80, 24, ConsoleKey.DownArrow, ConsoleKey.DownArrow));
 
         Assert.Contains("Opens after your first race.", text);
-        Assert.Contains("Race length: now half distance", Text(Home(session, 80, 24, ConsoleKey.LeftArrow)));
+        Assert.Contains("Inbox: emails from your team", Text(Home(session, 80, 24, ConsoleKey.LeftArrow)));
+        Assert.Contains("Race length: now half distance", Text(Home(session, 80, 24, ConsoleKey.LeftArrow, ConsoleKey.DownArrow)));
         Assert.All(items.Where(item => item.Detail is not null), item => Assert.InRange($"{item.Label}: {item.Detail}".Length, 1, 76));
     }
 

@@ -100,6 +100,7 @@ public sealed partial class GameSession
 
         State = State with { PlayerTeam = team, Season = season with { Review = review } };
         AddNews(NewsKind.Team, ReviewHeadline(review));
+        SendReviewMail(review);
         events.Add(new SeasonReviewedEvent(DateTimeOffset.UtcNow, season.Id, review));
         _events.AddRange(events);
         return events;
@@ -152,8 +153,9 @@ public sealed partial class GameSession
 
         int nextSeason = State.SeasonNumber + 1;
         var market = (State.AvailableDrivers ?? Array.Empty<Driver>()).ToList();
+        Team before = State.PlayerTeam;
         Team player = Winter(
-            State.PlayerTeam,
+            before,
             nextSeason,
             review.NextSeasonFunding,
             review.NextConstructorsTarget,
@@ -214,6 +216,13 @@ public sealed partial class GameSession
         AddNews(
             NewsKind.Team,
             $"Season {nextSeason}: the board wants P{review.NextConstructorsTarget} or better. {StaffRules.Short(review.NextSeasonFunding)} of season funding is in the bank");
+        Driver[] released = before.Drivers.Where(driver => player.Drivers.All(kept => kept.Id != driver.Id)).ToArray();
+        foreach (Driver driver in released)
+        {
+            CloseMail(driver.Id, $"The contract ended and {driver.Name} left.");
+        }
+
+        SendNewSeasonMail(review, released);
         var prepared = new NextSeasonPreparedEvent(
             DateTimeOffset.UtcNow,
             nextSeason,
@@ -395,6 +404,7 @@ public sealed partial class GameSession
         AddNews(
             NewsKind.Team,
             $"{driver.Name} extends to the end of season {State.SeasonNumber + seasons - 1} at {StaffRules.Short(salary)} a race");
+        CloseMail(driver.Id, $"You agreed a deal to the end of season {State.SeasonNumber + seasons - 1}.");
         var extendedEvent = new DriverContractExtendedEvent(
             DateTimeOffset.UtcNow, team.Id, driver.Id, driver.Name, salary, seasons);
         _events.Add(extendedEvent);

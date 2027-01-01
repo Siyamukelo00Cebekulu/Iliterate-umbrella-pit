@@ -132,6 +132,8 @@ public static class HomeMenu
                 : "parc ferme: look only",
             setUp ?? wait ?? (current is { RaceCompleted: false } ? null : "Opens at the next race weekend.")));
 
+        items.Add(new(InboxRenderer.MenuLabel, MenuKind.Info, OfficeGroup, "emails from your team, the board and the sponsor",
+            Badge: InboxRenderer.Badge(state)));
         items.Add(new(RaceLengthLabel, MenuKind.Info, OfficeGroup, $"now {Name(state.RaceLength)}"));
         items.Add(new("Help", MenuKind.Info, OfficeGroup, "how everything works"));
         if (tutorial is { Active: false })
