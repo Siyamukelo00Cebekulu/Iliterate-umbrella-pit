@@ -41,6 +41,46 @@ public sealed class RacePacerTests
     }
 
     [Fact]
+    public async Task WithAClockSlowFramesDontSlowTheRace()
+    {
+        var session = new FakeRaceSession(2);
+        TimeSpan now = TimeSpan.FromHours(1);
+        int slices = 0;
+        var pacer = new RacePacer(
+            (_, _) =>
+            {
+                slices++;
+                now += TimeSpan.FromMilliseconds(125);
+                return Task.CompletedTask;
+            },
+            () => now);
+
+        await pacer.RunAsync(session, 8, () => { });
+
+        Assert.Equal(RacePacer.GetTickInterval(8) * 2, TimeSpan.FromMilliseconds(125) * slices);
+    }
+
+    [Fact]
+    public async Task WithAClockALongSleepDoesNotSkipLaps()
+    {
+        var session = new FakeRaceSession(1);
+        TimeSpan now = TimeSpan.Zero;
+        int slices = 0;
+        var pacer = new RacePacer(
+            (_, _) =>
+            {
+                slices++;
+                now += TimeSpan.FromHours(1);
+                return Task.CompletedTask;
+            },
+            () => now);
+
+        await pacer.RunAsync(session, 1, () => { });
+
+        Assert.Equal(RacePacer.GetTickInterval(1), RacePacer.LongestSlice * slices);
+    }
+
+    [Fact]
     public async Task PausingFreezesTheRaceClockMidSector()
     {
         var session = new FakeRaceSession(2);

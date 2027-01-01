@@ -1,0 +1,21 @@
+@font-face { font-family: 'Paddock Mono'; src: url(fonts/JetBrainsMono-Regular.woff2); font-weight: 400; }
+@font-face { font-family: 'Paddock Mono'; src: url(fonts/JetBrainsMono-Bold.woff2); font-weight: 700; }
+/* The track maps are drawn in braille dots, which few fonts have. */
+@font-face { font-family: 'Paddock Mono'; src: url(fonts/PaddockBraille.woff2); font-weight: 400 700; unicode-range: U+2800-28FF; }
+
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #d8a030; font-family: 'Paddock Mono', monospace; }
+body { display: grid; place-items: center; }
+#terminal, #cover { grid-area: 1 / 1; }
+#cover { z-index: 1; display: grid; gap: 1rem; justify-items: center; max-width: 36rem; padding: 1.5rem; text-align: center; line-height: 1.5; background: #000; }
+#cover[hidden] { display: none; }
+h1 { margin: 0; color: #ffb000; font-size: 1.75rem; letter-spacing: .15em; }
+p { margin: 0; }
+#hint { color: #a07828; font-size: .875rem; }
+progress { width: 16rem; height: .5rem; appearance: none; border: 1px solid #ffb000; background: #000; }
+progress::-webkit-progress-bar { background: #000; }
+progress::-webkit-progress-value { background: #ffb000; }
+progress::-moz-progress-bar { background: #ffb000; }
+button { padding: .5rem 1.5rem; border: 1px solid #ffb000; background: #ffb000; color: #000; font: inherit; font-weight: 700; cursor: pointer; }
+button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#warning { position: fixed; inset: auto 0 0; z-index: 2; padding: .5rem; background: #a01818; color: #fff; text-align: center; }
+.xterm .xterm-viewport { overflow: hidden !important; }
