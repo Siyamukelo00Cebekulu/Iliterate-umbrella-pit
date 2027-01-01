@@ -23,10 +23,10 @@ thing to do.*
 
 ### System requirements
 
-- **Operating system:** Windows or Linux, 64-bit (x64). macOS should work
-  through `run.sh`, but it isn't tested.
-- **.NET:** the .NET 8 SDK or newer, to run from the source. The Windows
-  download needs nothing installed.
+- **Operating system:** Windows or Linux, 64-bit (x64). The download for
+  Macs with Apple silicon is experimental: it is only checked to start.
+- **.NET:** nothing to install for the downloads. To run from the source, the
+  .NET 8 SDK or newer.
 - **Terminal:** one with ANSI colour. Windows Terminal and most Linux and macOS
   terminals work. One that shows sixel images draws the race in real pixels; see
   [The live race](#the-live-race).
@@ -62,6 +62,21 @@ and open it. The file isn't signed, so Windows may warn you the first time:
 choose **More info**, then **Run anyway**. Careers are kept in the same folder
 as when you run from the source.
 
+### Download for Linux or macOS
+
+Get `PaddockMaster-linux-x64.tar.gz`, or `PaddockMaster-macos-arm64.tar.gz` for
+a Mac with Apple silicon, from the
+[latest release](https://github.com/Siyamukelo00Cebekulu/Iliterate-umbrella-pit/releases/latest).
+In a terminal, in the folder with the file (on a Mac, use the macOS file name):
+
+```bash
+tar -xzf PaddockMaster-linux-x64.tar.gz
+./PaddockMaster
+```
+
+The Mac file isn't notarized by Apple, so macOS may block it the first time.
+If it does, run `xattr -d com.apple.quarantine PaddockMaster` and start it again.
+
 ### Run on Windows from the source
 
 From the repository root, in Command Prompt or PowerShell:
@@ -70,7 +85,7 @@ From the repository root, in Command Prompt or PowerShell:
 .\run.cmd
 ```
 
-### Run on Linux or macOS
+### Run on Linux or macOS from the source
 
 From the repository root:
 
@@ -138,15 +153,17 @@ If the game hits an error it can't recover from, it puts any unsaved progress
 in a new slot, `<team> (recovered)`, and leaves your last save untouched. It
 also writes a crash report to the `logs` folder next to `saves`.
 
-### Build the Windows executable
+### Build the downloads
 
 ```powershell
 dotnet publish src/PaddockMaster.Cli -c Release -r win-x64 -p:PublishSingleFile=true -o publish
 ```
 
 This makes `publish\PaddockMaster.exe`, one file with .NET and the game's
-content inside. Pushing a tag such as `v0.5.0` builds the same file on GitHub,
-plays it with the acceptance tests and puts it on the Releases page.
+content inside. Use `linux-x64` or `osx-arm64` instead of `win-x64` for the
+others. Pushing a tag such as `v0.6.0` builds all three on GitHub, plays the
+Windows and Linux ones with the acceptance tests, checks that the Mac one starts,
+and puts them on the Releases page.
 
 ### Run with .NET directly
 
