@@ -816,3 +816,7 @@ It includes work by others, also under the MIT licence:
   Tomislav Bacinger.
 - The screens are drawn with
   [Spectre.Console](https://github.com/spectreconsole/spectre.console).
+
+Thanks also to [Tom Shaw](https://tomshaw.dev) for
+[F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay), an inspiration for
+the live race view.
