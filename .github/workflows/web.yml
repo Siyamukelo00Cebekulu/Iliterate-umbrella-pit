@@ -3,9 +3,13 @@ name: Browser version
 # Puts the browser version on GitHub Pages with every release. To publish it
 # at another time, use "Run workflow" on the Actions page. Pages has to be
 # switched on once: Settings > Pages > Source > GitHub Actions.
+#
+# It follows the Release workflow instead of the tag itself, because GitHub
+# only lets the main branch publish to Pages unless told otherwise.
 on:
-  push:
-    tags: [ "v*" ]
+  workflow_run:
+    workflows: [ "Release" ]
+    types: [ completed ]
   workflow_dispatch:
 
 permissions:
@@ -17,11 +21,13 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           # The newest version tag is the version the title screen shows.
           fetch-depth: 0
       - uses: actions/setup-dotnet@v4

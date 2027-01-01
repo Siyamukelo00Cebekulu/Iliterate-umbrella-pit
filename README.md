@@ -52,7 +52,7 @@ dotnet publish src/PaddockMaster.Web --configuration Release --output publish
 ```
 
 Then serve `publish/wwwroot` from any web server. The **Browser version**
-workflow puts it on GitHub Pages with every version tag.
+workflow puts it on GitHub Pages after every release.
 
 ### Download for Windows
 
