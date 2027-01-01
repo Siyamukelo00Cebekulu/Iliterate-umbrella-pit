@@ -1,0 +1,61 @@
+name: Browser version
+
+# Puts the browser version on GitHub Pages with every release. To publish it
+# at another time, use "Run workflow" on the Actions page. Pages has to be
+# switched on once: Settings > Pages > Source > GitHub Actions.
+#
+# It follows the Release workflow instead of the tag itself, because GitHub
+# only lets the main branch publish to Pages unless told otherwise.
+on:
+  workflow_run:
+    workflows: [ "Release" ]
+    types: [ completed ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Only a release tag counts: a Release run for a pull request must not publish its code.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # The newest version tag is the version the title screen shows.
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Install the WebAssembly tools
+        run: dotnet workload install wasm-tools
+      - name: Build the game for the browser
+        run: |
+          version="$(git describe --tags --abbrev=0 --match 'v*')"
+          dotnet publish src/PaddockMaster.Web --configuration Release -p:Version="${version#v}" --output publish
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: publish/wwwroot
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

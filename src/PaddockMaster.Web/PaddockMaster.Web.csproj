@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+  <!--
+    The same game in a web page. It compiles the terminal game's own source
+    files; Platform/Aliases.cs swaps the console calls a browser lacks.
+    Building it needs "dotnet workload install wasm-tools", so it is not in
+    PaddockMaster.sln.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>PaddockMaster.Web</RootNamespace>
+    <Version>0.6.0</Version>
+    <!-- Parts of the game that open windows are never reached here. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <!-- Careers are saved as JSON by reflection. -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <WasmEmitSymbolMap>false</WasmEmitSymbolMap>
+  </PropertyGroup>
+
+  <!-- The race is too slow interpreted, so the published game is compiled ahead of time. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <RunAOTCompilation>true</RunAOTCompilation>
+    <PublishTrimmed>true</PublishTrimmed>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\PaddockMaster.Cli\**\*.cs" Exclude="..\PaddockMaster.Cli\bin\**;..\PaddockMaster.Cli\obj\**" LinkBase="Game" />
+    <EmbeddedResource Include="..\..\content\*.json" LogicalName="content/%(Filename)%(Extension)" />
+    <TrimmerRootAssembly Include="PaddockMaster.Core" />
+    <TrimmerRootAssembly Include="PaddockMaster.Web" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PaddockMaster.Core\PaddockMaster.Core.csproj" />
+    <PackageReference Include="Spectre.Console" Version="0.57.2" />
+  </ItemGroup>
+
+</Project>

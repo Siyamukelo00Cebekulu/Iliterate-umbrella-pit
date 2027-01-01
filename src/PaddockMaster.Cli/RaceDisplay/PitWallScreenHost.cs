@@ -228,7 +228,7 @@ public sealed class PitWallScreenHost
                         refresh = true;
                     }
 
-                    if (size != (_console.Profile.Width, _console.Profile.Height))
+                    if (size != (_console.Profile.Width, _console.Profile.Height) || PixelScreen.CellsChanged())
                     {
                         // Zooming changes the size of a cell as well as how many fit.
                         size = (_console.Profile.Width, _console.Profile.Height);

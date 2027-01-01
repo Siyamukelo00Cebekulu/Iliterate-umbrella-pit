@@ -33,6 +33,27 @@ thing to do.*
 - **Window:** 160 columns by 51 rows shows every screen in full. On Windows the
   game opens a window of that size itself; see [The game window](#the-game-window).
 
+### Play in the browser
+
+The browser version needs nothing installed: open the page on a computer and
+play. It is the same game, compiled to WebAssembly, and it runs entirely on the
+player's own computer.
+
+- The page makes the text fit the browser window. Press F11 for full screen.
+- Careers are kept in that browser, not in the saves folder below. Clearing the
+  browser's site data deletes them, and they don't move to another computer.
+- Only one tab can have the game open at a time.
+
+To build it yourself:
+
+```bash
+dotnet workload install wasm-tools
+dotnet publish src/PaddockMaster.Web --configuration Release --output publish
+```
+
+Then serve `publish/wwwroot` from any web server. The **Browser version**
+workflow puts it on GitHub Pages after every release.
+
 ### Download for Windows
 
 Get `PaddockMaster.exe` from the

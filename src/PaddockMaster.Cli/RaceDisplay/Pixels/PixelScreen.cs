@@ -34,6 +34,12 @@ public sealed class PixelScreen
 
     public bool Supported { get; private set; }
 
+    /// <summary>
+    /// True once after the cells have changed size while the window kept its
+    /// columns and rows, as the browser version does when its page is resized.
+    /// </summary>
+    public static Func<bool> CellsChanged { get; set; } = () => false;
+
     public double CellWidth { get; private set; } = 10;
 
     public double CellHeight { get; private set; } = 20;

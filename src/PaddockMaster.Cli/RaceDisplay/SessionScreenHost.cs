@@ -499,7 +499,7 @@ public sealed class SessionScreenHost
                         refresh = true;
                     }
 
-                    if (size != (_console.Profile.Width, _console.Profile.Height))
+                    if (size != (_console.Profile.Width, _console.Profile.Height) || Pixels.PixelScreen.CellsChanged())
                     {
                         // Zooming changes the size of a cell as well as how many fit.
                         size = (_console.Profile.Width, _console.Profile.Height);
