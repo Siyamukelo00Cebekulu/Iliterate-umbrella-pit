@@ -218,6 +218,16 @@ public sealed record StaffOfferAnsweredEvent(
     bool Matched,
     int SalaryPerRace) : GameEvent(OccurredAt);
 
+/// <summary>An email arrived in the player's inbox.</summary>
+public sealed record MailReceivedEvent(
+    DateTimeOffset OccurredAt,
+    int MailId,
+    string Subject) : GameEvent(OccurredAt);
+
+public sealed record MailReadEvent(
+    DateTimeOffset OccurredAt,
+    int MailId) : GameEvent(OccurredAt);
+
 public sealed record PartReplacedEvent(
     DateTimeOffset OccurredAt,
     Guid TeamId,

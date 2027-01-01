@@ -98,7 +98,7 @@ public sealed class HomeRenderer
 
         if (snapshot.StaffOffer is StaffOfferSnapshot offer)
         {
-            return $"{offer.RivalTeam} want {offer.StaffName}: answer in Staff before the next race.";
+            return $"{offer.RivalTeam} want {offer.StaffName}: answer in Inbox before next race.";
         }
 
         string where = NextCircuit(snapshot) is Circuit circuit ? $" before {circuit.Name}" : string.Empty;

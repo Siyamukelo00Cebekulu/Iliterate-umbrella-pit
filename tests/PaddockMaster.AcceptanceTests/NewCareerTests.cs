@@ -22,7 +22,15 @@ public sealed class NewCareerTests
             // The start-up sequence plays by itself, then the tutorial is offered.
             game.See("WELCOME", "S skip");
             game.Press("S");
-            game.See("TEAM HQ", "Tutorial skipped");
+            game.See("TEAM HQ", "Tutorial skipped", "Inbox (2)");
+
+            // Two emails wait; opening them reads them.
+            game.Press("i");
+            game.See("INBOX", $"Welcome to {TeamName}", "1 UNREAD");
+            game.Press(GamePlayer.Down);
+            game.See("ALL READ");
+            game.Press(GamePlayer.Escape);
+            game.See("TEAM HQ", "SET UP YOUR TEAM");
 
             game.Choose("SET UP YOUR TEAM");
             game.See("START SEASON");

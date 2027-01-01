@@ -259,4 +259,9 @@ public sealed record GameSnapshot(
     IReadOnlyList<PastSeasonSnapshot>? History = null,
     bool CareerOver = false,
     IReadOnlyList<RivalTeamSnapshot>? Rivals = null,
-    RaceLength RaceLength = RaceLength.Half);
+    RaceLength RaceLength = RaceLength.Half,
+    IReadOnlyList<MailSnapshot>? Mail = null)
+{
+    /// <summary>Emails in the inbox not read yet.</summary>
+    public int UnreadMail => Mail?.Count(mail => !mail.Read) ?? 0;
+}

@@ -29,8 +29,9 @@ public static class SaveMigrations
     ///     rounds not begun move to half distance, the rest keep their 20 laps.
     /// 9 - a race plan for each car at a race weekend; without one the car
     ///     starts on mediums with no orders, as every race did before.
+    /// 10 - an inbox of emails; careers from before it start with an empty one.
     /// </summary>
-    public const int CurrentVersion = 9;
+    public const int CurrentVersion = 10;
 
     public static JsonObject Upgrade(JsonObject save)
     {
@@ -75,6 +76,10 @@ public static class SaveMigrations
                     break;
                 case 8:
                     // Nobody had chosen a race plan, and a grid already set stays set.
+                    break;
+                case 9:
+                    // Nobody had written yet. Loading opens the inbox.
+                    save.Remove("Mail");
                     break;
                 default:
                     throw new InvalidDataException(
