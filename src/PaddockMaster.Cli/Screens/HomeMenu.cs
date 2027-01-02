@@ -118,12 +118,14 @@ public static class HomeMenu
 
         items.Add(new(TeamViewLabel, MenuKind.Info, TeamGroup, "drivers, car, money, sponsors, standings, calendar, history"));
         items.Add(new("Driver market", MenuKind.Action, TeamGroup, "every free driver, quickest first", setUp));
+        items.Add(new(ContractsRenderer.MenuLabel, MenuKind.Info, TeamGroup, "when every deal ends, and what happens then", setUp));
         items.Add(new("Staff", MenuKind.Info, TeamGroup, "your thirteen seats and what each person changes"));
         items.Add(new("Staff market", MenuKind.Action, TeamGroup, "all twelve roles and the best upgrade for each", setUp));
         items.Add(new(RivalTeamsRenderer.MenuLabel, MenuKind.Info, TeamGroup, "their drivers and staff, and who you could poach",
             state.AiTeams is { Count: > 0 } ? null : setUp ?? "There are no rivals yet."));
 
         items.Add(new("Car & parts", MenuKind.Action, CarGroup, "wear, repairs and upgrades", setUp));
+        items.Add(new(WorkRenderer.MenuLabel, MenuKind.Action, CarGroup, "race engineers, their cars and jobs", setUp));
         items.Add(new("Facilities", MenuKind.Action, CarGroup, "factory and wind tunnel", setUp));
         items.Add(new("Circuit guide", MenuKind.Info, CarGroup, "the next track, corner by corner",
             session.NextRaceIndex is null ? setUp ?? "Opens when the season starts." : null));

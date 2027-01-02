@@ -205,7 +205,8 @@ and History. Left/Right or `1`-`8` switch between them.
 
 The **Drivers** tab shows both drivers' pace, potential, form, points and
 contract, who is ahead between them, and the quickest free agents against yours.
-Enter extends a contract or releases the driver; `M` opens the market.
+Enter extends a contract or releases the driver; `M` opens the market and `G`
+the driver growth chart.
 
 <details>
 <summary>Show the Drivers tab</summary>
@@ -295,7 +296,8 @@ and each circuit won.
 ### The markets
 
 The staff market opens on all twelve roles, with your rating and the best
-upgrade for each. The driver market lists every free agent, quickest first.
+upgrade for each. The driver market has three lists: who you can sign for next
+season, who is free now, and the rookies.
 
 <details>
 <summary>Show the staff market</summary>
@@ -307,7 +309,51 @@ upgrade for each. The driver market lists every free agent, quickest first.
 <details>
 <summary>Show the driver market</summary>
 
-![The driver market: the free agents and a card for the selected one](docs/images/driver-market.png)
+![The driver market: next season's drivers, a card for the selected one and your two seats](docs/images/driver-market.png)
+
+</details>
+
+### Drivers and staff
+
+Everyone's contract on one timeline, how your drivers are growing, the interviews
+for a seat next season, and what your engineers and HR manager work on.
+
+<details>
+<summary>Show the contracts</summary>
+
+![Contracts: every driver and member of staff, with the races left on each deal](docs/images/contracts.png)
+
+</details>
+
+<details>
+<summary>Show driver growth</summary>
+
+![Driver growth: a driver's pace so far and the range the scouts expect](docs/images/driver-growth.png)
+
+</details>
+
+<details>
+<summary>Show the interviews</summary>
+
+![Interviews: the drivers side by side and the questions to ask them](docs/images/interviews.png)
+
+</details>
+
+<details>
+<summary>Show who works where</summary>
+
+![Who works where: the two race engineers and the HR manager with their jobs](docs/images/who-works-where.png)
+
+</details>
+
+### Inbox
+
+The **TO DO** folder lists what waits for you, the most urgent first.
+
+<details>
+<summary>Show the to-do list</summary>
+
+![The inbox's to-do list: what to settle before the next race and what can wait](docs/images/inbox-todo.png)
 
 </details>
 
@@ -432,8 +478,8 @@ can't use yet is dimmed, and says why when you move to it:
 | Group | Items |
 |---|---|
 | SEASON | The weekend one session at a time: practice, then qualifying, then the race sit on the green bar in turn, and beside it the team can run the same session for you (Sim practice, Sim qualifying). You cannot skip ahead. Also the tutorial race, Race summary once a race has been run, and after the last round, Season review and Next season |
-| TEAM | Team view (drivers, car, money, sponsors, standings, calendar, history), Driver market, Staff, Staff market, Rival teams |
-| CAR | Car & parts, Facilities, Circuit guide, and [Car setup](#setting-the-car-up) at a race weekend |
+| TEAM | Team view (drivers, car, money, sponsors, standings, calendar, history), Driver market, [Contracts](#contracts), Staff, Staff market, Rival teams |
+| CAR | Car & parts, [Who works where](#who-works-where), Facilities, Circuit guide, and [Car setup](#setting-the-car-up) at a race weekend |
 | OFFICE | [Inbox](#inbox), [Race length](#race-length), Help, Tutorial, Save game, Exit |
 
 | Key | Action |
@@ -442,6 +488,7 @@ can't use yet is dimmed, and says why when you move to it:
 | Enter | Choose |
 | `?` | Help |
 | `I` / `C` / `S` / `V` / `G` / `R` | Inbox, Car & parts, Staff, Team view, Circuit guide, Rival teams |
+| `K` / `J` / `D` | Contracts, Who works where, Driver growth |
 | Esc | Back, or jump to Exit on the home screen |
 
 Only the column headings (SEASON, TEAM, CAR, OFFICE) are highlighted, in
@@ -467,12 +514,22 @@ marks it as read.
 | Sporting director | Each race: where both cars finished, the championship and the prize money |
 | Technical director | New parts that passed or failed their tests |
 | Chief mechanic | Worn parts, before they break |
-| Your staff | A rival's offer, and a goodbye when you leave it unanswered |
-| Your drivers | A contract that ends with the season, with three races left |
+| Your staff | A rival's offer, a deal that is running out, and a goodbye when you leave either unanswered |
+| Your drivers | A contract that ends with the season, with four races left |
+| Your race engineers | A driver who gained or lost a point of pace |
+| HR manager | Next season's drivers, and each step of the interviews |
 
 An email marked `!` waits for your answer: press Enter to match a rival's offer
 or let the person go, or to talk about a driver's new deal. The email then keeps
-what you decided. The inbox is saved with the career and keeps the newest 80.
+what you decided.
+
+Left/Right changes folder: ALL, TO DO, PEOPLE, CAR and BOARD. **TO DO** lists
+what waits for you, split into what must be settled before the next race and what
+can wait. Enter opens the screen for an item, and `L` puts off one that can wait
+until after the next race. When two or more things must be settled before a race,
+one email says so.
+
+The inbox is saved with the career and keeps the newest 80.
 Careers from older versions open with an empty one.
 
 After a race the career is saved automatically and the **race summary** opens.
@@ -509,6 +566,9 @@ season with no money.
   Unfinished projects are refunded.
 - Season funding arrives: 5M for the champions, 250k less for each place lower.
 - Rival teams' cars rise and fall a little.
+- Every driver is a year older. Some drivers of 34 or more without a team retire,
+  and at least two rookies join the market.
+- Drivers who [signed early](#signing-for-next-season) arrive at their new teams.
 
 Sign any drivers you need, then **Start season**.
 
@@ -517,6 +577,24 @@ from the Drivers tab (Enter); the driver asks for at least the market rate for
 their pace. Releasing a driver costs half the wages left on the deal. The
 **History** tab lists every season of the career, and the calendar goes back
 through past seasons.
+
+### How drivers grow and age
+
+Every driver changes a little after each race:
+
+| Age | What happens |
+|---|---|
+| Up to 29 | Closes in on the best they can be, fastest at 21 or under |
+| 30 to 33 | Holds their pace |
+| 34 and over | Loses pace, more every year |
+
+Nobody knows a driver's exact limit. **Potential** is the scouts' range for it, and
+it closes in as the driver races for you, when HR scouts them, or after a test day.
+A better race engineer makes a driver grow faster, and so does
+[coaching](#who-works-where). A driver without a seat learns a fifth as fast.
+
+**Driver growth** (`D` on Team HQ, or `G` on the Drivers tab) charts the pace so
+far and what the scouts expect.
 
 ### Race length
 
@@ -561,11 +639,35 @@ rules apply to both:
 
 #### Signing a driver
 
-The **Driver market** lists every free agent, quickest first, against your own
-drivers. Pick one and press Enter. Choose the
+The **FREE NOW** list of the **Driver market** has every free agent, quickest
+first, against your own drivers. Pick one and press Enter. Choose the
 contract length, then the salary: the offer screen starts at their current
 ask. After a counter-offer it comes back with their new ask, until they sign,
 walk out, or you press Esc.
+
+#### Signing for next season
+
+After round 6 the **NEXT SEASON** list opens: rivals' drivers whose deals end with
+the season, and free agents. They race where they are until it ends, then join you
+in the winter. You need a seat whose driver's deal also ends.
+
+- The quickest drivers only join a team high enough in the championship.
+- After each race one rival fills a seat, the best-placed team first. After round 8
+  that can be one of your own drivers, if their deal ends and you have not extended
+  it.
+
+**Interviews** tell you more before you offer. They open after round 5 and cost
+60k for up to three drivers. Mark them with Space and press `I`. The HR manager then
+moves on one step after each race:
+
+| Step | What you do |
+|---|---|
+| Call | Nothing yet |
+| Interview | Ask each driver two questions, or three with an HR manager rated 75 or more: what would make them sign, the lowest pay they take, how long they sign for, and how well they would learn |
+| Test day | Pay 150k a driver for a much closer range on their potential |
+| Offer | Make your offer. You can also do it earlier, and so can a rival |
+
+Some drivers want to be number one, and leave after a season in car 2.
 
 #### Hiring staff
 
@@ -589,10 +691,39 @@ Only the salary is negotiated:
 - A better HR & Recruitment manager lowers everyone's wage demands and makes
   the scouted ratings (marked `~`) exact.
 
-Staff contracts run 10 races and renew by themselves, at the higher of their
-current salary and the going rate for their rating; renewals are not
-negotiated. When a rival bids for one of your staff, match the offer or let
+When a rival bids for one of your staff, match the offer or let
 them go for a release fee before the next race. If you do nothing, they leave.
+
+#### Contracts
+
+**Contracts** (`K` on Team HQ) shows everyone you pay and the races left on each
+deal. Staff contracts run 10 races, and renew at the higher of the current salary
+and the going rate for the rating; renewals are not negotiated. `A` chooses what
+happens when one ends:
+
+- **Renews**: 10 more races without asking. Everyone starts with this.
+- **Asks**: they write to you with three races left, and leave if you do nothing.
+
+With three races or fewer left you can also renew it yourself (Enter), for 10 races,
+or 20 at 8% more pay, or decide to let it run out. Driver deals never renew by
+themselves.
+
+#### Who works where
+
+**Who works where** (`J` on Team HQ) gives jobs to your race engineers and HR
+manager. A job lasts until you change it.
+
+| Person | Job | Effect |
+|---|---|---|
+| Race engineer | Setup | Their car starts practice with 20% of the setup done |
+| Race engineer | Coach | Their driver grows a quarter faster |
+| Race engineer | Rest | Nothing extra |
+| HR manager | Interviews | Moves the interviews on a step after each race |
+| HR manager | Scout | One driver's potential range closes in by 2 points a race; pick them with `S` on the Driver market |
+| HR manager | Contracts | Renewed staff deals cost 5% less, and HR is then busy until after the next race |
+
+A driver and engineer who stay together get quicker: +1 pace after six races and
++2 after twelve. `X` swaps your two engineers, and both pairs start again.
 
 #### Rival teams
 
@@ -601,7 +732,8 @@ team first. Left/Right picks the team and Up/Down a driver or a member of
 staff; the card compares them with your own. Changing team keeps the row, so
 you can compare one job across the grid. Staff ratings marked `~` are scouted
 guesses, as in the staff market, and Enter on a member of staff opens the same
-contract talks. Rivals' drivers are under contract and cannot be signed.
+contract talks. Rivals' drivers are under contract, but those whose deals end can
+be [signed for next season](#signing-for-next-season).
 
 #### Burnt bridges
 
@@ -808,6 +940,11 @@ it fits an 80-column screen.
   teams that rise and fall, and a history of every season
 - Facilities you can see grow, a balance chart that looks ahead, and a trophy
   cabinet
+- Drivers who grow, peak, fade and retire, and rookies who take their place
+- Next season's drivers signed while this one still runs, with interviews and test
+  days first, and rivals after the same people
+- Jobs for your race engineers and HR manager, and pairs who get quicker together
+- An inbox with a to-do list of what has to be settled before the next race
 - Driver contracts of one to three seasons, extensions, a driver market,
   wages, and release fees
 - Contract talks with drivers and staff: counter-offers, walk-outs, and no
@@ -819,8 +956,8 @@ it fits an 80-column screen.
 
 ## What's next
 
-None of this is in the game yet. The first three have screen designs; the rest
-are plans, and details may change.
+None of this is in the game yet. The first three have screen designs; the last
+is an idea, and details may change.
 
 - **Car development and CFD:** a part goes through five stages: draw it, test it
   in CFD, check it in the wind tunnel, build it, race it. You choose what it is
@@ -835,8 +972,6 @@ are plans, and details may change.
 - **Salary cap:** one pay limit for every team, covering drivers and staff, with a
   tax for going over. Rival teams bid for your people, and you match the bid, beat
   it or let them go.
-- **Driver development:** drivers age, young drivers grow toward their
-  potential, veterans decline and retire, and rookies refill the market.
 - **Multiplayer:** racing against other people's teams. It is an idea at this
   stage: how it will work has not been designed.
 

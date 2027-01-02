@@ -106,6 +106,9 @@ public sealed class ManagementScreen
 
     private int BodyHeight => Height - 2 - 3;
 
+    /// <summary>The window has no room for a long line of key hints.</summary>
+    public bool IsNarrow => InnerWidth < 110;
+
     /// <summary>Lines the body of a framed page can show, less the tutorial card when one is up.</summary>
     public int BodyRows => BodyHeight - CardRows(_activeScreen);
 

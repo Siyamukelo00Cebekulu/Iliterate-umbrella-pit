@@ -18,7 +18,7 @@ public sealed class DriverMarketRenderer
     /// <summary>With the inner width of a 100-column window, the list has a column that compares with your drivers.</summary>
     private const int WideWidth = 96;
     private const int WideListWidth = 62;
-    public const string Hints = "UP/DOWN driver  ENTER make an offer  ESC back";
+    public const string Hints = "LEFT/RIGHT list  UP/DOWN driver  ENTER make an offer  ESC back";
     private readonly Theme _theme;
 
     public DriverMarketRenderer(Theme theme)
@@ -81,7 +81,7 @@ public sealed class DriverMarketRenderer
         var list = new List<string>
         {
             _theme.Muted(wide
-                ? Pad("NAME", 21) + Pad("PACE", 6) + Pad("VS YOURS", 10) + Pad("POTENTIAL", 11) + "WANTS / RACE"
+                ? Pad("NAME", 21) + Pad("AGE", 4) + Pad("PACE", 5) + Pad("VS YOURS", 9) + Pad("POTENTIAL", 10) + "WANTS / RACE"
                 : Pad("NAME", 17) + Pad("PACE", 5) + Pad("POTENTIAL", 10) + "WANTS")
         };
         list.AddRange(Scrolled(
@@ -108,17 +108,18 @@ public sealed class DriverMarketRenderer
     private string Row(DriverMarketSnapshot driver, bool selected, bool wide, int width, int? slowest)
     {
         string name = wide ? Pad(Fit(_theme, driver.Name, 20), 21) : Pad(Fit(_theme, driver.Name, 16), 17);
-        string pace = Pad(driver.Pace.ToString(), wide ? 6 : 5);
+        string age = wide ? Pad(PeopleLayout.Age(driver.Age), 4) : string.Empty;
+        string pace = Pad(driver.Pace.ToString(), 5);
         int delta = driver.Pace - (slowest ?? driver.Pace);
-        string versus = wide ? Pad(slowest is null ? "-" : delta.ToString("+0;-0;="), 10) : string.Empty;
-        string potential = Pad($"{driver.Potential.Minimum}-{driver.Potential.Maximum}", wide ? 11 : 10);
+        string versus = wide ? Pad(slowest is null ? "-" : delta.ToString("+0;-0;="), 9) : string.Empty;
+        string potential = Pad($"{driver.Potential.Minimum}-{driver.Potential.Maximum}", 10);
         string wants = driver.CanTalk ? CarPartsRenderer.Money(Asking(driver)) : TalksText.NoTalks;
         if (selected)
         {
-            return _theme.Selected(Pad(name + pace + versus + potential + wants, width));
+            return _theme.Selected(Pad(name + age + pace + versus + potential + wants, width));
         }
 
-        return Markup.Escape(name) + _theme.Header(pace) +
+        return Markup.Escape(name + age) + _theme.Header(pace) +
             (delta > 0 ? _theme.Good(versus) : delta < 0 ? _theme.Bad(versus) : _theme.Muted(versus)) +
             Markup.Escape(potential) + (driver.CanTalk ? Markup.Escape(wants) : _theme.Warning(wants));
     }
@@ -192,6 +193,6 @@ public sealed class DriverMarketRenderer
             : SeatsFull(snapshot)
                 ? _theme.Warning(Fit(_theme, "Seats full: release first", inner))
                 : _theme.Good(Fit(_theme, offer, inner)));
-        return Box(_theme, _theme.Header("FREE AGENT"), body, width);
+        return Box(_theme, _theme.Header("FREE AGENT") + (driver.Age > 0 ? _theme.Muted($" {driver.Age}") : string.Empty), body, width);
     }
 }

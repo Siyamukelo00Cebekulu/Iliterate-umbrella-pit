@@ -134,11 +134,11 @@ public sealed partial class GameSession
                 team = Pay(team, TransactionKind.Expense, severance, "Staff", $"Severance: {outgoing.Name}", events);
             }
 
-            market.Add(outgoing with { Seat = 0, RacesRemaining = 0 });
+            market.Add(JobRules.Freed(outgoing));
             events.Add(new StaffLeftEvent(DateTimeOffset.UtcNow, team.Id, outgoing.Id, outgoing.Name, outgoing.Role, null, severance));
         }
 
-        Staff signed = candidate with
+        Staff signed = JobRules.Freed(candidate) with
         {
             Seat = seat,
             SalaryPerRace = salary,
@@ -219,7 +219,7 @@ public sealed partial class GameSession
         State = State with
         {
             PlayerTeam = team,
-            StaffMarket = (State.StaffMarket ?? Array.Empty<Staff>()).Append(member with { Seat = 0, RacesRemaining = 0 }).ToArray(),
+            StaffMarket = (State.StaffMarket ?? Array.Empty<Staff>()).Append(JobRules.Freed(member)).ToArray(),
             StaffOffer = State.StaffOffer?.StaffId == member.Id ? null : State.StaffOffer
         };
         CloseTalks(member.Id, TalksClosedReason.Released);
@@ -252,7 +252,8 @@ public sealed partial class GameSession
             Staff kept = member with
             {
                 SalaryPerRace = offer.SalaryPerRace,
-                RacesRemaining = Math.Max(member.RacesRemaining, StaffRules.ContractRaces)
+                RacesRemaining = Math.Max(member.RacesRemaining, StaffRules.ContractRaces),
+                DealEnd = member.DealEnd == DealEnd.Leaves ? DealEnd.Asks : member.DealEnd
             };
             State = State with
             {
@@ -293,7 +294,7 @@ public sealed partial class GameSession
             Staff? replaced = StaffRules.Holder(rival, member.Role, member.Seat);
             if (replaced is not null)
             {
-                market.Add(replaced with { Seat = 0, RacesRemaining = 0 });
+                market.Add(JobRules.Freed(replaced));
             }
 
             return rival with
@@ -301,7 +302,12 @@ public sealed partial class GameSession
                 Budget = rival.Budget - fee,
                 Staff = rival.Staff
                     .Where(item => item.Id != replaced?.Id)
-                    .Append(member with { SalaryPerRace = offer.SalaryPerRace, RacesRemaining = StaffRules.ContractRaces })
+                    .Append(JobRules.Freed(member) with
+                    {
+                        Seat = member.Seat,
+                        SalaryPerRace = offer.SalaryPerRace,
+                        RacesRemaining = StaffRules.ContractRaces
+                    })
                     .OrderBy(item => StaffRules.SeatIndex(item.Role, item.Seat))
                     .ToArray()
             };
@@ -326,6 +332,7 @@ public sealed partial class GameSession
         }
 
         int round = CurrentRound;
+        EndStaffDeals(events);
         (Team team, IReadOnlyList<Staff> renewed) = StaffRules.TickContracts(State.PlayerTeam);
         State = State with { PlayerTeam = team };
         if (renewed.Count == 1)
@@ -336,6 +343,8 @@ public sealed partial class GameSession
         {
             AddNews(NewsKind.Team, $"{renewed.Count} staff contracts renewed for {StaffRules.ContractRaces} races: {string.Join(", ", renewed.Select(member => member.Name))}");
         }
+
+        SendStaffContractMails();
 
         // An offer left unanswered for a race is accepted.
         if (State.StaffOffer is StaffOffer pending && pending.Round < round &&
@@ -410,7 +419,9 @@ public sealed partial class GameSession
         member.Age,
         StaffRules.Role(member.Role).Department,
         StaffRules.Describe(member.Role, member.Rating, member.Seat),
-        StaffRules.Severance(member));
+        StaffRules.Severance(member),
+        member.DealEnd,
+        member.Job);
 
     private IReadOnlyList<StaffCandidateSnapshot>? StaffMarketSnapshot()
     {
@@ -491,7 +502,8 @@ public sealed partial class GameSession
                                 contract?.SeasonsRemaining ?? 0,
                                 place,
                                 standing?.Points ?? 0,
-                                standing?.Wins ?? 0);
+                                standing?.Wins ?? 0,
+                                driver.Age);
                         })
                         .ToArray(),
                     rival.Staff.Select(member => ToCandidate(member, rival, hr)).ToArray(),

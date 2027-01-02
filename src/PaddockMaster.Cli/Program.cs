@@ -284,13 +284,20 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             WelcomeRenderer.ReadingHints);
     }
 
-    // Team HQ keys: I inbox, C car & parts, S staff, V team view, G circuit guide;
+    // Team HQ keys: I inbox, C car & parts, S staff, V team view, G circuit guide, R rivals,
+    // K contracts, D driver growth, J who works where;
     // ESC offers to skip the tutorial while it runs.
     string? HomeHotkey(ConsoleKeyInfo key, IReadOnlyList<MenuItem> items)
     {
         if (key.Key == ConsoleKey.Escape)
         {
             return tutorial.Active ? "Skip tutorial" : null;
+        }
+
+        // Driver growth has no line of its own in the menu: the smallest window has no room for it.
+        if (char.ToUpperInvariant(key.KeyChar) == 'D' && session.State.Phase != GamePhase.TeamCreation)
+        {
+            return DriverGrowthRenderer.MenuLabel;
         }
 
         string? label = char.ToUpperInvariant(key.KeyChar) switch
@@ -301,6 +308,8 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             'V' => HomeMenu.TeamViewLabel,
             'G' => "Circuit guide",
             'R' => RivalTeamsRenderer.MenuLabel,
+            'K' => ContractsRenderer.MenuLabel,
+            'J' => WorkRenderer.MenuLabel,
             _ => null
         };
         return label is not null && items.Any(item => item.Label == label && item.Locked is null) ? label : null;
@@ -339,6 +348,13 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         return picked is int index ? 1 << index : null;
     }
 
+    var people = new PeopleScreens(session, screen, theme, new PeopleLinks(
+        DriverOptions,
+        (role, seat) => RoleMarket(role, seat),
+        AnswerOffer,
+        () => CarAndParts(),
+        driver => SignDriver(session.GetSnapshot(), driver),
+        MarkRead));
     while (true)
     {
         List<MenuItem> items = HomeMenu.Build(session, tutorial);
@@ -404,10 +420,19 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 screen.SetStatus("Tutorial from step 1: follow the card at the foot of the screen.", StatusKind.Good);
                 break;
             case InboxRenderer.MenuLabel:
-                Inbox();
+                people.Inbox();
                 break;
             case "Driver market":
-                DriverMarket();
+                people.Market();
+                break;
+            case ContractsRenderer.MenuLabel:
+                people.Contracts();
+                break;
+            case DriverGrowthRenderer.MenuLabel:
+                people.Growth();
+                break;
+            case WorkRenderer.MenuLabel:
+                people.Work();
                 break;
             case "Staff":
                 StaffScreen();
@@ -601,7 +626,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 break;
             }
             case HomeMenu.SignDriverLabel:
-                DriverMarket();
+                people.Market(MarketTab.FreeNow);
                 break;
             case "Release driver":
             {
@@ -679,7 +704,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 TeamViewRenderer.Hints(current),
                 key => key.Key is ConsoleKey.LeftArrow or ConsoleKey.RightArrow or ConsoleKey.Tab ||
                     TeamViewRenderer.ForKey(key.KeyChar) is not null ||
-                    (current == TeamTab.Drivers && char.ToUpperInvariant(key.KeyChar) == 'M') ||
+                    (current == TeamTab.Drivers && char.ToUpperInvariant(key.KeyChar) is 'M' or 'G') ||
                     (current == TeamTab.Car && char.ToUpperInvariant(key.KeyChar) == 'P'),
                 index => TeamViewRenderer.Advice(session.GetSnapshot(), current, index, car, outlook, sponsor, standings));
             if (picked is not var (key, selected))
@@ -706,7 +731,10 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             switch (current)
             {
                 case TeamTab.Drivers when char.ToUpperInvariant(key.KeyChar) == 'M':
-                    DriverMarket();
+                    people.Market();
+                    break;
+                case TeamTab.Drivers when char.ToUpperInvariant(key.KeyChar) == 'G':
+                    people.Growth(selected);
                     break;
                 case TeamTab.Drivers when key.Key == ConsoleKey.Enter:
                     DriverOptions(selected);
@@ -748,7 +776,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 selected,
                 (index, width) => renderer.Roster(session.GetSnapshot(), index, width, screen.BodyRows),
                 StaffRenderer.RosterHints,
-                key => char.ToUpperInvariant(key.KeyChar) is 'M' or 'F' or 'V',
+                key => char.ToUpperInvariant(key.KeyChar) is 'M' or 'F' or 'V' or 'C' or 'J',
                 _ => StaffRenderer.Advice(session.GetSnapshot()));
             if (picked is not var (key, index))
             {
@@ -763,6 +791,12 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             {
                 case 'V':
                     TeamView(TeamTab.Drivers);
+                    break;
+                case 'C':
+                    people.Contracts(member?.Id);
+                    break;
+                case 'J':
+                    people.Work(role == StaffRules.RaceEngineer ? seat - 1 : 0);
                     break;
                 case 'M':
                     RoleMarket(role, seat);
@@ -780,66 +814,34 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
         }
     }
 
-    // The inbox: an email counts as read once it is on screen; ENTER answers
-    // the one under the cursor when it waits for a decision.
-    void Inbox()
+    // A rival's offer for one of the staff, from the inbox, its to-do list or the contracts.
+    void AnswerOffer()
     {
-        var renderer = new InboxRenderer(theme);
-        int selected = InboxRenderer.Initial(session.GetSnapshot());
-        while (true)
+        GameSnapshot snapshot = session.GetSnapshot();
+        if (snapshot.StaffOffer is not StaffOfferSnapshot offer)
         {
-            var picked = screen.Browse(
-                InboxRenderer.MenuLabel,
-                InboxRenderer.Mails(session.GetSnapshot()).Count,
-                selected,
-                (index, width) => renderer.Body(session.GetSnapshot(), index, width, screen.BodyRows),
-                InboxRenderer.Hints,
-                advice: index => InboxRenderer.Advice(session.GetSnapshot(), index),
-                shown: MarkRead);
-            if (picked is not var (_, row))
-            {
-                return;
-            }
+            return;
+        }
 
-            selected = row;
-            GameSnapshot snapshot = session.GetSnapshot();
-            MailSnapshot? mail = InboxRenderer.Mails(snapshot).ElementAtOrDefault(row);
-            if (mail is not { NeedsReply: true })
-            {
-                screen.SetStatus("Nothing to answer in this email.");
-            }
-            else if (mail.Kind == MailKind.Driver)
-            {
-                DriverOptions(snapshot.Team!.Drivers.ToList().FindIndex(driver => driver.Id == mail.PersonId));
-            }
-            else if (snapshot.StaffOffer is StaffOfferSnapshot offer)
-            {
-                List<(string Label, Action Run)> options = OfferAnswers(offer, "Hire a replacement from the Staff market.");
-                options.Add(("Answer later", () => { }));
-                StaffSnapshot? member = snapshot.Team!.Staff.FirstOrDefault(item => item.Id == offer.StaffId);
-                int? answer = screen.Choose(
-                    $"Answer {offer.StaffName}",
-                    options.Select(option => option.Label).ToArray(),
-                    detail: $"{StaffRules.Role(offer.Role).Name}, rating {member?.Rating}, on {CarPartsRenderer.Money(offer.CurrentSalary)} a race now.");
-                if (answer is int chosen)
-                {
-                    options[chosen].Run();
-                }
-            }
+        List<(string Label, Action Run)> options = OfferAnswers(offer, "Hire a replacement from the Staff market.");
+        options.Add(("Answer later", () => { }));
+        StaffSnapshot? member = snapshot.Team!.Staff.FirstOrDefault(item => item.Id == offer.StaffId);
+        int? answer = screen.Choose(
+            $"Answer {offer.StaffName}",
+            options.Select(option => option.Label).ToArray(),
+            detail: $"{StaffRules.Role(offer.Role).Name}, rating {member?.Rating}, on {CarPartsRenderer.Money(offer.CurrentSalary)} a race now.");
+        if (answer is int chosen)
+        {
+            options[chosen].Run();
         }
     }
 
     // Reading alone never makes Exit ask about saving: a career with nothing
     // else to save is saved again with the email read.
-    void MarkRead(int index)
+    void MarkRead(int mailId)
     {
-        if (InboxRenderer.Mails(session.GetSnapshot()).ElementAtOrDefault(index) is not { Read: false } mail)
-        {
-            return;
-        }
-
         bool saved = GameStore.Serialize(session.State) == lastSaved;
-        session.Execute(new ReadMailCommand(mail.Id));
+        session.Execute(new ReadMailCommand(mailId));
         if (saved)
         {
             SaveCareer();
@@ -880,7 +882,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             $"{member.Name}, {StaffRenderer.SeatLabel(role, seat).ToLowerInvariant()}",
             options.Select(option => option.Label).ToArray(),
             detail: $"Rating {member.Rating}, {member.RacesRemaining} races left at {CarPartsRenderer.Money(member.SalaryPerRace)} a race. " +
-                "Contracts renew by themselves at the going rate.");
+                "C on the staff screen opens every contract.");
         if (answer is int chosen)
         {
             options[chosen].Run();
@@ -1004,7 +1006,7 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
             }
             else
             {
-                screen.SetStatus("Rivals' drivers are under contract. Free drivers are on the driver market.", StatusKind.Info);
+                screen.SetStatus("Rivals' drivers can sign for next season once their deal is ending: see the Driver market.", StatusKind.Info);
             }
         }
     }
@@ -1203,53 +1205,6 @@ async Task RunCareerAsync(GameSession session, string slotName, bool newCareer)
                 ? $"Season {review.Season + 1} is set up and saved. Sign {(drivers == 1 ? "a driver" : "two drivers")} in Driver market, then start the season."
                 : $"Season {review.Season + 1} is set up and saved. Start the season when you are ready.",
             "Unable to set up the next season.");
-    }
-
-    // The driver market: UP/DOWN through free agents, a face card for each.
-    void DriverMarket()
-    {
-        var renderer = new DriverMarketRenderer(theme);
-        int selected = 0;
-        while (true)
-        {
-            var picked = screen.Browse(
-                "Driver market",
-                DriverMarketRenderer.Drivers(session.GetSnapshot()).Count,
-                selected,
-                (index, width) => renderer.Body(session.GetSnapshot(), index, width, screen.BodyRows),
-                DriverMarketRenderer.Hints,
-                advice: _ => DriverMarketRenderer.Advice(session.GetSnapshot()));
-            if (picked is not var (_, index))
-            {
-                return;
-            }
-
-            selected = index;
-            GameSnapshot snapshot = session.GetSnapshot();
-            IReadOnlyList<DriverMarketSnapshot> drivers = DriverMarketRenderer.Drivers(snapshot);
-            if (index >= drivers.Count)
-            {
-                continue;
-            }
-
-            if (DriverMarketRenderer.SeatsFull(snapshot))
-            {
-                screen.SetStatus("Your seats are full: release a driver before signing one.", StatusKind.Warning);
-                continue;
-            }
-
-            if (snapshot.MaximumContractSeasons <= 0)
-            {
-                screen.SetStatus("The season is over: set up the next season before signing drivers.", StatusKind.Warning);
-                continue;
-            }
-
-            // With a seat still empty, the market stays open for the second driver.
-            if (SignDriver(snapshot, drivers[index]) && DriverMarketRenderer.SeatsFull(session.GetSnapshot()))
-            {
-                return;
-            }
-        }
     }
 
     void UpgradeFacility(int index)

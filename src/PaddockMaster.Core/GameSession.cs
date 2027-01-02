@@ -179,7 +179,8 @@ public sealed partial class GameSession
                         driver.Name,
                         driver.Pace,
                         driver.Potential,
-                        driver.Id))
+                        driver.Id,
+                        driver.Age))
                     .ToArray(),
                 State.PlayerTeam.Staff
                     .Select(ToSnapshot)
@@ -327,7 +328,8 @@ public sealed partial class GameSession
                     CurrentAsk(driver.Id, rate),
                     OffersLeft(driver.Id),
                     talks?.ClosedReason,
-                    talks?.ClosedRaces ?? 0);
+                    talks?.ClosedRaces ?? 0,
+                    driver.Age);
             })
             .ToArray();
         return new GameSnapshot(
@@ -346,7 +348,8 @@ public sealed partial class GameSession
             CareerOver(),
             RivalsSnapshot(),
             State.RaceLength,
-            MailSnapshots());
+            MailSnapshots(),
+            Todos());
     }
 
     private GameSession(
@@ -418,6 +421,16 @@ public sealed partial class GameSession
             SetRaceLengthCommand length => ExecuteSetRaceLength(length),
             ExtendDriverContractCommand extend => ExecuteExtendDriverContract(extend),
             ReadMailCommand read => ExecuteReadMail(read),
+            PutOffTodoCommand putOff => ExecutePutOffTodo(putOff),
+            RenewStaffCommand renew => ExecuteRenewStaff(renew),
+            SetDealEndCommand dealEnd => ExecuteSetDealEnd(dealEnd),
+            SetStaffJobCommand job => ExecuteSetStaffJob(job),
+            SwapRaceEngineersCommand => ExecuteSwapRaceEngineers(),
+            SignNextSeasonDriverCommand next => ExecuteSignNextSeasonDriver(next),
+            StartInterviewsCommand interviews => ExecuteStartInterviews(interviews),
+            AskInterviewQuestionCommand question => ExecuteAskInterviewQuestion(question),
+            BookTestDayCommand testDay => ExecuteBookTestDay(testDay),
+            DropInterviewCommand drop => ExecuteDropInterview(drop),
             _ => new CommandResult(false, $"Unsupported command: {command.GetType().Name}", Array.Empty<GameEvent>())
         };
         if (State.RandomState != _random.State)
@@ -572,7 +585,7 @@ public sealed partial class GameSession
             AiTeams = aiTeams,
             AiCommandHistory = Array.Empty<AiCommandRecord>()
         };
-        State = WithUniqueNames(WithFullStaff(State));
+        State = WithFutures(WithUniqueNames(WithFullStaff(State)));
         team = State.PlayerTeam!;
 
         var createdEvent = new TeamCreatedEvent(
@@ -1106,6 +1119,16 @@ public sealed partial class GameSession
             return new CommandResult(false, closed, Array.Empty<GameEvent>());
         }
 
+        if (DealFor(driver.Id) is NextSeasonDeal signedElsewhere)
+        {
+            return Fail($"{driver.Name} has signed for {signedElsewhere.TeamName} for next season and wants to wait.");
+        }
+
+        if (command.ContractSeasons > 1 && NextSeasonRules.OpenSeats(State.PlayerTeam, State.NextSeasonDeals) == 0)
+        {
+            return Fail("Both seats are taken for next season: offer a deal to the end of this one.");
+        }
+
         FinancialState finances = State.PlayerTeam.Finances ??
             new FinancialState(State.PlayerTeam.Budget, Array.Empty<FinancialTransaction>());
         // Only this season's wages have to be in the bank: later seasons are
@@ -1144,6 +1167,7 @@ public sealed partial class GameSession
             .Where(candidate => candidate.Id != driver.Id)
             .ToArray();
         Season? updatedSeason = AddDriverToSeasonStandings(State.Season, driver, updatedTeam.Name);
+        LogPace(driver, CurrentRound);
         State = State with
         {
             PlayerTeam = updatedTeam,
@@ -1731,6 +1755,10 @@ public sealed partial class GameSession
             Season = season,
             Phase = GamePhase.RaceWeekend
         };
+        foreach (Driver driver in State.PlayerTeam.Drivers)
+        {
+            LogPace(driver, 0);
+        }
 
         var startedEvent = new SeasonStartedEvent(
             DateTimeOffset.UtcNow,
@@ -1874,7 +1902,7 @@ public sealed partial class GameSession
             seasonEvent.Practice,
             State.AiTeams,
             season.CurrentEventIndex,
-            seasonEvent.Weekend,
+            RaceWeekendState(seasonEvent),
             SeasonCalendar.Find(seasonEvent.Name).Character,
             LooksWet(seasonEvent));
         string team = State.PlayerTeam!.Name;
@@ -2101,8 +2129,10 @@ public sealed partial class GameSession
         // Counted before the staff's race, which can lose someone to a rival:
         // their ban then starts with all of its races still to run.
         TickTalks();
+        payrollEvents.AddRange(ApplyPeopleRace());
         payrollEvents.AddRange(ApplyStaffRace());
         SendDriverContractMails(season.Calendar.Count - season.CurrentEventIndex - 1);
+        payrollEvents.AddRange(RivalsSignForNextSeason(constructors, finalEvent));
 
         var updatedEvent = seasonEvent with
         {
@@ -2302,8 +2332,12 @@ public sealed partial class GameSession
         {
             IReadOnlyList<GameCommand> commands = AiDecisionEngine.Decide(
                 team,
-                State.AvailableDrivers ?? Array.Empty<Driver>(),
-                maximumContractSeasons,
+                // Someone who has signed for next season waits for it.
+                (State.AvailableDrivers ?? Array.Empty<Driver>()).Where(driver => DealFor(driver.Id) is null).ToArray(),
+                // A seat promised to next season's driver is only lent until then.
+                State.NextSeasonDeals?.Any(deal => deal.TeamId == team.Id) == true
+                    ? Math.Min(1, maximumContractSeasons)
+                    : maximumContractSeasons,
                 racesLeft);
             foreach (GameCommand command in commands)
             {
@@ -2477,6 +2511,7 @@ public sealed partial class GameSession
         _events.Add(advancedEvent);
         transitionEvents.Add(advancedEvent);
         transitionEvents.AddRange(RunAiManagementTurn());
+        SendWeekendMail();
         return new CommandResult(true, null, transitionEvents);
     }
 }

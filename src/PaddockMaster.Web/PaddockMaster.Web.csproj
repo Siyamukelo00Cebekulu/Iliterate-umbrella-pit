@@ -13,7 +13,7 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>PaddockMaster.Web</RootNamespace>
-    <Version>0.6.0</Version>
+    <Version>0.7.0</Version>
     <!-- Parts of the game that open windows are never reached here. -->
     <NoWarn>$(NoWarn);CA1416</NoWarn>
     <!-- Careers are saved as JSON by reflection. -->

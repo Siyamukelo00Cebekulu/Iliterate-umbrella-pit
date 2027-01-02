@@ -2,25 +2,39 @@ namespace PaddockMaster.Core;
 
 public sealed record PotentialRange(int Minimum, int Maximum);
 
+/// <summary>
+/// A driver. <paramref name="Potential"/> is what scouts think the driver
+/// could reach; <paramref name="Peak"/> is the real limit, which no screen
+/// shows. <paramref name="PaceFraction"/> is growth short of a whole point.
+/// See <see cref="DriverGrowthRules"/>.
+/// </summary>
 public sealed record Driver(
     Guid Id,
     string Name,
     int Pace,
-    PotentialRange Potential);
+    PotentialRange Potential,
+    int Age = 0,
+    int Peak = 0,
+    double PaceFraction = 0);
 
 /// <summary>
 /// A driver's deal. <paramref name="SeasonsRemaining"/> counts the current
 /// season: 1 means the deal ends when this season does. It goes down by one
-/// when the next season starts.
+/// when the next season starts. A driver who <paramref name="WantsFirstSeat"/>
+/// leaves early after a season in the second car.
 /// </summary>
 public sealed record DriverContract(
     Guid DriverId,
     int SalaryPerRace,
-    int SeasonsRemaining);
+    int SeasonsRemaining,
+    bool WantsFirstSeat = false);
 
 /// <summary>
 /// A member of staff. <paramref name="Seat"/> is 1 or 2 for a race engineer
 /// (which car), 0 otherwise. Free agents have no races left on a contract.
+/// <paramref name="JobBusy"/> keeps someone on their job until after the next
+/// race. A race engineer's <paramref name="PartnerId"/> is the driver they last
+/// raced with, <paramref name="RacesTogether"/> races in a row.
 /// </summary>
 public sealed record Staff(
     Guid Id,
@@ -33,7 +47,12 @@ public sealed record Staff(
     int Seat = 0,
     int SalaryPerRace = 0,
     int RacesRemaining = 0,
-    int Age = 0);
+    int Age = 0,
+    DealEnd DealEnd = DealEnd.Renews,
+    StaffJob Job = StaffJob.None,
+    bool JobBusy = false,
+    Guid? PartnerId = null,
+    int RacesTogether = 0);
 
 public sealed record VehicleComponents(
     int Engine,
@@ -167,4 +186,9 @@ public sealed record GameState(
     IReadOnlyList<ContractTalks>? ContractTalks = null,
     IReadOnlyList<SavedSetup>? SavedSetups = null,
     RaceLength RaceLength = RaceLength.Half,
-    IReadOnlyList<Mail>? Mail = null);
+    IReadOnlyList<Mail>? Mail = null,
+    IReadOnlyList<PacePoint>? PaceLog = null,
+    IReadOnlyList<NextSeasonDeal>? NextSeasonDeals = null,
+    InterviewRound? Interviews = null,
+    Guid? ScoutTarget = null,
+    IReadOnlyList<LaterItem>? Later = null);

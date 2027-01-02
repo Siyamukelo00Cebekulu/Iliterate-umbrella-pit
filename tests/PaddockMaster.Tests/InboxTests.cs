@@ -58,7 +58,7 @@ public sealed class InboxTests
     }
 
     [Fact]
-    public void ADriverWhoseContractEndsAsksWithThreeRacesLeftAndTheEmailClosesWhenTheyExtend()
+    public void ADriverWhoseContractEndsAsksWithFourRacesLeftAndTheEmailClosesWhenTheyExtend()
     {
         GameSession session = CreateSeason();
         Driver driver = session.State.PlayerTeam!.Drivers[0];
@@ -71,7 +71,7 @@ public sealed class InboxTests
                     .ToArray()
             }
         });
-        PlayRaces(session, 6);
+        PlayRaces(session, 5);
         Assert.DoesNotContain(session.State.Mail!, mail => mail.Kind == MailKind.Driver);
         PlayRaces(session, 1);
 
@@ -199,7 +199,8 @@ public sealed class InboxTests
         GameSnapshot snapshot = session.GetSnapshot();
         int inner = width - 4;
         int rows = height - 1 - 5;
-        Assert.Equal(6, snapshot.Mail!.Select(mail => mail.Kind).Distinct().Count());
+        // The newest emails are kept, and the busiest seasons push out the oldest kinds.
+        Assert.InRange(snapshot.Mail!.Select(mail => mail.Kind).Distinct().Count(), 8, 10);
         foreach (Theme theme in new[] { new Theme(), new Theme(noColor: true, ascii: true) })
         {
             for (int index = 0; index < snapshot.Mail!.Count; index++)

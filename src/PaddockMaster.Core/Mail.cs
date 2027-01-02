@@ -18,7 +18,19 @@ public enum MailKind
     Staff,
 
     /// <summary>Your drivers and their contracts.</summary>
-    Driver
+    Driver,
+
+    /// <summary>A member of staff whose contract is running out.</summary>
+    Contract,
+
+    /// <summary>How your drivers' pace moves.</summary>
+    Growth,
+
+    /// <summary>Next season's drivers: who is free, interviews and signings.</summary>
+    Market,
+
+    /// <summary>What to look at before the next race.</summary>
+    Weekend
 }
 
 /// <summary>
@@ -65,7 +77,7 @@ public static class MailRules
     public const int Capacity = 80;
 
     /// <summary>A driver whose deal ends with the season writes when this many races are left.</summary>
-    public const int ContractReminderRaces = 3;
+    public const int ContractReminderRaces = 4;
 
     /// <summary>The longest text an email may have, so the smallest window shows it whole.</summary>
     public const int MaxBodyLength = 330;

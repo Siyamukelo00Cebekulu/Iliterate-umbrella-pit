@@ -218,6 +218,40 @@ public sealed record StaffOfferAnsweredEvent(
     bool Matched,
     int SalaryPerRace) : GameEvent(OccurredAt);
 
+/// <summary>One of your drivers went up or down a whole point of pace.</summary>
+public sealed record DriverPaceChangedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid DriverId,
+    string DriverName,
+    int PreviousPace,
+    int NewPace) : GameEvent(OccurredAt);
+
+/// <summary>A driver signed for next season, with you or with a rival.</summary>
+public sealed record NextSeasonDealEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    string TeamName,
+    Guid DriverId,
+    string DriverName,
+    int SalaryPerRace,
+    int Seasons) : GameEvent(OccurredAt);
+
+public sealed record StaffDealRenewedEvent(
+    DateTimeOffset OccurredAt,
+    Guid TeamId,
+    Guid StaffId,
+    string Name,
+    int SalaryPerRace,
+    int RacesRemaining) : GameEvent(OccurredAt);
+
+/// <summary>A driver stopped racing over the winter.</summary>
+public sealed record DriverRetiredEvent(
+    DateTimeOffset OccurredAt,
+    Guid DriverId,
+    string DriverName,
+    int Age) : GameEvent(OccurredAt);
+
 /// <summary>An email arrived in the player's inbox.</summary>
 public sealed record MailReceivedEvent(
     DateTimeOffset OccurredAt,
