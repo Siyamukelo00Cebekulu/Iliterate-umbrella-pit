@@ -186,7 +186,7 @@ public sealed partial class GameSession
         Season season = State.Season!;
         SeasonEvent seasonEvent = season.Calendar[season.CurrentEventIndex];
         Team team = State.PlayerTeam!;
-        WeekendState weekend = WeekendRules.For(seasonEvent, team);
+        WeekendState weekend = Prepared(WeekendRules.For(seasonEvent, team));
         IReadOnlyList<RaceEntry> entries = SeasonEngine.BuildGrid(
             team,
             State.League!,

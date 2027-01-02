@@ -27,7 +27,7 @@ public sealed class StaffRenderer
 
     public static int SeatCount => StaffRules.Seats.Count;
 
-    public const string RosterHints = "UP/DOWN seat  ENTER options  M market  F release  ESC back";
+    public const string RosterHints = "UP/DOWN  ENTER options  C contracts  J jobs  M market  F release  ESC back";
 
     public const string OverviewHints = "UP/DOWN role  ENTER candidates  ESC back";
 

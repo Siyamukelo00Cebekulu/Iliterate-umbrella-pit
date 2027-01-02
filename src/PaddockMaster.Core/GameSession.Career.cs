@@ -24,12 +24,12 @@ public sealed partial class GameSession
     private bool CareerOver() => State.Season?.Review?.CareerOver == true;
 
     /// <summary>What a driver asks per race to extend: at least the market rate for their pace. 0 when the deal is as long as it can be.</summary>
-    private static int ExtensionSalary(DriverContract contract, Driver? driver) =>
+    private int ExtensionSalary(DriverContract contract, Driver? driver) =>
         contract.SeasonsRemaining >= CareerRules.MaxContractSeasons
             ? 0
-            : Math.Max(
+            : Discounted(Math.Max(
                 contract.SalaryPerRace,
-                driver is null ? 0 : DriverContractRules.SuggestedSalaryPerRace(driver.Pace));
+                driver is null ? 0 : DriverContractRules.SuggestedSalaryPerRace(driver.Pace)));
 
     private IReadOnlyList<PastSeasonSnapshot>? CareerHistorySnapshot() =>
         State.CareerHistory is { Count: > 0 } history
@@ -212,6 +212,8 @@ public sealed partial class GameSession
                 .ToArray()
         };
         ResetOpenTalks();
+        events.AddRange(SettleWinterDrivers(before));
+        player = State.PlayerTeam;
 
         AddNews(
             NewsKind.Team,
@@ -219,7 +221,7 @@ public sealed partial class GameSession
         Driver[] released = before.Drivers.Where(driver => player.Drivers.All(kept => kept.Id != driver.Id)).ToArray();
         foreach (Driver driver in released)
         {
-            CloseMail(driver.Id, $"The contract ended and {driver.Name} left.");
+            CloseMail(driver.Id, $"{driver.Name} left at the end of the season.");
         }
 
         SendNewSeasonMail(review, released);
@@ -264,6 +266,7 @@ public sealed partial class GameSession
 
         // Contracts.
         int carLevel = CareerRules.Average(team.Car.Attributes);
+        int renewals = NextSeasonRules.OpenSeats(team, State.NextSeasonDeals);
         var drivers = team.Drivers.ToList();
         var contracts = new List<DriverContract>();
         foreach (DriverContract contract in GetDriverContracts(team))
@@ -275,7 +278,8 @@ public sealed partial class GameSession
             }
 
             DriverContract deal = contract;
-            if (rival && deal.SeasonsRemaining <= 1 && driver.Pace >= carLevel - 2)
+            if (rival && deal.SeasonsRemaining <= 1 && driver.Pace >= carLevel - 2 &&
+                DealFor(driver.Id) is null && renewals-- > 0)
             {
                 deal = deal with
                 {
@@ -285,7 +289,8 @@ public sealed partial class GameSession
             }
 
             deal = deal with { SeasonsRemaining = deal.SeasonsRemaining - 1 };
-            if (deal.SeasonsRemaining > 0)
+            bool promiseBroken = !rival && deal.WantsFirstSeat && team.Drivers.ElementAtOrDefault(1)?.Id == driver.Id;
+            if (deal.SeasonsRemaining > 0 && !promiseBroken)
             {
                 contracts.Add(deal);
                 continue;
@@ -298,7 +303,9 @@ public sealed partial class GameSession
             events.Add(expired);
             if (!rival)
             {
-                AddNews(NewsKind.Team, $"{driver.Name}'s contract has ended: sign a driver before the season starts");
+                AddNews(NewsKind.Team, promiseBroken
+                    ? $"{driver.Name} wanted to be the number one driver and leaves after a season in car 2"
+                    : $"{driver.Name}'s contract has ended");
             }
         }
 
@@ -392,7 +399,22 @@ public sealed partial class GameSession
                 $"{driver.Name} has {CareerRules.Seasons(contract.SeasonsRemaining)} left.");
         }
 
+        if (DealFor(driver.Id) is NextSeasonDeal elsewhere)
+        {
+            return Fail($"{driver.Name} has signed for {elsewhere.TeamName} for next season.");
+        }
+
+        int car = team.Drivers.ToList().FindIndex(item => item.Id == driver.Id) + 1;
+        if (contract.SeasonsRemaining <= 1 &&
+            (PlayerDeals().FirstOrDefault(deal => deal.Seat == car) ?? PlayerDeals().FirstOrDefault()) is NextSeasonDeal taken &&
+            (taken.Seat == car || NextSeasonRules.OpenSeats(team, State.NextSeasonDeals) == 0))
+        {
+            return Fail($"{taken.DriverName} has signed for that seat next season.");
+        }
+
         int salary = ExtensionSalary(contract, driver);
+        MarkContractsWork();
+        team = State.PlayerTeam!;
         DriverContract extended = contract with { SalaryPerRace = salary, SeasonsRemaining = seasons };
         Team updated = team with
         {

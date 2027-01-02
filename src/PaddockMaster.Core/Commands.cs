@@ -114,6 +114,41 @@ public sealed record AnswerStaffOfferCommand(bool Match) : GameCommand;
 /// <summary>Marks an email in the inbox as read.</summary>
 public sealed record ReadMailCommand(int MailId) : GameCommand;
 
+/// <summary>Puts a to-do item off until after the next race, if its deadline allows.</summary>
+public sealed record PutOffTodoCommand(string Key) : GameCommand;
+
+/// <summary>A new deal for a member of staff near the end of theirs: 10 or 20 more races.</summary>
+public sealed record RenewStaffCommand(Guid StaffId, int Races = StaffRules.ContractRaces) : GameCommand;
+
+/// <summary>Chooses what happens when a staff deal runs out.</summary>
+public sealed record SetDealEndCommand(Guid StaffId, DealEnd AtTheEnd) : GameCommand;
+
+/// <summary>Gives a race engineer or the HR manager a job until it is changed. Scouting needs a driver to watch.</summary>
+public sealed record SetStaffJobCommand(Guid StaffId, StaffJob Job, Guid? DriverId = null) : GameCommand;
+
+/// <summary>The two race engineers change cars. Each pair starts again on knowing each other.</summary>
+public sealed record SwapRaceEngineersCommand : GameCommand;
+
+/// <summary>
+/// Offers a driver a deal from next season, in car <paramref name="Seat"/>.
+/// The offer is negotiated like any other (see <see cref="NegotiationRules"/>).
+/// </summary>
+public sealed record SignNextSeasonDriverCommand(
+    Guid DriverId,
+    int Seat,
+    int SalaryPerRace,
+    int Seasons) : GameCommand;
+
+/// <summary>Starts interviews with up to three drivers for next season.</summary>
+public sealed record StartInterviewsCommand(IReadOnlyList<Guid> DriverIds) : GameCommand;
+
+public sealed record AskInterviewQuestionCommand(Guid DriverId, InterviewQuestion Question) : GameCommand;
+
+/// <summary>Books a test day: after the next race the scouts know much more about the driver's limit.</summary>
+public sealed record BookTestDayCommand(Guid DriverId) : GameCommand;
+
+public sealed record DropInterviewCommand(Guid DriverId) : GameCommand;
+
 public sealed record CommandResult(
     bool Succeeded,
     string? Error,

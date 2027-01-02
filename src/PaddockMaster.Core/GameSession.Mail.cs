@@ -197,7 +197,7 @@ public sealed partial class GameSession
         }
 
         Team team = State.PlayerTeam!;
-        foreach (DriverContract contract in GetDriverContracts(team).Where(contract => contract.SeasonsRemaining <= 1))
+        foreach (DriverContract contract in GetDriverContracts(team).Where(contract => contract.SeasonsRemaining <= 1 && DealFor(contract.DriverId) is null))
         {
             if (team.Drivers.FirstOrDefault(driver => driver.Id == contract.DriverId) is not Driver driver)
             {
@@ -210,7 +210,7 @@ public sealed partial class GameSession
                 "My contract ends this season",
                 $"There are {racesLeft} races left on my contract. I would like to stay.\n" +
                 $"I would sign for another season at {StaffRules.Short(ExtensionSalary(contract, driver))} a race; now I earn {StaffRules.Short(contract.SalaryPerRace)}.\n" +
-                "If we have not agreed when the next season is set up, I am free to go elsewhere.",
+                $"Other teams may talk to me now. After round {NextSeasonRules.YourDriversLeaveAfterRound} I may say yes to one of them.",
                 driver.Id);
         }
     }
@@ -248,7 +248,8 @@ public sealed partial class GameSession
         if (released.Count > 0)
         {
             body += $"\n{MailRules.List(released.Select(driver => driver.Name).ToArray())} left when " +
-                $"{(released.Count == 1 ? "the contract" : "their contracts")} ended. You need two drivers before the first race.";
+                $"{(released.Count == 1 ? "the contract" : "their contracts")} ended." +
+                (State.PlayerTeam!.Drivers.Count < 2 ? " You need two drivers before the first race." : string.Empty);
         }
 
         SendMail(MailKind.Board, Chair(), $"Season {State.SeasonNumber}: what we expect", body);
@@ -274,10 +275,15 @@ public sealed partial class GameSession
             mail.Outcome))
         .ToArray();
 
-    private bool NeedsReply(Mail mail) => mail is { PersonId: Guid person, Outcome: null } && (mail.Kind == MailKind.Staff
-        ? State.StaffOffer?.StaffId == person
-        : mail.Season == State.SeasonNumber &&
+    private bool NeedsReply(Mail mail) => mail is { PersonId: Guid person, Outcome: null } && mail.Kind switch
+    {
+        MailKind.Staff => State.StaffOffer?.StaffId == person,
+        MailKind.Contract => !CareerOver() &&
+            State.PlayerTeam?.Staff.Any(member => member.Id == person && AsksForDeal(member)) == true,
+        MailKind.Driver => mail.Season == State.SeasonNumber &&
             !CareerOver() &&
             GetMaximumContractSeasons() > 0 &&
-            State.PlayerTeam?.Drivers.Any(driver => driver.Id == person) == true);
+            State.PlayerTeam?.Drivers.Any(driver => driver.Id == person) == true,
+        _ => false
+    };
 }

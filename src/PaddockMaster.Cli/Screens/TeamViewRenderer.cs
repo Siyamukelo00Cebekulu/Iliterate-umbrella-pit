@@ -74,7 +74,7 @@ public sealed class TeamViewRenderer
 
     private static string TabHints(TeamTab tab) => tab switch
     {
-        TeamTab.Drivers => "LEFT/RIGHT tab  UP/DOWN driver  ENTER contract  M market  ESC back",
+        TeamTab.Drivers => "LEFT/RIGHT tab  UP/DOWN  ENTER deal  G growth  M market  ESC back",
         TeamTab.Car => CarViewRenderer.Hints,
         TeamTab.Facilities => "LEFT/RIGHT tab  UP/DOWN facility  ENTER upgrade  ESC back",
         TeamTab.Calendar => CalendarView.Hints,

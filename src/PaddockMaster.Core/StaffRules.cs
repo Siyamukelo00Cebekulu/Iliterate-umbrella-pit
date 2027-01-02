@@ -182,9 +182,10 @@ public static class StaffRules
         return effects.ProjectOdds + department;
     }
 
-    /// <summary>Driver pace added by the race engineer on car 1 or 2.</summary>
+    /// <summary>Driver pace added by the race engineer on car 1 or 2, working together included.</summary>
     public static int PaceBonus(Team team, int car) =>
-        car == 1 ? EffectsOf(team).Car1Pace : car == 2 ? EffectsOf(team).Car2Pace : 0;
+        (car == 1 ? EffectsOf(team).Car1Pace : car == 2 ? EffectsOf(team).Car2Pace : 0) +
+        JobRules.TogetherBonus(JobRules.RacesTogether(team, car));
 
     /// <summary>Plain words for what someone in <paramref name="role"/> on <paramref name="rating"/> does.</summary>
     public static IReadOnlyList<string> Describe(string role, int rating, int seat = 0)

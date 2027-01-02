@@ -4,7 +4,8 @@ public sealed record DriverSnapshot(
     string Name,
     int Pace,
     PotentialRange Potential,
-    Guid Id = default);
+    Guid Id = default,
+    int Age = 0);
 
 /// <summary>
 /// A driver's deal. <paramref name="SeasonsRemaining"/> counts the current
@@ -40,7 +41,8 @@ public sealed record DriverMarketSnapshot(
     int AskingSalaryPerRace = 0,
     int OffersLeft = NegotiationRules.Patience,
     TalksClosedReason? ClosedReason = null,
-    int ClosedRaces = 0)
+    int ClosedRaces = 0,
+    int Age = 0)
 {
     public bool CanTalk => ClosedRaces <= 0;
 
@@ -61,7 +63,9 @@ public sealed record StaffSnapshot(
     int Age = 0,
     string Department = "",
     IReadOnlyList<string>? Effects = null,
-    int Severance = 0);
+    int Severance = 0,
+    DealEnd DealEnd = DealEnd.Renews,
+    StaffJob Job = StaffJob.None);
 
 /// <summary>
 /// Someone you could sign: a free agent, or a rival's staff (TeamName set,
@@ -104,7 +108,8 @@ public sealed record RivalDriverSnapshot(
     int SeasonsRemaining,
     int? Position,
     int Points,
-    int Wins);
+    int Wins,
+    int Age = 0);
 
 /// <summary>
 /// The people at a rival team. Staff ratings are what your scouts report, as
@@ -260,7 +265,8 @@ public sealed record GameSnapshot(
     bool CareerOver = false,
     IReadOnlyList<RivalTeamSnapshot>? Rivals = null,
     RaceLength RaceLength = RaceLength.Half,
-    IReadOnlyList<MailSnapshot>? Mail = null)
+    IReadOnlyList<MailSnapshot>? Mail = null,
+    IReadOnlyList<TodoSnapshot>? Todo = null)
 {
     /// <summary>Emails in the inbox not read yet.</summary>
     public int UnreadMail => Mail?.Count(mail => !mail.Read) ?? 0;

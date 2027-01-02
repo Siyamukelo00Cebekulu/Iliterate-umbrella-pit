@@ -30,8 +30,11 @@ public static class SaveMigrations
     /// 9 - a race plan for each car at a race weekend; without one the car
     ///     starts on mediums with no orders, as every race did before.
     /// 10 - an inbox of emails; careers from before it start with an empty one.
+    /// 11 - drivers have an age and a limit, and grow towards it; staff have a
+    ///     job and a choice for the end of their deal; deals for next season,
+    ///     interviews and a log of your drivers' pace.
     /// </summary>
-    public const int CurrentVersion = 10;
+    public const int CurrentVersion = 11;
 
     public static JsonObject Upgrade(JsonObject save)
     {
@@ -80,6 +83,9 @@ public static class SaveMigrations
                 case 9:
                     // Nobody had written yet. Loading opens the inbox.
                     save.Remove("Mail");
+                    break;
+                case 10:
+                    GiveDriversAFuture(save);
                     break;
                 default:
                     throw new InvalidDataException(
@@ -186,6 +192,38 @@ public static class SaveMigrations
             {
                 standing["TeamName"] = ChampionshipStanding.FreeAgent;
             }
+        }
+    }
+
+    /// <summary>
+    /// Version 10 to 11: every driver gets the age, limit and scouts' range a
+    /// new career would have given them. Nobody's pace changes.
+    /// </summary>
+    private static void GiveDriversAFuture(JsonObject save)
+    {
+        static void Each(JsonNode? drivers)
+        {
+            foreach (JsonObject json in (drivers as JsonArray)?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
+            {
+                if (json["Id"]?.GetValue<Guid>() is not Guid id ||
+                    json["Name"]?.GetValue<string>() is not string name ||
+                    json["Pace"]?.GetValue<int>() is not int pace)
+                {
+                    continue;
+                }
+
+                Driver driver = DriverGrowthRules.WithFuture(new Driver(id, name, pace, new PotentialRange(pace, pace)));
+                json["Age"] = driver.Age;
+                json["Peak"] = driver.Peak;
+                json["Potential"] = JsonSerializer.SerializeToNode(driver.Potential);
+            }
+        }
+
+        Each(save["AvailableDrivers"]);
+        Each(save["PlayerTeam"]?["Drivers"]);
+        foreach (JsonObject team in (save["AiTeams"] as JsonArray)?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
+        {
+            Each(team["Drivers"]);
         }
     }
 

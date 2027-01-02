@@ -113,7 +113,7 @@ public sealed class TeamScreensTests : IDisposable
     [Theory]
     [InlineData(80, 24, false)]
     [InlineData(80, 40, true)]
-    [InlineData(100, 32, true)]
+    [InlineData(100, 33, true)]
     [InlineData(126, 44, true)]
     [InlineData(160, 61, true)]
     public void ATallerWindowShowsTheNextTrackAndTheCarAboveTheMenu(int width, int height, bool extras)
